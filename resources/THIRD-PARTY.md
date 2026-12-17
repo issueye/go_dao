@@ -64,3 +64,10 @@ Its complete source, at the revisions built:
 Go program carries the Go runtime and standard library: they are under
 the Go project's BSD-style license,
 [licenses/go/LICENSE](licenses/go/LICENSE).
+
+## PTY terminal
+
+The terminal view uses MyGo's `plugins/terminal` package and the
+libghostty-vt library from [Ghostty](https://github.com/ghostty-org/ghostty),
+which is MIT licensed. MyGo itself is MIT licensed. Vessel selects the
+platform library through MyGo's terminal plugin when the terminal is opened.

@@ -25,6 +25,7 @@ license texts under `resources/licenses/`:
 | Go standard library / runtime | BSD-style | `resources/licenses/go-LICENSE.txt` |
 | MyGo | MIT | `resources/licenses/mygo-LICENSE.txt` |
 | Onevra | MIT | `resources/licenses/onevra-LICENSE.txt` and `onevra-components-MyGo-LICENSE.txt` |
+| MyGo terminal plugin / libghostty-vt (Ghostty) | MIT | https://github.com/egoist/mygo · https://github.com/ghostty-org/ghostty |
 | Lucide icons | ISC / MIT | `resources/licenses/lucide-LICENSE.txt` |
 
 ## What the runtime actually is

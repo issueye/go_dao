@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 
 	"vessel/internal/core"
@@ -26,6 +27,45 @@ func startForTest(t *testing.T, a *app, id string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = a.engine.Stop(id) })
+}
+
+func waitTerminalContains(t *testing.T, tt *ui.Tester, term *terminal.Terminal, want string, timeout time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if strings.Contains(term.Text(), want) {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+		tt.Frame()
+	}
+	got := term.Text()
+	if len(got) > 4000 {
+		got = got[len(got)-4000:]
+	}
+	t.Fatalf("terminal never contained %q within %s; screen tail: %q", want, timeout, got)
+}
+
+func waitTerminalReady(t *testing.T, tt *ui.Tester, term *terminal.Terminal) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if strings.TrimSpace(term.Text()) != "" {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+		tt.Frame()
+	}
+	t.Fatal("PTY shell did not draw its prompt")
+}
+
+// typeTerminalText sends one text event per rune, as typing does. The
+// terminal plugin's own tests do this: one InputText event for a whole
+// command can race the terminal view's keyboard state.
+func typeTerminalText(tt *ui.Tester, text string) {
+	for _, r := range text {
+		tt.Type(string(r))
+	}
 }
 
 func TestCreateAndDeleteNetworkViaUI(t *testing.T) {
@@ -360,7 +400,7 @@ func TestFolderMappingDialogAndRestartFlow(t *testing.T) {
 	}
 }
 
-func TestPersistentTerminalSessionViaUI(t *testing.T) {
+func TestPtyTerminalSessionViaUI(t *testing.T) {
 	st := core.DefaultState()
 	st.Machines = []core.MachineSpec{{
 		ID: "m-ui-session", Name: "session-node", MemoryMB: 256, NetworkID: core.DefaultNetworkID,
@@ -371,72 +411,102 @@ func TestPersistentTerminalSessionViaUI(t *testing.T) {
 	tt := ui.NewTester(testView(a), 1140, 820)
 	a.openMachine("m-ui-session", machineTabTerminal)
 	settle(tt)
-	if !tt.HasText("会话已连接") || !tt.HasText("持久会话 · cd / export 会保留") {
-		t.Fatalf("session terminal did not connect automatically; texts=%v", tt.Texts())
+	ts := a.term("m-ui-session")
+	if ts.term == nil || !terminalAlive(ts.term) {
+		t.Fatalf("PTY terminal did not connect automatically; err=%q texts=%v", ts.connectErr, tt.Texts())
 	}
-	first := a.sessions["m-ui-session"]
-	if first == nil || !first.Alive() {
-		t.Fatal("auto-connect did not leave a live shell session")
+	first := ts.term
+	if !tt.HasText("PTY 会话已连接") {
+		t.Fatalf("connected terminal header missing; texts=%v", tt.Texts())
 	}
-	if !tt.Focused("输入 Linux 命令") {
-		t.Fatal("console prompt is not focused after the session connects")
-	}
+	waitTerminalReady(t, tt, first)
+	// The terminal's first view resizes it from 80x24, which makes the shell
+	// redraw its prompt. Let that WINCH redraw settle before typing.
+	time.Sleep(500 * time.Millisecond)
+	tt.Frame()
 
-	run := func(command string) {
+	// No click or field: the terminal view has focus on appearance, so keys
+	// typed straight into the console go to the PTY shell.
+	typeLine := func(command string) {
 		t.Helper()
-		tt.Type(command)
+		typeTerminalText(tt, command)
 		tt.Key(0, ui.KeyEnter)
-		settle(tt)
 	}
-	run("cd /tmp && export VESSEL_UI_SESSION=kept")
-	if got := a.term("m-ui-session").cwd; got != "/tmp" {
-		t.Fatalf("terminal cwd = %q after cd, want /tmp", got)
+	typeLine("cd /tmp")
+	waitTerminalContains(t, tt, first, "/tmp #", 6*time.Second)
+	typeLine("export VESSEL_UI_SESSION=kept")
+	typeLine("echo ENVREADY")
+	waitTerminalContains(t, tt, first, "\nENVREADY", 6*time.Second)
+	typeLine("printf 'PERSIST:%s:%s\\n' \"$PWD\" \"$VESSEL_UI_SESSION\"")
+	waitTerminalContains(t, tt, first, "PERSIST:/tmp:kept", 6*time.Second)
+	if a.term("m-ui-session").term != first {
+		t.Fatal("typing replaced the terminal session between commands")
 	}
-	run("printf 'PERSIST:%s:%s' \"$PWD\" \"$VESSEL_UI_SESSION\"")
-	if !tt.HasText("PERSIST:/tmp:kept") {
-		t.Fatalf("shell state did not persist across UI commands; texts=%v", tt.Texts())
-	}
-	if a.sessions["m-ui-session"] != first {
-		t.Fatal("the same command session was replaced between commands")
-	}
-	if !tt.Focused("输入 Linux 命令") {
-		t.Fatal("console prompt lost focus after running a command")
-	}
-	// Leaving the field and clicking the console itself must bring the prompt
-	// focus back, so the black terminal is a direct input surface.
-	tt.Key(0, ui.KeyTab)
-	tt.Frame()
-	if tt.Focused("输入 Linux 命令") {
-		t.Fatal("Tab did not move focus out of the console prompt")
-	}
-	tt.ClickAt(500, 360)
-	tt.Frame()
-	if !tt.Focused("输入 Linux 命令") {
-		t.Fatal("clicking the console area did not focus the prompt")
+	if !tt.HasText("快捷命令") {
+		t.Fatal("terminal quick-command bar missing")
 	}
 
 	if err := tt.Click("断开会话"); err != nil {
-		t.Fatalf("disconnect session: %v", err)
+		t.Fatalf("disconnect terminal: %v", err)
 	}
 	settle(tt)
-	if a.sessions["m-ui-session"] != nil {
-		t.Fatal("session was not removed after disconnect")
+	if a.term("m-ui-session").term != nil {
+		t.Fatal("terminal was not removed after disconnect")
 	}
-	if !tt.HasText("连接 Linux 会话") {
-		t.Fatal("disconnected session panel missing")
+	if !tt.HasText("连接 Linux PTY 终端") {
+		t.Fatal("disconnected PTY panel missing")
 	}
-	if err := tt.Click("连接会话"); err != nil {
-		t.Fatalf("reconnect session: %v", err)
+	if err := tt.Click("连接 PTY 终端"); err != nil {
+		t.Fatalf("reconnect terminal: %v", err)
 	}
 	settle(tt)
-	second := a.sessions["m-ui-session"]
-	if second == nil || second == first || !second.Alive() {
-		t.Fatal("reconnect did not create a new live session")
+	second := a.term("m-ui-session").term
+	if second == nil || second == first || !terminalAlive(second) {
+		t.Fatalf("reconnect did not create a new live PTY terminal; err=%q", a.term("m-ui-session").connectErr)
 	}
-	if second.Cwd() == "/tmp" {
-		t.Fatal("new session unexpectedly kept the old shell's cwd")
+	waitTerminalReady(t, tt, second)
+	time.Sleep(500 * time.Millisecond)
+	tt.Frame()
+	typeLine("printf 'NEWSHELL:%s:%s\\n' \"$PWD\" \"$VESSEL_UI_SESSION\"")
+	waitTerminalContains(t, tt, second, "NEWSHELL:/", 6*time.Second)
+	if strings.Contains(second.Text(), "NEWSHELL:/tmp") {
+		t.Fatal("new PTY session unexpectedly kept the old shell's cwd")
 	}
-	if !tt.HasText("会话已连接") {
-		t.Fatal("terminal did not return to connected state")
+
+	// The quick-command button sends into the PTY and gives the terminal its
+	// keyboard focus back, so typing continues without another click.
+	if err := tt.Click("uname -a"); err != nil {
+		t.Fatalf("quick command: %v", err)
+	}
+	waitTerminalContains(t, tt, second, "aarch64 Linux", 6*time.Second)
+	time.Sleep(100 * time.Millisecond)
+	tt.Frame()
+	typeLine("printf 'FOCUS:%s\\n' ok")
+	waitTerminalContains(t, tt, second, "FOCUS:ok", 6*time.Second)
+
+	// Typing exit ends the PTY shell; the page offers a fresh session rather
+	// than silently reconnecting in an automatic loop.
+	typeLine("exit")
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && a.term("m-ui-session").term != nil {
+		time.Sleep(10 * time.Millisecond)
+		tt.Frame()
+	}
+	if a.term("m-ui-session").term != nil {
+		t.Fatal("typing exit did not end the PTY terminal")
+	}
+	if a.term("m-ui-session").autoConnect {
+		t.Fatal("an exited terminal would automatically reconnect")
+	}
+	tt.Frame()
+	if !tt.HasText("重新连接 PTY 终端") {
+		t.Fatal("reconnect-after-exit button missing")
+	}
+	if err := tt.Click("重新连接 PTY 终端"); err != nil {
+		t.Fatalf("reconnect after exit: %v", err)
+	}
+	settle(tt)
+	if a.term("m-ui-session").term == nil || !terminalAlive(a.term("m-ui-session").term) {
+		t.Fatalf("reconnect after exit did not open a terminal: %q", a.term("m-ui-session").connectErr)
 	}
 }

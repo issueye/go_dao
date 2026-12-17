@@ -1,0 +1,174 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/egoist/mygo/plugins/terminal"
+	"github.com/oneo-me/onevra/source/components"
+
+	"vessel/internal/core"
+)
+
+func terminalAlive(t *terminal.Terminal) bool {
+	if t == nil {
+		return false
+	}
+	select {
+	case <-t.Done():
+		return false
+	default:
+		return true
+	}
+}
+
+// dropTerminalSession ends the terminal view and its go-linux PTY, if any.
+// The epoch makes an in-flight connect callback harmless if it returns later.
+func (a *app) dropTerminalSession(id string) {
+	a.sessionEpoch[id]++
+	ts := a.terms[id]
+	if ts == nil || ts.term == nil {
+		return
+	}
+	t := ts.term
+	ts.term = nil
+	_ = t.Close()
+}
+
+func (a *app) tryAutoConnectTerminal(id string) {
+	if id == "" || !a.engine.Running(id) || a.machineBusy(id) {
+		return
+	}
+	ts := a.term(id)
+	if !ts.autoConnect {
+		return
+	}
+	if ts.term != nil {
+		// Connected (or just ended and its OnExit is on the way): never
+		// turn a user's `exit` into an automatic reconnect loop.
+		return
+	}
+	a.ensureTerminalSession(id)
+}
+
+func (a *app) connectTerminalSession(id string) {
+	ts := a.term(id)
+	ts.autoConnect = true
+	ts.connectErr = ""
+	a.ensureTerminalSession(id)
+	a.refresh()
+}
+
+func (a *app) disconnectTerminalSession(id string) {
+	a.dropTerminalSession(id)
+	ts := a.term(id)
+	ts.autoConnect = false
+	ts.connectErr = ""
+	a.toast(components.ToastInfo, "已断开终端会话", "实例仍在运行，可随时重新连接。")
+	a.refresh()
+}
+
+func (a *app) ensureTerminalSession(id string) {
+	if id == "" || !a.engine.Running(id) || a.machineBusy(id) {
+		return
+	}
+	ts := a.term(id)
+	if ts.term != nil {
+		if terminalAlive(ts.term) {
+			return
+		}
+		old := ts.term
+		ts.term = nil
+		_ = old.Close()
+	}
+	key := "shell-connect:" + id
+	if a.jobs[key] {
+		return
+	}
+	if a.machine(id) == nil {
+		return
+	}
+	ts.connectErr = ""
+	epoch := a.sessionEpoch[id]
+	a.job(key, func() (any, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		// Loading libghostty-vt may download it once for go run/go test;
+		// do it away from the UI thread. Packaged apps load it locally.
+		if err := terminal.Load(); err != nil {
+			return nil, fmt.Errorf("加载终端模拟库失败: %w", err)
+		}
+		return a.engine.OpenPty(ctx, id, 80, 24)
+	}, func(v any, err error) {
+		if err != nil {
+			ts.connectErr = shortErr(err, 400)
+			ts.autoConnect = false
+			a.toast(components.ToastError, "连接终端失败", shortErr(err, 180))
+			return
+		}
+		pty, ok := v.(*core.PtySession)
+		if !ok || pty == nil {
+			ts.connectErr = "没有返回有效的 PTY 会话"
+			ts.autoConnect = false
+			return
+		}
+		if a.sessionEpoch[id] != epoch || !a.engine.Running(id) {
+			_ = pty.Close()
+			return
+		}
+		var term *terminal.Terminal
+		term, err = terminal.New(terminal.Options{
+			Conn:          pty,
+			Theme:         vesselTerminalTheme(),
+			DarkTheme:     vesselTerminalTheme(),
+			NoExitMessage: true,
+			Padding:       terminal.Padding{X: 10, Y: 8},
+			OnExit: func(code int) {
+				a.postUI(func() { a.onTerminalExited(id, term) })
+			},
+		})
+		if err != nil {
+			_ = pty.Close()
+			ts.connectErr = shortErr(err, 400)
+			ts.autoConnect = false
+			a.toast(components.ToastError, "创建终端失败", shortErr(err, 180))
+			return
+		}
+		ts.term = term
+		ts.connectErr = ""
+		ts.autoConnect = true
+	})
+}
+
+// onTerminalExited runs on the UI thread after the PTY shell or its
+// connection ends (for example when the user types exit).
+func (a *app) onTerminalExited(id string, t *terminal.Terminal) {
+	ts := a.terms[id]
+	if ts == nil || ts.term != t {
+		return
+	}
+	ts.term = nil
+	ts.autoConnect = false
+	ts.connectErr = "PTY 会话已结束。点击「重新连接会话」可重新打开一个终端。"
+	_ = t.Close()
+	a.refresh()
+}
+
+// sendTerminalInput writes text as if typed into the PTY. Quick-command
+// buttons use it; keyboard input goes directly through terminal.View.
+func (a *app) sendTerminalInput(id, text string) {
+	ts := a.term(id)
+	if ts.term == nil || !terminalAlive(ts.term) {
+		return
+	}
+	ts.term.Send([]byte(text + "\r"))
+}
+
+func (a *app) clearTerminal(id string) {
+	ts := a.term(id)
+	if ts.term != nil && terminalAlive(ts.term) {
+		ts.term.ClearScreen()
+	}
+	a.refresh()
+}

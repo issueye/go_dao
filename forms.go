@@ -1,12 +1,8 @@
 package main
 
 import (
-	"fmt"
-	"strings"
-	"time"
-
+	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
 )
 
 type machineForm struct {
@@ -55,58 +51,15 @@ type probeInfo struct {
 	Hostname string
 }
 
-type termEntry struct {
-	ID     string
-	Kind   string // banner, command, stdout, stderr, meta, info
-	Text   string
-	Detail string
-}
-
 type terminalState struct {
-	entries     []termEntry
-	input       string
-	list        components.ListState
-	seq         int
-	history     []string
-	histPos     int
-	draft       string
-	cwd         string
+	term        *terminal.Terminal
+	viewHandle  ui.Handle
 	connectErr  string
 	autoConnect bool
-	inputHandle ui.Handle
 }
 
 func newTerminalState() *terminalState {
-	return &terminalState{list: components.ListState{FollowEnd: true}, autoConnect: true}
-}
-
-func (t *terminalState) bindKeys() {
-	t.list.Key = func(i int) any {
-		if i >= 0 && i < len(t.entries) {
-			return t.entries[i].ID
-		}
-		return i
-	}
-}
-
-func (t *terminalState) add(kind, text, detail string) {
-	t.seq++
-	t.entries = append(t.entries, termEntry{
-		ID:     fmt.Sprintf("term-%d", t.seq),
-		Kind:   kind,
-		Text:   text,
-		Detail: detail,
-	})
-	if len(t.entries) > 400 {
-		t.entries = t.entries[len(t.entries)-300:]
-	}
-}
-
-func (t *terminalState) reset() {
-	t.entries = nil
-	t.seq = 0
-	t.list = components.ListState{FollowEnd: true}
-	t.bindKeys()
+	return &terminalState{autoConnect: true}
 }
 
 var memoryChoices = []int{256, 512, 1024, 2048}
@@ -131,19 +84,3 @@ func jitIndex(jit string) int {
 	}
 	return 0
 }
-
-func uniqueStrings(in []string) []string {
-	seen := map[string]bool{}
-	out := make([]string, 0, len(in))
-	for _, s := range in {
-		s = strings.TrimSpace(s)
-		if s == "" || seen[s] {
-			continue
-		}
-		seen[s] = true
-		out = append(out, s)
-	}
-	return out
-}
-
-func nowRFC() string { return time.Now().Format(time.RFC3339) }

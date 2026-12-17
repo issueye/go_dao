@@ -169,7 +169,7 @@ func (a *app) startMachine(id string) {
 	if m == nil {
 		return
 	}
-	a.dropShellSession(id)
+	a.dropTerminalSession(id)
 	spec := cloneMachineSpec(*m)
 	a.job("start:"+id, func() (any, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -184,9 +184,6 @@ func (a *app) startMachine(id string) {
 		delete(a.dirty, id)
 		delete(a.probes, id)
 		delete(a.probeErrs, id)
-		if ts := a.terms[id]; ts != nil {
-			ts.add("info", "实例已启动。", "")
-		}
 		a.record("machine", "success", "已启动实例 "+spec.Name, spec.ImageText())
 		a.toast(components.ToastSuccess, spec.Name+" 已启动", "Linux 实例正在运行。")
 		a.ensureProbe(id)
@@ -202,7 +199,7 @@ func (a *app) stopMachine(id string) {
 	if m != nil {
 		name = m.Name
 	}
-	a.dropShellSession(id)
+	a.dropTerminalSession(id)
 	a.job("stop:"+id, func() (any, error) {
 		return nil, a.engine.Stop(id)
 	}, func(v any, err error) {
@@ -214,9 +211,6 @@ func (a *app) stopMachine(id string) {
 		delete(a.probes, id)
 		delete(a.probeErrs, id)
 		delete(a.dirty, id)
-		if ts := a.terms[id]; ts != nil {
-			ts.add("info", "实例已停止。内存中的修改已释放。", "")
-		}
 		a.record("machine", "info", "已停止实例 "+name, "内存与进程已释放；配置仍保留在工作区。")
 		a.toast(components.ToastInfo, name+" 已停止", "配置已保留，可随时再次启动。")
 	})
@@ -230,7 +224,7 @@ func (a *app) restartMachine(id string) {
 	if m == nil {
 		return
 	}
-	a.dropShellSession(id)
+	a.dropTerminalSession(id)
 	spec := cloneMachineSpec(*m)
 	a.job("restart:"+id, func() (any, error) {
 		if err := a.engine.Stop(id); err != nil {
@@ -248,9 +242,6 @@ func (a *app) restartMachine(id string) {
 		delete(a.dirty, id)
 		delete(a.probes, id)
 		delete(a.probeErrs, id)
-		if ts := a.terms[id]; ts != nil {
-			ts.add("info", "实例已重启，网络策略与端口映射已重新应用。", "")
-		}
 		a.record("machine", "success", "已重启实例 "+spec.Name, "网络策略与端口映射已重新应用。")
 		a.toast(components.ToastSuccess, spec.Name+" 已重启", "新配置已生效。")
 		a.ensureProbe(id)
@@ -276,7 +267,7 @@ func (a *app) deleteMachine(id string) {
 		return
 	}
 	name := m.Name
-	a.dropShellSession(id)
+	a.dropTerminalSession(id)
 	a.job("delete:"+id, func() (any, error) {
 		return nil, a.engine.Stop(id)
 	}, func(v any, err error) {
@@ -292,7 +283,7 @@ func (a *app) deleteMachine(id string) {
 }
 
 func (a *app) removeMachineRecord(id string) {
-	a.dropShellSession(id)
+	a.dropTerminalSession(id)
 	filtered := a.state.Machines[:0]
 	for _, m := range a.state.Machines {
 		if m.ID != id {
@@ -575,172 +566,6 @@ func (a *app) deleteNetwork(id string) {
 	}
 	a.record("network", "info", "已删除网络 "+name, "")
 	a.toast(components.ToastSuccess, "网络已删除", name)
-}
-
-func (a *app) dropShellSession(id string) {
-	a.sessionEpoch[id]++
-	if s := a.sessions[id]; s != nil {
-		_ = s.Close()
-		delete(a.sessions, id)
-	}
-}
-
-func (a *app) addSessionBanner(ts *terminalState, name string) {
-	ts.add("banner", "已连接到 "+name+" · /bin/sh", "持久会话 · cd / export 会保留")
-}
-
-func (a *app) tryAutoConnectTerminal(id string) {
-	if id == "" || !a.engine.Running(id) || a.machineBusy(id) {
-		return
-	}
-	ts := a.term(id)
-	if !ts.autoConnect {
-		return
-	}
-	a.ensureTerminalSession(id)
-}
-
-func (a *app) connectTerminalSession(id string) {
-	ts := a.term(id)
-	ts.autoConnect = true
-	ts.connectErr = ""
-	a.ensureTerminalSession(id)
-	a.refresh()
-}
-
-func (a *app) disconnectTerminalSession(id string) {
-	a.dropShellSession(id)
-	ts := a.term(id)
-	ts.autoConnect = false
-	ts.connectErr = ""
-	ts.add("info", "已断开会话；实例仍在运行。", "")
-	a.refresh()
-}
-
-func (a *app) ensureTerminalSession(id string) {
-	if id == "" || !a.engine.Running(id) || a.machineBusy(id) {
-		return
-	}
-	if s := a.sessions[id]; s != nil {
-		if s.Alive() {
-			return
-		}
-		_ = s.Close()
-		delete(a.sessions, id)
-	}
-	key := "shell-connect:" + id
-	if a.jobs[key] {
-		return
-	}
-	m := a.machine(id)
-	if m == nil {
-		return
-	}
-	ts := a.term(id)
-	ts.connectErr = ""
-	epoch := a.sessionEpoch[id]
-	name := m.Name
-	a.job(key, func() (any, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer cancel()
-		return a.engine.OpenShell(ctx, id)
-	}, func(v any, err error) {
-		if err != nil {
-			ts.connectErr = shortErr(err, 400)
-			ts.autoConnect = false
-			a.toast(components.ToastError, "连接会话失败", shortErr(err, 180))
-			return
-		}
-		s, ok := v.(*core.ShellSession)
-		if !ok || s == nil {
-			ts.connectErr = "没有返回有效的 shell 会话"
-			ts.autoConnect = false
-			return
-		}
-		if a.sessionEpoch[id] != epoch || !a.engine.Running(id) {
-			_ = s.Close()
-			return
-		}
-		a.sessions[id] = s
-		ts.connectErr = ""
-		ts.cwd = s.Cwd()
-		a.addSessionBanner(ts, name)
-		ts.inputHandle.Focus()
-	})
-}
-
-func (a *app) sendTerminalCommand(id, raw string) {
-	cmd := strings.TrimSpace(raw)
-	if cmd == "" || a.jobs["term:"+id] || !a.engine.Running(id) {
-		return
-	}
-	m := a.machine(id)
-	if m == nil {
-		return
-	}
-	s := a.sessions[id]
-	if s == nil || !s.Alive() {
-		return
-	}
-	ts := a.term(id)
-	ts.input = ""
-	if len(ts.history) == 0 || ts.history[len(ts.history)-1] != cmd {
-		ts.history = append(ts.history, cmd)
-	}
-	ts.histPos = len(ts.history)
-	ts.draft = ""
-	ts.add("command", cmd, "")
-	a.job("term:"+id, func() (any, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		return s.Run(ctx, cmd)
-	}, func(v any, err error) {
-		res, _ := v.(core.ExecResult)
-		if err != nil && a.sessions[id] != s {
-			// The session was deliberately dropped (stop, restart, or a new
-			// connection); this error belongs to the old session, not the UI.
-			ts.list.ScrollToEnd()
-			return
-		}
-		if res.Stdout != "" {
-			ts.add("stdout", strings.TrimRight(res.Stdout, "\n"), "")
-		}
-		if res.Stderr != "" {
-			ts.add("stderr", strings.TrimRight(res.Stderr, "\n"), "")
-		}
-		if res.WorkingDir != "" {
-			ts.cwd = res.WorkingDir
-		}
-		if err != nil {
-			msg := shortErr(err, 1200)
-			ts.add("stderr", msg, "")
-			ts.add("meta", "未完成 · "+formatBoot(res.Duration), "")
-			a.dropShellSession(id)
-			ts.connectErr = msg
-			ts.autoConnect = false
-		} else {
-			if res.Stdout == "" && res.Stderr == "" {
-				ts.add("stdout", "(无输出)", "")
-			}
-			ts.add("meta", fmt.Sprintf("exit %d · %s", res.ExitCode, formatBoot(res.Duration)), "")
-		}
-		ts.list.ScrollToEnd()
-	})
-}
-
-func (a *app) clearTerminal(id string) {
-	if a.jobs["term:"+id] {
-		return
-	}
-	ts := a.term(id)
-	ts.reset()
-	if s := a.sessions[id]; s != nil && s.Alive() {
-		ts.cwd = s.Cwd()
-		if m := a.machine(id); m != nil {
-			a.addSessionBanner(ts, m.Name)
-		}
-	}
-	a.refresh()
 }
 
 func (a *app) ensureProbe(id string) {

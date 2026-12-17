@@ -109,25 +109,23 @@ func TestVisualPageTour(t *testing.T) {
 
 	a.openMachine("m-edge", machineTabTerminal)
 	settle(tt)
+	termState := a.term("m-edge")
+	if termState.term == nil || !terminalAlive(termState.term) {
+		t.Fatalf("PTY terminal did not connect: %q", termState.connectErr)
+	}
+	term := termState.term
+	waitTerminalReady(t, tt, term)
+	time.Sleep(500 * time.Millisecond)
+	tt.Frame()
 	savePreview(t, tt, "08-terminal")
 	if err := tt.Click("uname -a"); err != nil {
 		t.Fatalf("click quick command: %v", err)
 	}
-	settle(tt)
-	if !tt.HasText("aarch64 Linux") {
-		ts := a.term("m-edge")
-		t.Fatalf("quick command did not produce uname output; entries=%d jobs=%v texts=%v", len(ts.entries), a.jobs, tt.Texts())
-	}
+	waitTerminalContains(t, tt, term, "aarch64 Linux", 6*time.Second)
 	savePreview(t, tt, "09-terminal-output")
-	if err := tt.Click("输入 Linux 命令"); err != nil {
-		t.Fatalf("click terminal input: %v", err)
-	}
-	tt.Type("echo hello-vessel")
+	typeTerminalText(tt, "echo hello-vessel")
 	tt.Key(0, ui.KeyEnter)
-	settle(tt)
-	if !tt.HasText("hello-vessel") {
-		t.Fatalf("typed command output missing; texts count %d", len(tt.Texts()))
-	}
+	waitTerminalContains(t, tt, term, "\nhello-vessel", 6*time.Second)
 	savePreview(t, tt, "10-terminal-typed")
 
 	a.openMachine("m-edge", machineTabNetwork)

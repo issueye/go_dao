@@ -55,7 +55,6 @@ type app struct {
 	probes       map[string]probeInfo
 	probeErrs    map[string]string
 	terms        map[string]*terminalState
-	sessions     map[string]*core.ShellSession
 	sessionEpoch map[string]int
 
 	createOpen   bool
@@ -103,7 +102,6 @@ func newApp(st core.State, store *core.Store, mgr *core.Manager) *app {
 		probes:       map[string]probeInfo{},
 		probeErrs:    map[string]string{},
 		terms:        map[string]*terminalState{},
-		sessions:     map[string]*core.ShellSession{},
 		sessionEpoch: map[string]int{},
 	}
 	if st.FindNetwork(a.networkID) == nil {
@@ -255,7 +253,6 @@ func (a *app) term(id string) *terminalState {
 	ts := a.terms[id]
 	if ts == nil {
 		ts = newTerminalState()
-		ts.bindKeys()
 		a.terms[id] = ts
 	}
 	return ts
