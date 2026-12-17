@@ -359,3 +359,84 @@ func TestFolderMappingDialogAndRestartFlow(t *testing.T) {
 		t.Fatalf("mount not removed/pending after delete: %+v dirty=%v", a.machine("m-ui-mount").Mounts, a.dirty[m.ID])
 	}
 }
+
+func TestPersistentTerminalSessionViaUI(t *testing.T) {
+	st := core.DefaultState()
+	st.Machines = []core.MachineSpec{{
+		ID: "m-ui-session", Name: "session-node", MemoryMB: 256, NetworkID: core.DefaultNetworkID,
+		CreatedAt: time.Now(),
+	}}
+	a := newTestApp(t, st)
+	startForTest(t, a, "m-ui-session")
+	tt := ui.NewTester(testView(a), 1140, 820)
+	a.openMachine("m-ui-session", machineTabTerminal)
+	settle(tt)
+	if !tt.HasText("会话已连接") || !tt.HasText("持久会话 · cd / export 会保留") {
+		t.Fatalf("session terminal did not connect automatically; texts=%v", tt.Texts())
+	}
+	first := a.sessions["m-ui-session"]
+	if first == nil || !first.Alive() {
+		t.Fatal("auto-connect did not leave a live shell session")
+	}
+	if !tt.Focused("输入 Linux 命令") {
+		t.Fatal("console prompt is not focused after the session connects")
+	}
+
+	run := func(command string) {
+		t.Helper()
+		tt.Type(command)
+		tt.Key(0, ui.KeyEnter)
+		settle(tt)
+	}
+	run("cd /tmp && export VESSEL_UI_SESSION=kept")
+	if got := a.term("m-ui-session").cwd; got != "/tmp" {
+		t.Fatalf("terminal cwd = %q after cd, want /tmp", got)
+	}
+	run("printf 'PERSIST:%s:%s' \"$PWD\" \"$VESSEL_UI_SESSION\"")
+	if !tt.HasText("PERSIST:/tmp:kept") {
+		t.Fatalf("shell state did not persist across UI commands; texts=%v", tt.Texts())
+	}
+	if a.sessions["m-ui-session"] != first {
+		t.Fatal("the same command session was replaced between commands")
+	}
+	if !tt.Focused("输入 Linux 命令") {
+		t.Fatal("console prompt lost focus after running a command")
+	}
+	// Leaving the field and clicking the console itself must bring the prompt
+	// focus back, so the black terminal is a direct input surface.
+	tt.Key(0, ui.KeyTab)
+	tt.Frame()
+	if tt.Focused("输入 Linux 命令") {
+		t.Fatal("Tab did not move focus out of the console prompt")
+	}
+	tt.ClickAt(500, 360)
+	tt.Frame()
+	if !tt.Focused("输入 Linux 命令") {
+		t.Fatal("clicking the console area did not focus the prompt")
+	}
+
+	if err := tt.Click("断开会话"); err != nil {
+		t.Fatalf("disconnect session: %v", err)
+	}
+	settle(tt)
+	if a.sessions["m-ui-session"] != nil {
+		t.Fatal("session was not removed after disconnect")
+	}
+	if !tt.HasText("连接 Linux 会话") {
+		t.Fatal("disconnected session panel missing")
+	}
+	if err := tt.Click("连接会话"); err != nil {
+		t.Fatalf("reconnect session: %v", err)
+	}
+	settle(tt)
+	second := a.sessions["m-ui-session"]
+	if second == nil || second == first || !second.Alive() {
+		t.Fatal("reconnect did not create a new live session")
+	}
+	if second.Cwd() == "/tmp" {
+		t.Fatal("new session unexpectedly kept the old shell's cwd")
+	}
+	if !tt.HasText("会话已连接") {
+		t.Fatal("terminal did not return to connected state")
+	}
+}

@@ -84,11 +84,13 @@ func (a *app) viewMachine(c *ui.Context) {
 		})
 
 		components.Tabs(c, &a.machineTab, components.TabsUnderline, "概览", "连接终端", "网络", "文件夹", "打包")
+		if a.machineTab == machineTabTerminal {
+			a.tryAutoConnectTerminal(m.ID)
+		}
 		switch a.machineTab {
 		case machineTabOverview:
 			a.machineScrollTab(c, func() { a.machineOverviewTab(c, m, st) })
 		case machineTabTerminal:
-			a.ensureTerminalBanner(m.ID)
 			a.machineTerminalTab(c, m, st)
 		case machineTabNetwork:
 			a.machineScrollTab(c, func() { a.machineNetworkTab(c, m, st) })

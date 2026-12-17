@@ -43,6 +43,17 @@ func (a *app) machineTerminalTab(c *ui.Context, m *core.MachineSpec, st core.Run
 		}
 
 		ts := a.term(m.ID)
+		sess := a.sessions[m.ID]
+		connected := sess != nil && sess.Alive()
+		connecting := a.jobs["shell-connect:"+m.ID]
+		if !connected {
+			if connecting {
+				a.terminalConnectingPanel(c, m)
+			} else {
+				a.terminalDisconnectedPanel(c, m, ts)
+			}
+			return
+		}
 		busy := a.jobs["term:"+m.ID]
 		box := ui.Column(c).FillWidth().Grow(1).MinHeight(0).Clip().
 			Radius(t.Radius*1.6).Background(termBg).Border(1, t.Border)
@@ -53,6 +64,45 @@ func (a *app) machineTerminalTab(c *ui.Context, m *core.MachineSpec, st core.Run
 			}).FillWidth().Grow(1).MinHeight(0)
 			a.terminalInputBar(c, m, ts, busy)
 		})
+		if box.PressedInside() {
+			ts.inputHandle.Focus(c)
+		}
+	})
+}
+
+func (a *app) terminalConnectingPanel(c *ui.Context, m *core.MachineSpec) {
+	t := c.Theme()
+	box := panel(c)
+	box.Grow(1).MinHeight(0).AlignItems(ui.Center).Justify(ui.Center).Gap(t.Space(3))
+	box.Children(func() {
+		components.Spinner(c, components.SpinnerRing).Size(t.Space(8), t.Space(8)).Label("正在连接 shell 会话")
+		components.Text(c, "正在连接 Linux 会话…").FontSize(t.Rem(1.15)).FontWeight(650)
+		components.Text(c, "正在建立持久的 /bin/sh 会话。连接后，cd、export 和 shell 变量会保留到后续命令。").
+			FontSize(t.Rem(.86)).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(t.Space(100)).Wrap()
+	})
+}
+
+func (a *app) terminalDisconnectedPanel(c *ui.Context, m *core.MachineSpec, ts *terminalState) {
+	t := c.Theme()
+	box := panel(c)
+	box.Grow(1).MinHeight(0).AlignItems(ui.Center).Justify(ui.Center).Gap(t.Space(3))
+	box.Children(func() {
+		a.iconTile(c, lucide.SquareTerminal(), "accent", 58)
+		components.Text(c, "连接 Linux 会话").FontSize(t.Rem(1.25)).FontWeight(650)
+		components.Text(c, "连接后使用同一个 /bin/sh 会话：cd、export 和普通 shell 变量都会保留到后续命令。").
+			FontSize(t.Rem(.88)).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(t.Space(100)).Wrap()
+		if ts.connectErr != "" {
+			notice(c, "warning", "上次会话不可用", trimmed(ts.connectErr, 300), nil)
+		}
+		label := "连接会话"
+		if ts.connectErr != "" {
+			label = "重新连接会话"
+		}
+		connect := a.primaryButton(c, label, lucide.Plug())
+		connect.Disabled(a.machineBusy(m.ID) || a.jobs["shell-connect:"+m.ID])
+		if connect.Clicked() {
+			a.connectTerminalSession(m.ID)
+		}
 	})
 }
 
@@ -66,12 +116,22 @@ func (a *app) terminalHeader(c *ui.Context, m *core.MachineSpec, ts *terminalSta
 		ui.Spacer(c)
 		components.Text(c, m.Name+"  ·  /bin/sh").Font("monospace").FontSize(t.Rem(.78)).
 			FontWeight(550).TextColor(termText).SingleLine()
+		if ts.cwd != "" {
+			components.Text(c, "  ·  "+ts.cwd).Font("monospace").FontSize(t.Rem(.7)).
+				TextColor(termMuted).SingleLine().Ellipsis("…").MaxWidth(t.Space(36))
+		}
 		if busy {
 			components.Spinner(c, components.SpinnerRing).Size(14, 14).Label("命令执行中")
 			components.Text(c, "执行中").FontSize(t.Rem(.72)).TextColor(termAccent)
 		} else {
 			terminalDot(c, termGreen)
-			components.Text(c, "已连接").FontSize(t.Rem(.72)).TextColor(termMuted)
+			components.Text(c, "会话已连接").FontSize(t.Rem(.72)).TextColor(termMuted)
+		}
+		disconnect := components.IconButton(c, lucide.Unplug(), "断开会话", components.IconButtonCompact)
+		disconnect.TextColor(termMuted)
+		disconnect.Disabled(busy)
+		if disconnect.Clicked() {
+			a.disconnectTerminalSession(m.ID)
 		}
 		clear := components.IconButton(c, lucide.Eraser(), "清空终端", components.IconButtonCompact)
 		clear.TextColor(termMuted)
@@ -132,58 +192,72 @@ func (a *app) terminalRow(c *ui.Context, e termEntry) {
 func (a *app) terminalInputBar(c *ui.Context, m *core.MachineSpec, ts *terminalState, busy bool) {
 	t := c.Theme()
 	ui.Divider(c)
-	ui.Column(c).FillWidth().Gap(t.Space(2)).Padding(t.Space(2.5), t.Space(3.5)).
-		Background(t.Surface).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Wrap().Children(func() {
-			components.Text(c, "快捷命令").FontSize(t.Rem(.72)).TextColor(t.TextMuted).Shrink(0)
-			for _, cmd := range terminalQuickCommands {
-				b := components.Button(c, cmd, components.ButtonGhost).FontSize(t.Rem(.78))
-				b.Padding(t.Space(1), t.Space(2))
-				b.Disabled(busy)
-				if b.Clicked() {
-					a.sendTerminalCommand(m.ID, cmd)
-				}
-			}
-		})
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-			ui.Box(c).Size(34, 34).Shrink(0).Center().Radius(t.Radius).Background(t.Background).Border(1, t.Border).
-				Children(func() {
-					components.Text(c, "$").Font("monospace").FontSize(t.Rem(.95)).FontWeight(650).TextColor(t.Accent)
-				})
-			input := components.TextBox(c, &ts.input, components.TextBoxOptions{LeadingIcon: lucide.SquareTerminal()}).
-				Label("输入 Linux 命令").Placeholder("输入命令，按 Enter 执行…")
-			input.Grow(1).MinWidth(0).Disabled(busy)
-			if input.Focused() && !busy {
-				if input.Shortcut(0, ui.KeyUp) {
-					if len(ts.history) > 0 && ts.histPos > 0 {
-						if ts.histPos == len(ts.history) {
-							ts.draft = ts.input
-						}
-						ts.histPos--
-						ts.input = ts.history[ts.histPos]
+	ui.Column(c).FillWidth().Gap(t.Space(2)).Padding(t.Space(2.5), t.Space(4), t.Space(3), t.Space(4)).
+		Children(func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Wrap().Children(func() {
+				components.Text(c, "便捷命令").FontSize(t.Rem(.7)).TextColor(termMuted).Shrink(0)
+				for _, cmd := range terminalQuickCommands {
+					b := ui.ButtonBase(c).Key("quick-"+cmd).Label(cmd).
+						Padding(t.Space(.9), t.Space(1.8)).Radius(t.Radius).
+						TextColor(termMuted).Background(ui.RGBA(255, 255, 255, 0.055)).
+						Border(1, ui.RGBA(255, 255, 255, 0.09))
+					if b.Hovered() {
+						b.Background(ui.RGBA(255, 255, 255, 0.11)).TextColor(termText)
+					}
+					b.Disabled(busy)
+					b.Children(func() {
+						components.Text(c, cmd).Font("monospace").FontSize(t.Rem(.74)).SingleLine()
+					})
+					if b.Clicked() {
+						a.sendTerminalCommand(m.ID, cmd)
 					}
 				}
-				if input.Shortcut(0, ui.KeyDown) {
-					if ts.histPos < len(ts.history) {
-						ts.histPos++
-						if ts.histPos == len(ts.history) {
-							ts.input = ts.draft
-						} else {
+			})
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+				components.Text(c, "$").Font("monospace").FontSize(t.Rem(1.05)).FontWeight(650).
+					TextColor(termAccent).Shrink(0)
+				input := components.TextBox(c, &ts.input, components.TextBoxOptions{}).
+					Label("输入 Linux 命令").Placeholder("在控制台中输入命令，按 Enter 执行…")
+				input.PlaceholderColor(termMuted)
+				input.Bind(&ts.inputHandle)
+				inputBorder := ui.RGBA(255, 255, 255, 0.14)
+				if input.Focused() {
+					inputBorder = termAccent
+				}
+				input.Grow(1).MinWidth(0).Disabled(busy)
+				input.Background(ui.RGBA(255, 255, 255, 0.06)).Border(1, inputBorder).
+					Radius(t.Radius).TextColor(termText).SelectionColor(termAccent.Alpha(.35))
+				if input.Focused() && !busy {
+					if input.Shortcut(0, ui.KeyUp) {
+						if len(ts.history) > 0 && ts.histPos > 0 {
+							if ts.histPos == len(ts.history) {
+								ts.draft = ts.input
+							}
+							ts.histPos--
 							ts.input = ts.history[ts.histPos]
 						}
 					}
+					if input.Shortcut(0, ui.KeyDown) {
+						if ts.histPos < len(ts.history) {
+							ts.histPos++
+							if ts.histPos == len(ts.history) {
+								ts.input = ts.draft
+							} else {
+								ts.input = ts.history[ts.histPos]
+							}
+						}
+					}
 				}
-			}
-			canSend := !busy && strings.TrimSpace(ts.input) != ""
-			send := a.primaryButton(c, "执行", lucide.CornerDownLeft())
-			send.Disabled(!canSend)
-			clicked := send.Clicked()
-			submitted := input.Submitted()
-			if (clicked || submitted) && canSend {
-				a.sendTerminalCommand(m.ID, ts.input)
-			}
+				canSend := !busy && strings.TrimSpace(ts.input) != ""
+				send := a.primaryButton(c, "执行", lucide.CornerDownLeft())
+				send.Disabled(!canSend)
+				clicked := send.Clicked()
+				submitted := input.Submitted()
+				if (clicked || submitted) && canSend {
+					a.sendTerminalCommand(m.ID, ts.input)
+				}
+			})
+			components.Text(c, "同一 /bin/sh 会话 · cd 与 export 保留 · 30 秒超时 · 输出上限 1 MiB").
+				FontSize(t.Rem(.7)).TextColor(termMuted).Wrap()
 		})
-		components.Text(c, "每条命令由 /bin/sh -c 在实例中独立执行 · 30 秒超时 · 输出上限 1 MiB").
-			FontSize(t.Rem(.71)).TextColor(t.TextMuted).Wrap()
-	})
 }

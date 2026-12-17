@@ -17,7 +17,7 @@ Vessel 是一个使用 **Go + MyGo + Onevra** 构建的本地 Linux 运行时管
 | 能力 | 在 Vessel 里 |
 | --- | --- |
 | **新建 Linux** | 从内置 go-linux 基础系统即开即用，或填写 OCI 镜像引用（如 `alpine:3.22`）。可设置内存（256 MB–2 GB）、内部网络、别名与 JIT 模式。名称同时作为网络主机名。 |
-| **连接 Linux** | 启动实例后，在实例详情的「连接终端」页使用 `/bin/sh`。支持快捷命令、命令历史（↑/↓，输入框聚焦时）、清空和真实的 stdout/stderr/退出码。每条命令独立执行，30 秒超时，输出上限 1 MiB。 |
+| **连接 Linux** | 启动实例后打开「连接终端」会自动建立**持久 `/bin/sh` 会话**：后续命令在同一个 shell 中执行，`cd`、`export` 和 shell 变量都会保留。控制台底部有内嵌的提示行，连接成功自动聚焦，点击控制台任意位置也能直接键入命令。支持快捷命令、命令历史（↑/↓）、断开/重新连接、清空和退出码展示。每次命令 30 秒超时，输出上限 1 MiB。 |
 | **网络管理** | 创建、选择、删除内部网络；同一网络中的实例可按名称或别名互访。为实例添加允许/拒绝的出站规则（域名、通配符、IP、CIDR、端口、私网许可），以及把实例的 TCP/UDP 端口发布到宿主机。 |
 | **文件夹映射** | 在实例详情的「文件夹」页把一个宿主机文件夹映射到 Linux 内的绝对路径（例如 `/work`）。可选只读（默认）或读写；映射在重启后生效。 |
 | **打包** | 拉取并转换 `linux/arm64` OCI 镜像；导出 `.img` 转换镜像；为运行中的实例创建 `.snap` 完整内存快照；生成可导入的 `.vesselpack` 运行时包（配置 + 可选镜像）。 |
@@ -109,14 +109,21 @@ JIT 选项（Region / BasicBlock）只在 arm64 Linux / macOS 宿主生效，其
 
 ### 2. 连接 Linux
 
-实例详情 →「连接终端」。如果实例未运行，页面提供「启动实例」。
+实例详情 →「连接终端」。如果实例未运行，页面提供「启动实例」；运行中的实例会自动连接
+**持久 `/bin/sh` 会话**。
 
 - 输入框支持 Enter 提交和 `↑` / `↓` 命令历史。
+- 连接成功后输入提示自动获得焦点；也可以点击黑色控制台任意位置直接输入命令。输入行和
+  命令输出都在同一块控制台画布里，按 Enter 提交。
+- 第一行命令连接成功后，后续命令都发送到同一个 shell：`cd /tmp` 后继续执行 `pwd` 会得到
+  `/tmp`，`export FOO=bar` 之后也能继续读到 `FOO`。终端标题栏会显示当前工作目录。
 - 「快捷命令」按钮直接运行常用诊断命令（`uname -a`、`cat /etc/os-release`、`ip addr`、`df -h`）。
-- 终端输出读取自 `/bin/sh -c <命令>`，不会使用宿主环境。
-- 命令超时或输出超过 1 MiB 会在终端里显示错误并结束。
+- 终端输出来自 guest 中同一个 `/bin/sh` 的 stdout/stderr（保持到达顺序），不会使用宿主环境。
+- 可以点终端标题栏的「断开会话」后重新连接；`exit`、超时或输出超过 1 MiB 会结束/重置会话，
+  页面会给出「重新连接会话」入口。实例启停或重启时旧会话会关闭。
 
-> Vessel 是行式命令终端，不是 PTY 仿真器；它不提供 vim / top 这类全屏交互程序。
+> Vessel 的会话是**行式 shell 会话**，不是 PTY 仿真器；它不提供 vim / top 这类全屏交互程序，
+> 需要交互式 stdin 的命令请改用非交互参数（例如 `read` 不适用）。命令必须一次输入一行。
 
 ### 3. 网络管理
 
@@ -186,6 +193,7 @@ go-linux 构建版本绑定（当前固定为 `v0.1.2-0.20261214005452-3d98a3e2f
 ├── widgets.go / sidebar.go   # Onevra 组件封装与 Shell 侧栏
 ├── internal/core/            # 不依赖 UI 的运行时核心
 │   ├── manager.go            # go-linux 实例生命周期、Exec、端口发布、HostDir 挂载
+│   ├── shell.go              # 持久 ShellSession（同 shell、cd/export 保留、哨兵检测）
 │   ├── images.go             # OCI 缓存、拉取、导出
 │   ├── snapshot.go / pack.go # 快照与 .vesselpack
 │   ├── store.go / validate.go# 持久化与输入验证
@@ -204,7 +212,7 @@ app actions ── job(key, work, done) ── UI thread via Window.Update
         │  copies of core.MachineSpec
         ▼
 core.Manager
-  ├─ go-linux Machine: New / Exec / Publish / Snapshot / Close
+  ├─ go-linux Machine: New / Exec / Publish / Snapshot / Close; Command + pipes for ShellSession
   ├─ Mount: OpenHostDir + HostDir.Close
   ├─ oci: Pull / Open / List / Remove / Image.WriteTo / Read
   └─ network: linux.Network + net.Allow / net.Deny policies
@@ -234,17 +242,19 @@ $env:VESSEL_WRITE_PREVIEWS="1"; go test -run TestVisualPageTour -count=1 .
 - `go test ./...` 全部通过。`internal/core` 的集成测试会在本机启动真实的 go-linux
   基础系统实例，验证 Exec、停止/再次启动、网络主机名与重名冲突、端口发布/取消、快照、
   `.vesselpack` 生成/导入、恶意格式拒绝，以及 **读写/只读宿主文件夹映射**（宿主文件在 guest 中可读、读写映射的修改会落盘、只读映射拒绝写入）和运行时包不带宿主路径。
+- 持久会话的核心测试验证：`cd` / `export` / `$PWD` 跨命令保留、stderr 顺序、退出码、
+  会话超时后重置并可重新打开、`exit` 结束会话、`Close` 释放会话。
 - 无头 UI 测试通过 `ui.NewTester` 驱动真实按钮和文本输入：新建并启动实例、终端快捷
-  命令与键入命令、创建/删除网络、添加规则并重启应用、添加/删除端口、创建快照与运行时包、
+  命令与键入命令、连接后自动聚焦提示行、点击控制台重新聚焦并直接输入、持久会话 `cd`/`export` 保留、断开会话与重新连接、创建/删除网络、添加规则并重启应用、添加/删除端口、创建快照与运行时包、
   添加文件夹映射并重启应用、只读挂载、删除映射、删除实例确认框、外观切换、侧栏导航；
   在默认尺寸渲染全部页面，并在最小尺寸下渲染概览和实例页。
 - `go vet ./...`、`go tool mygo vet .` 无输出。
 - 纯 Go 交叉构建：`CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build ...` 成功。
-- MyGo CLI 成功构建 `dist/windows-amd64/Vessel.exe`（66.6 MB，包含资源与许可证）。
+- MyGo CLI 成功构建 `dist/windows-amd64/Vessel.exe`（约 66.7 MB，包含资源与许可证）。
 - `go tool mygo build -platform linux/amd64` 成功产出 Linux 可执行文件、`.deb`、`.rpm`、
   `.tar.gz`、`PKGBUILD` 与 `install.sh` 到 `dist/linux-amd64/`（仅构建，未在 Linux 桌面上运行）。
-- 原生 Windows 窗口手工冒烟：通过 UI 创建 `native-box` 并启动，再进入终端执行
-  `uname -a; echo native-ok`，得到 `Linux native-box ... aarch64 Linux` 与 `native-ok`。
+- 早期单命令终端版本做过原生 Windows 窗口手工冒烟：通过 UI 创建 `native-box` 并启动，
+  再进入终端执行 `uname -a; echo native-ok`，得到 `Linux native-box ... aarch64 Linux` 与 `native-ok`。
 - 核心探针实际拉取了 `alpine:3.22`，启动并执行 `cat /etc/alpine-release` 得到 `3.22.8`；
   生成并重新导入含 `image.img` 的运行时包后，第二个实例也能启动并读出 `3.22.8`。
 
@@ -256,6 +266,8 @@ $env:VESSEL_WRITE_PREVIEWS="1"; go test -run TestVisualPageTour -count=1 .
   `ImportRuntimePack` 已经核心测试覆盖。
 - 文件夹映射的「浏览…」系统目录选择器和新增的「文件夹」页未在原生窗口里手测；其
   HostDir 数据通路与对话框交互已由核心集成测试和 `ui.NewTester` 覆盖。
+- 持久会话版「连接终端」未再次在原生窗口里手测；会话引擎已由核心集成测试、终端页交互由
+  `ui.NewTester` 覆盖。
 - 出站防火墙访问真实互联网的成功/失败规则未做端到端网络测试；规则构造有单元测试。
 - 没有独立安全审计；不要把它当成多租户不可信代码的强隔离边界。
 

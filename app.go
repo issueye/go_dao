@@ -50,11 +50,13 @@ type app struct {
 	machineFilter  int
 	machineQuery   string
 
-	jobs      map[string]bool
-	dirty     map[string]bool
-	probes    map[string]probeInfo
-	probeErrs map[string]string
-	terms     map[string]*terminalState
+	jobs         map[string]bool
+	dirty        map[string]bool
+	probes       map[string]probeInfo
+	probeErrs    map[string]string
+	terms        map[string]*terminalState
+	sessions     map[string]*core.ShellSession
+	sessionEpoch map[string]int
 
 	createOpen   bool
 	createForm   machineForm
@@ -101,6 +103,8 @@ func newApp(st core.State, store *core.Store, mgr *core.Manager) *app {
 		probes:       map[string]probeInfo{},
 		probeErrs:    map[string]string{},
 		terms:        map[string]*terminalState{},
+		sessions:     map[string]*core.ShellSession{},
+		sessionEpoch: map[string]int{},
 	}
 	if st.FindNetwork(a.networkID) == nil {
 		if st.FindNetwork(core.DefaultNetworkID) != nil {

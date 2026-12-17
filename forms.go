@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
 )
 
@@ -62,17 +63,21 @@ type termEntry struct {
 }
 
 type terminalState struct {
-	entries []termEntry
-	input   string
-	list    components.ListState
-	seq     int
-	history []string
-	histPos int
-	draft   string
+	entries     []termEntry
+	input       string
+	list        components.ListState
+	seq         int
+	history     []string
+	histPos     int
+	draft       string
+	cwd         string
+	connectErr  string
+	autoConnect bool
+	inputHandle ui.Handle
 }
 
 func newTerminalState() *terminalState {
-	return &terminalState{list: components.ListState{FollowEnd: true}}
+	return &terminalState{list: components.ListState{FollowEnd: true}, autoConnect: true}
 }
 
 func (t *terminalState) bindKeys() {

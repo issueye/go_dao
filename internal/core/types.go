@@ -170,6 +170,9 @@ type ExecResult struct {
 	ExitCode  int
 	Duration  time.Duration
 	Truncated bool
+	// WorkingDir is the persistent shell's PWD after a session command.
+	// One-shot Exec leaves it empty.
+	WorkingDir string
 }
 
 // EgressSummary is used in instance and network views.
