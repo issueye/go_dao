@@ -1,0 +1,561 @@
+package core
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	stdnet "net"
+	"os"
+	"path"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	golinux "github.com/goccy/go-linux"
+	golinuxnet "github.com/goccy/go-linux/net"
+	"github.com/goccy/go-linux/oci"
+)
+
+var (
+	ErrNotRunning     = errors.New("实例未运行")
+	ErrAlreadyRunning = errors.New("实例已在运行")
+	ErrBusy           = errors.New("实例正在执行另一个操作")
+)
+
+// Options controls where the Manager keeps converted images and artifacts.
+type Options struct {
+	ImagesDir    string
+	ArtifactsDir string
+}
+
+// Manager owns live go-linux machines. All methods are safe for concurrent
+// use; long-running operations must not be called on the UI thread.
+type Manager struct {
+	opts Options
+
+	mu       sync.Mutex
+	live     map[string]*instance
+	networks map[string]*golinux.Network
+	busy     map[string]bool
+}
+
+type instance struct {
+	vm           *golinux.Machine
+	releaseImage func() error
+	bootedAt     time.Time
+	bootDuration time.Duration
+	networkID    string
+	name         string
+	published    []livePort
+	hostDirs     []*golinux.HostDir
+}
+
+type livePort struct {
+	info   PublishedPortInfo
+	closer interface{ Close() error }
+}
+
+// NewManager creates a Manager and its working directories.
+func NewManager(opts Options) (*Manager, error) {
+	if opts.ImagesDir == "" || opts.ArtifactsDir == "" {
+		return nil, errors.New("core: ImagesDir and ArtifactsDir are required")
+	}
+	if err := os.MkdirAll(opts.ImagesDir, 0o755); err != nil {
+		return nil, fmt.Errorf("创建镜像目录失败: %w", err)
+	}
+	if err := os.MkdirAll(opts.ArtifactsDir, 0o755); err != nil {
+		return nil, fmt.Errorf("创建产物目录失败: %w", err)
+	}
+	return &Manager{
+		opts:     opts,
+		live:     make(map[string]*instance),
+		networks: make(map[string]*golinux.Network),
+		busy:     make(map[string]bool),
+	}, nil
+}
+
+// Options returns the directories this Manager writes to.
+func (m *Manager) Options() Options { return m.opts }
+
+// Start boots spec and returns its live status. If the instance is already
+// running, ErrAlreadyRunning is returned without changing it.
+func (m *Manager) Start(ctx context.Context, spec MachineSpec) (RuntimeStatus, error) {
+	if spec.ID == "" {
+		return RuntimeStatus{}, errors.New("实例缺少 ID")
+	}
+	if err := ValidateMachineName(spec.Name, nil, ""); err != nil {
+		return RuntimeStatus{}, err
+	}
+	if spec.MemoryMB <= 0 {
+		spec.MemoryMB = 256
+	}
+	if spec.NetworkID != "" {
+		if err := ValidateNetworkName(spec.NetworkID, nil, ""); err != nil {
+			return RuntimeStatus{}, fmt.Errorf("内部网络标识无效: %w", err)
+		}
+	}
+
+	m.mu.Lock()
+	if _, ok := m.live[spec.ID]; ok {
+		m.mu.Unlock()
+		return RuntimeStatus{}, ErrAlreadyRunning
+	}
+	if m.busy[spec.ID] {
+		m.mu.Unlock()
+		return RuntimeStatus{}, ErrBusy
+	}
+	m.busy[spec.ID] = true
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		delete(m.busy, spec.ID)
+		m.mu.Unlock()
+	}()
+
+	if err := m.checkMemberConflict(spec); err != nil {
+		return RuntimeStatus{}, err
+	}
+	if err := validateEgressList(spec.Egress); err != nil {
+		return RuntimeStatus{}, err
+	}
+	if err := validatePortList(spec.Ports); err != nil {
+		return RuntimeStatus{}, err
+	}
+	if err := validateMountList(spec.Mounts); err != nil {
+		return RuntimeStatus{}, err
+	}
+
+	jit, err := parseJIT(spec.JIT)
+	if err != nil {
+		return RuntimeStatus{}, err
+	}
+	allow, deny := buildEgress(spec.Egress)
+
+	var image golinux.Image
+	var release func() error
+	if spec.ImageRef != "" || spec.ImageFile != "" {
+		image, release, err = m.openImage(ctx, spec)
+		if err != nil {
+			return RuntimeStatus{}, err
+		}
+	}
+	releaseOnError := func() {
+		if release != nil {
+			_ = release()
+		}
+	}
+
+	cfg := golinux.Config{
+		Image: image,
+		Limits: golinux.Limits{
+			MemoryBytes:        uint64(spec.MemoryMB) << 20,
+			MaxExecOutputBytes: 1 << 20,
+		},
+		CPU:    golinux.CPUConfig{JIT: jit},
+		System: golinux.SystemConfig{RandomizeAddresses: true},
+		Network: golinux.NetworkConfig{
+			Allow: allow,
+			Deny:  deny,
+		},
+	}
+	if spec.NetworkID != "" {
+		cfg.Network.Join = m.networkFor(spec.NetworkID)
+		cfg.Network.Name = spec.Name
+		cfg.Network.Aliases = append([]string(nil), spec.Aliases...)
+	}
+	mounts, hostDirs, err := openMountDirs(spec.Mounts)
+	if err != nil {
+		releaseOnError()
+		return RuntimeStatus{}, err
+	}
+	closeHostDirs := func() {
+		for i := len(hostDirs) - 1; i >= 0; i-- {
+			_ = hostDirs[i].Close()
+		}
+	}
+	cfg.Mounts = mounts
+
+	started := time.Now()
+	vm, err := golinux.New(cfg)
+	if err != nil {
+		closeHostDirs()
+		releaseOnError()
+		return RuntimeStatus{}, fmt.Errorf("启动 Linux 失败: %w", err)
+	}
+	ins := &instance{
+		vm:           vm,
+		releaseImage: release,
+		bootedAt:     time.Now(),
+		bootDuration: time.Since(started),
+		networkID:    spec.NetworkID,
+		name:         spec.Name,
+		hostDirs:     hostDirs,
+	}
+
+	for _, ps := range spec.Ports {
+		closer, info, err := publishOn(vm, ps)
+		if err != nil {
+			_ = vm.Close()
+			closeHostDirs()
+			releaseOnError()
+			return RuntimeStatus{}, err
+		}
+		ins.published = append(ins.published, livePort{info: info, closer: closer})
+	}
+
+	m.mu.Lock()
+	// Stop and Start of the same ID are serialized by busy; another caller
+	// cannot have installed an instance in between.
+	m.live[spec.ID] = ins
+	m.mu.Unlock()
+	return statusOf(spec.ID, ins), nil
+}
+
+func (m *Manager) checkMemberConflict(spec MachineSpec) error {
+	if spec.NetworkID == "" {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id, ins := range m.live {
+		if id == spec.ID || ins.networkID != spec.NetworkID {
+			continue
+		}
+		if strings.EqualFold(ins.name, spec.Name) {
+			return fmt.Errorf("网络 %s 中已有名为 %s 的实例；请更换名称或网络", spec.NetworkID, spec.Name)
+		}
+	}
+	return nil
+}
+
+func validateEgressList(rules []EgressRule) error {
+	for i, r := range rules {
+		if err := ValidateEgressRule(r); err != nil {
+			return fmt.Errorf("出站规则 #%d：%w", i+1, err)
+		}
+	}
+	return nil
+}
+
+func validatePortList(ports []PortSpec) error {
+	for i, p := range ports {
+		if err := ValidatePortSpec(p); err != nil {
+			return fmt.Errorf("端口映射 #%d：%w", i+1, err)
+		}
+	}
+	return nil
+}
+
+func validateMountList(mounts []MountSpec) error {
+	seen := map[string]bool{}
+	for i, mt := range mounts {
+		if err := ValidateMountSpec(mt); err != nil {
+			return fmt.Errorf("文件夹映射 #%d：%w", i+1, err)
+		}
+		clean := path.Clean(strings.TrimSpace(mt.GuestPath))
+		if seen[clean] {
+			return fmt.Errorf("文件夹映射 #%d：Linux 内路径 %s 已被另一个映射使用", i+1, clean)
+		}
+		seen[clean] = true
+	}
+	return nil
+}
+
+// openMountDirs opens host directories for a booting machine. On failure it
+// closes every directory opened so far, so a failed start leaks no handles.
+func openMountDirs(specs []MountSpec) (mounts []golinux.Mount, dirs []*golinux.HostDir, err error) {
+	closeAll := func() {
+		for i := len(dirs) - 1; i >= 0; i-- {
+			_ = dirs[i].Close()
+		}
+	}
+	for _, ms := range specs {
+		hostPath := strings.Trim(strings.TrimSpace(ms.HostPath), `"`)
+		dir, err := golinux.OpenHostDir(hostPath)
+		if err != nil {
+			closeAll()
+			return nil, nil, fmt.Errorf("打开宿主文件夹 %s 失败: %w", hostPath, err)
+		}
+		dirs = append(dirs, dir)
+		mounts = append(mounts, golinux.Mount{
+			Path:     strings.TrimSpace(ms.GuestPath),
+			FS:       dir,
+			ReadOnly: ms.ReadOnly,
+		})
+	}
+	return mounts, dirs, nil
+}
+
+func parseJIT(s string) (golinux.JIT, error) {
+	switch s {
+	case "", "no":
+		return golinux.NoJIT, nil
+	case "region":
+		return golinux.RegionJIT, nil
+	case "basic":
+		return golinux.BasicBlockJIT, nil
+	default:
+		return golinux.NoJIT, fmt.Errorf("未知的 JIT 模式 %q", s)
+	}
+}
+
+// buildEgress turns Vessel's serialisable rules into go-linux policies.
+func buildEgress(rules []EgressRule) ([]*golinuxnet.AllowPolicy, []*golinuxnet.DenyPolicy) {
+	var allow []*golinuxnet.AllowPolicy
+	var deny []*golinuxnet.DenyPolicy
+	for _, r := range rules {
+		host := strings.TrimSpace(r.Host)
+		if host == "" {
+			continue
+		}
+		if r.Effect == "deny" {
+			d := golinuxnet.Deny(host)
+			if len(r.Ports) > 0 {
+				d = d.Port(r.Ports...)
+			}
+			deny = append(deny, d)
+			continue
+		}
+		var a *golinuxnet.AllowPolicy
+		if host == "*" {
+			a = golinuxnet.AllowAll()
+		} else {
+			a = golinuxnet.Allow(host)
+		}
+		if len(r.Ports) > 0 {
+			a = a.Port(r.Ports...)
+		}
+		if r.AllowPrivate {
+			a = a.AllowPrivateIP()
+		}
+		allow = append(allow, a)
+	}
+	return allow, deny
+}
+
+func (m *Manager) networkFor(id string) *golinux.Network {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := m.networks[id]
+	if n == nil {
+		n = &golinux.Network{}
+		m.networks[id] = n
+	}
+	return n
+}
+
+func (m *Manager) openImage(ctx context.Context, spec MachineSpec) (golinux.Image, func() error, error) {
+	if strings.TrimSpace(spec.ImageFile) != "" {
+		f, err := os.Open(spec.ImageFile)
+		if err != nil {
+			return nil, nil, fmt.Errorf("打开本地镜像失败: %w", err)
+		}
+		img, err := oci.Read(f)
+		if err != nil {
+			_ = f.Close()
+			return nil, nil, fmt.Errorf("读取本地镜像失败: %w", err)
+		}
+		return img, func() error {
+			_ = img.Close()
+			return f.Close()
+		}, nil
+	}
+	ref := strings.TrimSpace(spec.ImageRef)
+	if ref == "" {
+		return nil, nil, nil
+	}
+	img, err := oci.Pull(ctx, ref, oci.Options{CacheDir: m.opts.ImagesDir})
+	if err != nil {
+		return nil, nil, fmt.Errorf("拉取镜像 %s 失败: %w", ref, err)
+	}
+	return img, img.Close, nil
+}
+
+func publishOn(vm *golinux.Machine, ps PortSpec) (interface{ Close() error }, PublishedPortInfo, error) {
+	if ps.HostIP == "" {
+		ps.HostIP = "127.0.0.1"
+	}
+	if ps.Proto == "" {
+		ps.Proto = "tcp"
+	}
+	hostAddr := stdnet.JoinHostPort(ps.HostIP, strconv.Itoa(ps.HostPort))
+	guestAddr := stdnet.JoinHostPort("127.0.0.1", strconv.Itoa(ps.GuestPort))
+	p, err := vm.Publish(ps.Proto, hostAddr, guestAddr)
+	if err != nil {
+		return nil, PublishedPortInfo{}, fmt.Errorf("发布端口 %s → %d/%s 失败: %w", hostAddr, ps.GuestPort, ps.Proto, err)
+	}
+	info := PublishedPortInfo{
+		PortID:    ps.ID,
+		Proto:     ps.Proto,
+		HostAddr:  p.Addr().String(),
+		GuestPort: ps.GuestPort,
+	}
+	return p, info, nil
+}
+
+func statusOf(id string, ins *instance) RuntimeStatus {
+	st := RuntimeStatus{
+		MachineID:    id,
+		Running:      true,
+		BootedAt:     ins.bootedAt,
+		BootDuration: ins.bootDuration,
+	}
+	for _, p := range ins.published {
+		st.Published = append(st.Published, p.info)
+	}
+	return st
+}
+
+// Stop closes an instance's kernel, files and published sockets. Stopping
+// an already stopped instance is a no-op.
+func (m *Manager) Stop(id string) error {
+	m.mu.Lock()
+	ins := m.live[id]
+	if ins != nil {
+		delete(m.live, id)
+	}
+	m.mu.Unlock()
+	if ins == nil {
+		return nil
+	}
+	var errs []error
+	if err := ins.vm.Close(); err != nil {
+		errs = append(errs, err)
+	}
+	for i := len(ins.hostDirs) - 1; i >= 0; i-- {
+		if err := ins.hostDirs[i].Close(); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if ins.releaseImage != nil {
+		if err := ins.releaseImage(); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// Shutdown stops every running instance.
+func (m *Manager) Shutdown() {
+	m.mu.Lock()
+	ids := make([]string, 0, len(m.live))
+	for id := range m.live {
+		ids = append(ids, id)
+	}
+	m.mu.Unlock()
+	for _, id := range ids {
+		_ = m.Stop(id)
+	}
+}
+
+// Running reports whether id currently has a live kernel.
+func (m *Manager) Running(id string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.live[id]
+	return ok
+}
+
+// Status returns a snapshot of an instance's live state.
+func (m *Manager) Status(id string) RuntimeStatus {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	ins := m.live[id]
+	if ins == nil {
+		return RuntimeStatus{MachineID: id}
+	}
+	return statusOf(id, ins)
+}
+
+// Exec runs command with /bin/sh -c inside a live instance. A zero exit code
+// is not an error; non-zero exit codes are reported in ExecResult.
+func (m *Manager) Exec(ctx context.Context, id, command string) (ExecResult, error) {
+	if strings.TrimSpace(command) == "" {
+		return ExecResult{}, errors.New("命令不能为空")
+	}
+	m.mu.Lock()
+	ins := m.live[id]
+	m.mu.Unlock()
+	if ins == nil {
+		return ExecResult{}, ErrNotRunning
+	}
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+	}
+	started := time.Now()
+	res, err := ins.vm.Exec(ctx, "/bin/sh", "-c", command)
+	out := ExecResult{
+		Stdout:    res.Stdout,
+		Stderr:    res.Stderr,
+		ExitCode:  res.ExitCode,
+		Duration:  time.Since(started),
+		Truncated: errors.Is(err, golinux.ErrOutputLimit),
+	}
+	if err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+// PublishPort opens one more host socket in a running instance.
+func (m *Manager) PublishPort(id string, ps PortSpec) (PublishedPortInfo, error) {
+	if err := ValidatePortSpec(ps); err != nil {
+		return PublishedPortInfo{}, err
+	}
+	m.mu.Lock()
+	ins := m.live[id]
+	m.mu.Unlock()
+	if ins == nil {
+		return PublishedPortInfo{}, ErrNotRunning
+	}
+	closer, info, err := publishOn(ins.vm, ps)
+	if err != nil {
+		return PublishedPortInfo{}, err
+	}
+	m.mu.Lock()
+	if m.live[id] != ins {
+		m.mu.Unlock()
+		_ = closer.Close()
+		return PublishedPortInfo{}, ErrNotRunning
+	}
+	for _, p := range ins.published {
+		if p.info.PortID == ps.ID {
+			m.mu.Unlock()
+			_ = closer.Close()
+			return PublishedPortInfo{}, errors.New("端口映射 ID 已存在")
+		}
+	}
+	ins.published = append(ins.published, livePort{info: info, closer: closer})
+	m.mu.Unlock()
+	return info, nil
+}
+
+// UnpublishPort closes one live port mapping. Unknown ids are ignored.
+func (m *Manager) UnpublishPort(id, portID string) error {
+	m.mu.Lock()
+	ins := m.live[id]
+	if ins == nil {
+		m.mu.Unlock()
+		return nil
+	}
+	var closer interface{ Close() error }
+	for i, p := range ins.published {
+		if p.info.PortID == portID {
+			closer = p.closer
+			ins.published = append(ins.published[:i], ins.published[i+1:]...)
+			break
+		}
+	}
+	m.mu.Unlock()
+	if closer != nil {
+		return closer.Close()
+	}
+	return nil
+}
+
+// BootedAt returns the zero time for a stopped instance. It is a small
+// convenience wrapper around Status for the overview.
+func (m *Manager) BootedAt(id string) time.Time { return m.Status(id).BootedAt }

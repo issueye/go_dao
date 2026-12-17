@@ -1,0 +1,104 @@
+package main
+
+import (
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/egoist/mygo"
+	"github.com/oneo-me/onevra/source/components"
+	"github.com/oneo-me/onevra/source/shells/sidebar"
+	"github.com/oneo-me/onevra/source/theme"
+
+	"vessel/internal/core"
+)
+
+var runningApp *app
+
+func main() {
+	mygo.App.SetName(core.AppName)
+	mygo.App.SetVersion(core.AppVersion)
+	mygo.App.WhenReady(startApp)
+	if err := mygo.App.Run(); err != nil {
+		log.Fatalf("Vessel: %v", err)
+	}
+	if runningApp != nil {
+		runningApp.engine.Shutdown()
+	}
+}
+
+func startApp() {
+	a, err := bootstrap()
+	if err != nil {
+		log.Printf("Vessel: 启动失败: %v", err)
+		mygo.App.Quit()
+		return
+	}
+	runningApp = a
+	mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) {
+		if runningApp != nil {
+			runningApp.engine.Shutdown()
+		}
+	})
+	mygo.App.OnWillQuit(func(e *mygo.QuitEvent) {
+		if runningApp != nil {
+			runningApp.engine.Shutdown()
+		}
+	})
+}
+
+func bootstrap() (*app, error) {
+	dataDir := strings.TrimSpace(os.Getenv("VESSEL_DATA_DIR"))
+	if dataDir == "" {
+		userDir, err := mygo.App.Path(mygo.PathUserData)
+		if err != nil {
+			return nil, fmt.Errorf("无法取得工作区目录: %w", err)
+		}
+		dataDir = filepath.Join(userDir, "workspace")
+	}
+	imagesDir := filepath.Join(dataDir, "images")
+	artifactsDir := filepath.Join(dataDir, "artifacts")
+	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+		return nil, fmt.Errorf("无法创建工作区目录: %w", err)
+	}
+
+	store := core.NewStore(filepath.Join(dataDir, "state.json"))
+	st, loadErr := store.Load()
+	mgr, err := core.NewManager(core.Options{ImagesDir: imagesDir, ArtifactsDir: artifactsDir})
+	if err != nil {
+		return nil, err
+	}
+	a := newApp(st, store, mgr)
+	a.setTheme = func(value string) { mygo.Theme.SetSource(mygo.ThemeSource(value)) }
+	mygo.Theme.SetSource(mygo.ThemeSource(a.state.Appearance))
+	if loadErr != nil {
+		a.loadErr = loadErr.Error()
+		a.toast(components.ToastError, "工作区读取失败", loadErr.Error())
+	} else {
+		if err := store.Save(a.state); err != nil {
+			log.Printf("Vessel: 初始化工作区失败: %v", err)
+		}
+	}
+
+	shell := sidebar.NewShell(sidebar.ShellOptions{
+		Title:              "Vessel — Linux 运行时工作台",
+		Width:              1380,
+		Height:             880,
+		MinWidth:           1120,
+		MinHeight:          720,
+		LeftWidth:          244,
+		LeftMinWidth:       212,
+		LeftMaxWidth:       310,
+		StateKey:           "vessel-main-window",
+		Theme:              theme.Onevra,
+		Left:               a.sidebarView,
+		Content:            a.content,
+		ContentTitle:       a.contentTitle,
+		Toasts:             components.ToastOptions{Placement: components.ToastBottomEnd},
+		LeftToggleTrailing: false,
+	})
+	a.attachWindow(shell.Window())
+	return a, nil
+}

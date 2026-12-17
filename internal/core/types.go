@@ -1,0 +1,224 @@
+// Package core contains Vessel's Linux runtime orchestration, persisted
+// workspace model and portable packaging helpers. It does not depend on the
+// desktop UI.
+package core
+
+import (
+	"strings"
+	"time"
+)
+
+const (
+	AppName    = "Vessel"
+	AppVersion = "0.1.0"
+
+	// DefaultNetworkID is the built-in private network every new instance
+	// joins unless another choice is made.
+	DefaultNetworkID = "default"
+
+	StateVersion = 1
+
+	KindImage    = "image"
+	KindSnapshot = "snapshot"
+	KindRuntime  = "runtime"
+)
+
+// State is everything Vessel remembers between launches. Live machine
+// state (memory, processes and published sockets) deliberately lives only in
+// the Manager; a stopped instance is described by its MachineSpec.
+type State struct {
+	Version    int           `json:"version"`
+	Appearance string        `json:"appearance"`
+	Machines   []MachineSpec `json:"machines"`
+	Networks   []NetworkSpec `json:"networks"`
+	Artifacts  []Artifact    `json:"artifacts"`
+	Activity   []Activity    `json:"activity"`
+}
+
+// MachineSpec is the durable description of a Linux instance.
+type MachineSpec struct {
+	ID        string       `json:"id"`
+	Name      string       `json:"name"`
+	ImageRef  string       `json:"imageRef,omitempty"`
+	ImageFile string       `json:"imageFile,omitempty"`
+	MemoryMB  int          `json:"memoryMB"`
+	JIT       string       `json:"jit,omitempty"`
+	NetworkID string       `json:"networkId,omitempty"`
+	Aliases   []string     `json:"aliases,omitempty"`
+	Egress    []EgressRule `json:"egress,omitempty"`
+	Ports     []PortSpec   `json:"ports,omitempty"`
+	Mounts    []MountSpec  `json:"mounts,omitempty"`
+	CreatedAt time.Time    `json:"createdAt"`
+}
+
+// ImageText is the human-facing name of the machine's root file system.
+func (m MachineSpec) ImageText() string {
+	switch {
+	case m.ImageRef != "":
+		return m.ImageRef
+	case m.ImageFile != "":
+		return "导入的镜像"
+	default:
+		return "go-linux 基础系统"
+	}
+}
+
+// EgressRule is one host/port policy. Effect is "allow" or "deny".
+type EgressRule struct {
+	ID           string `json:"id"`
+	Effect       string `json:"effect"`
+	Host         string `json:"host"`
+	Ports        []int  `json:"ports,omitempty"`
+	AllowPrivate bool   `json:"allowPrivate,omitempty"`
+}
+
+// PortSpec maps a host address to a TCP or UDP port of the instance.
+type PortSpec struct {
+	ID        string `json:"id"`
+	Proto     string `json:"proto"`
+	HostIP    string `json:"hostIP"`
+	HostPort  int    `json:"hostPort"`
+	GuestPort int    `json:"guestPort"`
+}
+
+// MountSpec maps one directory of the host into the guest at GuestPath.
+// HostPath is an absolute path on the machine running Vessel and is local to
+// that machine; runtime packs do not carry host mounts.
+type MountSpec struct {
+	ID        string `json:"id"`
+	HostPath  string `json:"hostPath"`
+	GuestPath string `json:"guestPath"`
+	ReadOnly  bool   `json:"readOnly,omitempty"`
+}
+
+// NetworkSpec names a group of instances that can reach each other by name.
+type NetworkSpec struct {
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	Description string    `json:"description,omitempty"`
+	CreatedAt   time.Time `json:"createdAt"`
+}
+
+// Artifact is a file Vessel wrote into its artifacts directory.
+type Artifact struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	Kind      string    `json:"kind"`
+	Path      string    `json:"path"`
+	Size      int64     `json:"size"`
+	Source    string    `json:"source"`
+	MachineID string    `json:"machineId,omitempty"`
+	Note      string    `json:"note,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+// Activity is a short human-readable record of something that happened.
+type Activity struct {
+	ID      string    `json:"id"`
+	Time    time.Time `json:"time"`
+	Kind    string    `json:"kind"`
+	Level   string    `json:"level"`
+	Message string    `json:"message"`
+	Detail  string    `json:"detail,omitempty"`
+}
+
+// ImageInfo is a converted image in Vessel's local cache.
+type ImageInfo struct {
+	ID         string
+	References []string
+	Size       int64
+	Converted  time.Time
+}
+
+// DisplayName picks the friendliest reference for a cached image.
+func (i ImageInfo) DisplayName() string {
+	if len(i.References) > 0 {
+		return i.References[0]
+	}
+	return "sha256:" + shortID(i.ID, 12)
+}
+
+// RuntimeStatus reports the live state of one instance.
+type RuntimeStatus struct {
+	MachineID    string
+	Running      bool
+	BootedAt     time.Time
+	BootDuration time.Duration
+	Published    []PublishedPortInfo
+}
+
+// PublishedPortInfo is a live host socket carrying a guest port.
+type PublishedPortInfo struct {
+	PortID    string
+	Proto     string
+	HostAddr  string
+	GuestPort int
+}
+
+// Endpoint returns a compact host-facing endpoint such as 127.0.0.1:8080.
+func (p PublishedPortInfo) Endpoint() string {
+	if p.HostAddr != "" {
+		return p.HostAddr
+	}
+	return "—"
+}
+
+// ExecResult is the outcome of one command run inside an instance.
+type ExecResult struct {
+	Stdout    string
+	Stderr    string
+	ExitCode  int
+	Duration  time.Duration
+	Truncated bool
+}
+
+// EgressSummary is used in instance and network views.
+func EgressSummary(rules []EgressRule) string {
+	if len(rules) == 0 {
+		return "仅内部网络 · 无外网出口"
+	}
+	allows, denies := 0, 0
+	for _, r := range rules {
+		if r.Effect == "deny" {
+			denies++
+		} else {
+			allows++
+		}
+	}
+	var parts []string
+	if allows > 0 {
+		parts = append(parts, plural(allows, "条允许规则", "条允许规则"))
+	}
+	if denies > 0 {
+		parts = append(parts, plural(denies, "条拒绝规则", "条拒绝规则"))
+	}
+	return strings.Join(parts, " · ")
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return itoa(n) + " " + many
+}
+
+func itoa(v int) string {
+	if v == 0 {
+		return "0"
+	}
+	var b [20]byte
+	i := len(b)
+	for v > 0 {
+		i--
+		b[i] = byte('0' + v%10)
+		v /= 10
+	}
+	return string(b[i:])
+}
+
+func shortID(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n]
+}

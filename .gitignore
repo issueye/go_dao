@@ -1,0 +1,12 @@
+# Vessel local development data
+.vessel-dev/
+
+# Build outputs
+dist/
+*.exe
+*.test
+*.log
+
+# Editor and OS noise
+.DS_Store
+Thumbs.db

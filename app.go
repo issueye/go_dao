@@ -1,0 +1,280 @@
+package main
+
+import (
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	"github.com/oneo-me/onevra/source/components"
+
+	"vessel/internal/core"
+)
+
+const (
+	pageOverview = "overview"
+	pageMachines = "machines"
+	pageMachine  = "machine"
+	pageNetworks = "networks"
+	pagePackages = "packages"
+	pageActivity = "activity"
+	pageSettings = "settings"
+)
+
+const (
+	machineTabOverview = iota
+	machineTabTerminal
+	machineTabNetwork
+	machineTabFolders
+	machineTabPackages
+)
+
+// app owns all view state. It is touched only on the UI thread, except for
+// work closures handed to go-linux which receive copies of their inputs.
+type app struct {
+	state  core.State
+	store  *core.Store
+	engine *core.Manager
+
+	win        *mygo.Window
+	goAsync    func(func())
+	postUI     func(func())
+	invalidate func()
+
+	page           string
+	machineID      string
+	machineTab     int
+	networkID      string
+	networkSplit   float32
+	packageTab     int
+	activityFilter int
+	machineFilter  int
+	machineQuery   string
+
+	jobs      map[string]bool
+	dirty     map[string]bool
+	probes    map[string]probeInfo
+	probeErrs map[string]string
+	terms     map[string]*terminalState
+
+	createOpen   bool
+	createForm   machineForm
+	ruleOpen     bool
+	ruleMachine  string
+	ruleForm     egressForm
+	portOpen     bool
+	portMachine  string
+	portForm     portForm
+	mountOpen    bool
+	mountMachine string
+	mountForm    mountForm
+	networkOpen  bool
+	networkForm  networkForm
+
+	deleteMachineOpen bool
+	deleteMachineID   string
+	deleteNetworkOpen bool
+	deleteNetworkID   string
+
+	images       []core.ImageInfo
+	imagesLoaded bool
+	imagesErr    string
+	pullRef      string
+	snapMachine  string
+	packMachine  string
+
+	pendingToasts []ui.Toast
+	toastSeq      int
+	loadErr       string
+	setTheme      func(string)
+}
+
+func newApp(st core.State, store *core.Store, mgr *core.Manager) *app {
+	core.NormalizeState(&st)
+	a := &app{
+		state:        st,
+		store:        store,
+		engine:       mgr,
+		page:         pageOverview,
+		networkSplit: 260,
+		jobs:         map[string]bool{},
+		dirty:        map[string]bool{},
+		probes:       map[string]probeInfo{},
+		probeErrs:    map[string]string{},
+		terms:        map[string]*terminalState{},
+	}
+	if st.FindNetwork(a.networkID) == nil {
+		if st.FindNetwork(core.DefaultNetworkID) != nil {
+			a.networkID = core.DefaultNetworkID
+		} else if len(st.Networks) > 0 {
+			a.networkID = st.Networks[0].ID
+		}
+	}
+	return a
+}
+
+// attachWindow connects the view to its native window. Until this is called
+// (for example in a headless ui.NewTester test) invalidation is a no-op and
+// jobs run synchronously.
+func (a *app) attachWindow(win *mygo.Window) {
+	a.win = win
+	a.goAsync = func(fn func()) { go fn() }
+	a.postUI = func(fn func()) { win.Update(fn) }
+	a.invalidate = win.Invalidate
+}
+
+func (a *app) makeSync() {
+	a.goAsync = func(fn func()) { fn() }
+	a.postUI = func(fn func()) { fn() }
+	a.invalidate = func() {}
+}
+
+func (a *app) refresh() {
+	if a.invalidate != nil {
+		a.invalidate()
+	}
+}
+
+func (a *app) content(c *ui.Context) {
+	a.flushToasts(c)
+	a.buildPage(c)
+	a.buildDialogs(c)
+	a.flushToasts(c)
+}
+
+// job starts blocking work away from the view thread. All mutations of app
+// fields, including delete(a.jobs, key), happen through postUI. When goAsync
+// is synchronous (tests), the job completes before job returns.
+func (a *app) job(key string, work func() (any, error), done func(any, error)) bool {
+	if a.jobs[key] {
+		return false
+	}
+	a.jobs[key] = true
+	a.refresh()
+	run := a.goAsync
+	if run == nil {
+		run = func(fn func()) { go fn() }
+	}
+	post := a.postUI
+	if post == nil {
+		post = func(fn func()) { fn() }
+	}
+	run(func() {
+		v, err := work()
+		post(func() {
+			delete(a.jobs, key)
+			done(v, err)
+			a.refresh()
+		})
+	})
+	return true
+}
+
+func (a *app) busy(key string) bool { return a.jobs[key] }
+
+func (a *app) anyBusy(prefix string) bool {
+	for k := range a.jobs {
+		if len(k) >= len(prefix) && k[:len(prefix)] == prefix {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *app) machineBusy(id string) bool {
+	return a.jobs["start:"+id] || a.jobs["stop:"+id] || a.jobs["restart:"+id] || a.jobs["delete:"+id]
+}
+
+func (a *app) machine(id string) *core.MachineSpec {
+	return a.state.FindMachine(id)
+}
+
+func (a *app) isRunning(id string) bool { return a.engine.Running(id) }
+
+func (a *app) runningCount() int {
+	n := 0
+	for i := range a.state.Machines {
+		if a.engine.Running(a.state.Machines[i].ID) {
+			n++
+		}
+	}
+	return n
+}
+
+func (a *app) flushToasts(c *ui.Context) {
+	if len(a.pendingToasts) == 0 {
+		return
+	}
+	for _, t := range a.pendingToasts {
+		c.AddToast(t)
+	}
+	a.pendingToasts = a.pendingToasts[:0]
+}
+
+// toast queues a Onevra-styled toast for the next build pass.
+func (a *app) toast(kind, title, description string) {
+	a.toastSeq++
+	a.pendingToasts = append(a.pendingToasts, ui.Toast{
+		ID:          "vessel-toast-" + itoa(a.toastSeq),
+		Title:       title,
+		Description: description,
+		Type:        kind,
+		Timeout:     6 * time.Second,
+	})
+}
+
+func (a *app) saveState() {
+	if a.store == nil {
+		return
+	}
+	if err := a.store.Save(a.state); err != nil {
+		a.toast(components.ToastError, "无法保存工作区", err.Error())
+	}
+}
+
+// record appends one entry to the activity log and saves the workspace.
+func (a *app) record(kind, level, message, detail string) {
+	a.state.Activity = append([]core.Activity{{
+		ID:      core.NewID("act"),
+		Time:    time.Now(),
+		Kind:    kind,
+		Level:   level,
+		Message: message,
+		Detail:  detail,
+	}}, a.state.Activity...)
+	if len(a.state.Activity) > 300 {
+		a.state.Activity = a.state.Activity[:300]
+	}
+	a.saveState()
+}
+
+func (a *app) term(id string) *terminalState {
+	ts := a.terms[id]
+	if ts == nil {
+		ts = newTerminalState()
+		ts.bindKeys()
+		a.terms[id] = ts
+	}
+	return ts
+}
+
+func itoa(v int) string {
+	if v == 0 {
+		return "0"
+	}
+	neg := v < 0
+	if neg {
+		v = -v
+	}
+	var b [24]byte
+	i := len(b)
+	for v > 0 {
+		i--
+		b[i] = byte('0' + v%10)
+		v /= 10
+	}
+	if neg {
+		i--
+		b[i] = '-'
+	}
+	return string(b[i:])
+}

@@ -1,0 +1,46 @@
+# Third-party notices
+
+Vessel is a desktop front end for [go-linux](https://github.com/goccy/go-linux)
+built with [MyGo](https://github.com/egoist/mygo) and
+[Onevra](https://github.com/oneo-me/onevra). Vessel's own source is MIT
+licensed (see `LICENSE`).
+
+## Important: embedded Linux kernel (GPL-2.0-only)
+
+Every Vessel binary contains **go-linux** and therefore the Linux kernel and
+BusyBox initramfs from `github.com/goccy/linuxwasm2go`. Those components are
+**GPL-2.0-only**. Running Vessel for yourself is not distribution; distributing
+a binary, a packaged app, or a runtime pack that includes the kernel needs
+careful compliance with GPL-2.0, including the complete corresponding source
+and license notices. This file is not legal advice.
+
+The detailed upstream notice is shipped at `resources/THIRD-PARTY.md`, with
+license texts under `resources/licenses/`:
+
+| Component | License | Notice / source |
+| --- | --- | --- |
+| go-linux (MIT) | MIT | `resources/licenses/go-linux-LICENSE.txt` · https://github.com/goccy/go-linux |
+| unkernel / Linux kernel / BusyBox | GPL-2.0-only | `resources/licenses/unkernel-GPL-2.0.txt` and `unkernel-THIRD-PARTY.md` |
+| musl, Zig runtime portions | MIT | `resources/licenses/musl-COPYRIGHT.txt`, `zig-LICENSE.txt` |
+| Go standard library / runtime | BSD-style | `resources/licenses/go-LICENSE.txt` |
+| MyGo | MIT | `resources/licenses/mygo-LICENSE.txt` |
+| Onevra | MIT | `resources/licenses/onevra-LICENSE.txt` and `onevra-components-MyGo-LICENSE.txt` |
+| Lucide icons | ISC / MIT | `resources/licenses/lucide-LICENSE.txt` |
+
+## What the runtime actually is
+
+- Guest programs execute on an emulated arm64 Linux machine inside the Vessel
+  process. Only OCI images with a `linux/arm64` variant are accepted.
+- Vessel's defaults set go-linux's `System.RandomizeAddresses` to true, do not
+  expose host directories, and deny egress unless a rule or internal network
+  grants it. These are useful defaults, not a production-grade hard isolation
+  boundary against hostile multi-tenant code.
+- The JIT choices are best-effort: go-linux applies them only on arm64 Linux
+  and macOS hosts and otherwise interprets the guest CPU.
+
+## Snapshot and runtime-pack compatibility
+
+Snapshots and `.vesselpack` archives embed converted image/runtime formats
+that are specific to the go-linux build that wrote them
+(`v0.1.2-0.20261214005452-3d98a3e2f75b` at the time of writing). Use the same
+Vessel/go-linux build when reading them.

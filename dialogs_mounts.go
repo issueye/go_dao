@@ -1,0 +1,64 @@
+package main
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/oneo-me/onevra/source/components"
+	"github.com/oneo-me/onevra/source/icons/lucide"
+)
+
+func (a *app) mountDialog(c *ui.Context) {
+	t := c.Theme()
+	components.Dialog(c, &a.mountOpen, components.DialogOptions{Label: "添加文件夹映射"}, func(panel ui.Element) {
+		w, _ := c.Size()
+		panel.Width(min(float32(620), w-84)).Padding(t.Space(6)).Gap(t.Space(3.25))
+		name := machineNameByID(a.state, a.mountMachine)
+		dialogHeader(c, "添加文件夹映射",
+			"选择宿主机上的文件夹，并指定它出现在 "+name+" 里的 Linux 路径。", false, func() {
+				a.mountOpen = false
+			})
+
+		f := &a.mountForm
+		formField(c, "宿主机文件夹", "宿主机上的绝对路径；可以点「浏览…」从文件夹选择器选取。", func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+				input := components.TextBox(c, &f.HostPath, components.TextBoxOptions{LeadingIcon: lucide.FolderOpen()}).
+					Label("宿主机文件夹").Placeholder("例如 C:\\Users\\you\\project 或 /home/you/project").AutoFocus()
+				input.Grow(1).MinWidth(0)
+				browse := components.Button(c, "浏览…", components.ButtonOutline)
+				if browse.Clicked() {
+					a.browseMountHostFolder()
+				}
+			})
+		})
+		formField(c, "Linux 内路径", "必须是绝对路径，例如 /work 或 /data/project；不能是根目录 /，不能包含逗号。", func() {
+			components.TextBox(c, &f.GuestPath, components.TextBoxOptions{LeadingIcon: lucide.FolderTree()}).
+				Label("Linux 内路径").Placeholder("/work")
+		})
+		formField(c, "访问权限", "", func() {
+			components.Switch(c, &f.ReadOnly, "只读挂载（推荐）")
+		})
+		hintColor := t.TextMuted
+		if !f.ReadOnly {
+			hintColor = t.Warning
+		}
+		components.Text(c, "开启时 Linux 只能读取这个文件夹。关闭后 Linux 可以写入、修改或删除其中的文件，且改动会直接写到宿主机。").
+			FontSize(t.Rem(.78)).TextColor(hintColor).Wrap()
+
+		if f.Err != "" {
+			notice(c, "danger", "无法添加文件夹映射", f.Err, nil)
+		}
+		ui.Divider(c)
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+			components.Text(c, "添加或移除映射后需要重启实例才会生效。").
+				FontSize(t.Rem(.74)).TextColor(t.TextMuted)
+			ui.Spacer(c)
+			cancel := components.Button(c, "取消", components.ButtonSecondary)
+			if cancel.Clicked() {
+				a.mountOpen = false
+			}
+			submit := a.primaryButton(c, "添加映射", lucide.FolderOpen())
+			if submit.Clicked() {
+				a.submitMount()
+			}
+		})
+	})
+}

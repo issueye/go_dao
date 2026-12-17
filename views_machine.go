@@ -1,0 +1,558 @@
+package main
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/oneo-me/onevra/source/components"
+	"github.com/oneo-me/onevra/source/icons/lucide"
+	"github.com/oneo-me/onevra/source/shells/sidebar"
+
+	"vessel/internal/core"
+)
+
+func (a *app) viewMachine(c *ui.Context) {
+	m := a.machine(a.machineID)
+	if m == nil {
+		a.viewMachines(c)
+		return
+	}
+	t := c.Theme()
+	st := a.engine.Status(m.ID)
+	running := st.Running
+	busy := a.machineBusy(m.ID)
+	header := sidebar.HeaderHeight(c)
+
+	root := ui.Column(c).Fill().Padding(header+2, t.Space(7), 0, t.Space(7)).Gap(t.Space(2.5))
+	root.Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
+			back := components.IconButton(c, lucide.ArrowLeft(), "返回实例列表", components.IconButtonPlain)
+			if back.Clicked() {
+				a.openPage(pageMachines)
+			}
+			components.Text(c, "实例").FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+			components.Text(c, "/").FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+			components.Text(c, m.Name).FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+		})
+
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(3)).Children(func() {
+			a.iconTile(c, lucide.Container(), "accent", 48)
+			ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(1)).Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+					components.Text(c, m.Name).FontSize(t.Rem(1.85)).FontWeight(700).SingleLine()
+					a.statusBadge(c, running)
+				})
+				components.Text(c, fmt.Sprintf("%s · %s · 创建于 %s", m.ImageText(),
+					a.networkDisplay(m.NetworkID), formatTimestamp(m.CreatedAt))).
+					FontSize(t.Rem(.82)).TextColor(t.TextMuted).SingleLine()
+			})
+
+			if busy {
+				components.Spinner(c, components.SpinnerRing).Size(20, 20).Label("正在操作实例")
+			}
+			if running {
+				connect := a.primaryButton(c, "连接终端", lucide.SquareTerminal())
+				connect.Disabled(busy)
+				if connect.Clicked() {
+					a.openMachine(m.ID, machineTabTerminal)
+				}
+				stop := a.secondaryButton(c, "停止", lucide.Square())
+				stop.Disabled(busy)
+				if stop.Clicked() {
+					a.stopMachine(m.ID)
+				}
+				restart := components.IconButton(c, lucide.RotateCw(), "重启实例", components.IconButtonPlain)
+				restart.Disabled(busy)
+				if restart.Clicked() {
+					a.restartMachine(m.ID)
+				}
+			} else {
+				start := a.primaryButton(c, "启动实例", lucide.Play())
+				start.Disabled(busy)
+				if start.Clicked() {
+					a.startMachine(m.ID)
+				}
+			}
+			del := components.IconButton(c, lucide.Trash(), "删除实例", components.IconButtonPlain)
+			del.Disabled(busy)
+			if del.Clicked() {
+				a.requestDeleteMachine(m.ID)
+			}
+		})
+
+		components.Tabs(c, &a.machineTab, components.TabsUnderline, "概览", "连接终端", "网络", "文件夹", "打包")
+		switch a.machineTab {
+		case machineTabOverview:
+			a.machineScrollTab(c, func() { a.machineOverviewTab(c, m, st) })
+		case machineTabTerminal:
+			a.ensureTerminalBanner(m.ID)
+			a.machineTerminalTab(c, m, st)
+		case machineTabNetwork:
+			a.machineScrollTab(c, func() { a.machineNetworkTab(c, m, st) })
+		case machineTabFolders:
+			a.machineScrollTab(c, func() { a.machineMountsTab(c, m, st) })
+		case machineTabPackages:
+			a.machineScrollTab(c, func() { a.machinePackagingTab(c, m, st) })
+		default:
+			a.machineTab = machineTabOverview
+			a.machineScrollTab(c, func() { a.machineOverviewTab(c, m, st) })
+		}
+	})
+}
+
+func (a *app) machineScrollTab(c *ui.Context, build func()) {
+	t := c.Theme()
+	components.ScrollView(c, components.ScrollViewOptions{}).FillWidth().Grow(1).MinHeight(0).Children(func() {
+		ui.Column(c).FillWidth().Padding(t.Space(2), 0, t.Space(6), 0).Gap(t.Space(4)).Children(build)
+	})
+}
+
+func (a *app) machineOverviewTab(c *ui.Context, m *core.MachineSpec, st core.RuntimeStatus) {
+	t := c.Theme()
+	ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(4)).Children(func() {
+		ui.Column(c).Grow(1.3).MinWidth(0).Gap(t.Space(4)).Children(func() {
+			a.machineStatusPanel(c, m, st)
+			a.machineNetworkSummary(c, m, st)
+			a.machineConfigPanel(c, m)
+		})
+		ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(4)).Children(func() {
+			a.machineProbePanel(c, m, st)
+			a.machineQuickActions(c, m, st)
+		})
+	})
+}
+
+func (a *app) machineStatusPanel(c *ui.Context, m *core.MachineSpec, st core.RuntimeStatus) {
+	t := c.Theme()
+	p := panel(c)
+	p.Children(func() {
+		sectionHeading(c, "运行状态", "", nil)
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(3)).Children(func() {
+			if st.Running {
+				a.iconTile(c, lucide.CirclePlay(), "success", 44)
+				ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(.8)).Children(func() {
+					components.Text(c, "已运行 "+formatUptime(time.Since(st.BootedAt))).FontSize(t.Rem(1.15)).FontWeight(650)
+					components.Text(c, fmt.Sprintf("启动耗时 %s · 启动于 %s", formatBoot(st.BootDuration), formatTimestamp(st.BootedAt))).
+						FontSize(t.Rem(.8)).TextColor(t.TextMuted).Wrap()
+				})
+			} else {
+				a.iconTile(c, lucide.CircleStop(), "neutral", 44)
+				ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(.8)).Children(func() {
+					components.Text(c, "实例已停止").FontSize(t.Rem(1.15)).FontWeight(650)
+					components.Text(c, "配置仍然保留；启动后会创建新的内核、进程和内存文件系统。").
+						FontSize(t.Rem(.8)).TextColor(t.TextMuted).Wrap()
+				})
+			}
+		})
+		ui.Divider(c)
+		ui.Row(c).FillWidth().Wrap().Gap(t.Space(4)).Children(func() {
+			machineMeta(c, lucide.Cpu(), "aarch64 客户机")
+			machineMeta(c, lucide.MemoryStick(), fmt.Sprintf("%d MB 内存", m.MemoryMB))
+			machineMeta(c, lucide.Container(), "独立内核")
+		})
+	})
+}
+
+func (a *app) machineConfigPanel(c *ui.Context, m *core.MachineSpec) {
+	t := c.Theme()
+	p := panel(c)
+	p.Children(func() {
+		sectionHeading(c, "实例配置", "", nil)
+		ui.Column(c).FillWidth().Gap(t.Space(2.25)).Children(func() {
+			keyValueRow(c, "实例名称", m.Name, false)
+			keyValueRow(c, "根文件系统", m.ImageText(), false)
+			keyValueRow(c, "内存", fmt.Sprintf("%d MB", m.MemoryMB), false)
+			keyValueRow(c, "内部网络", a.networkDisplay(m.NetworkID), false)
+			keyValueRow(c, "文件夹映射", fmt.Sprintf("%d 个", len(m.Mounts)), false)
+			aliases := "—"
+			if len(m.Aliases) > 0 {
+				aliases = strings.Join(m.Aliases, ", ")
+			}
+			keyValueRow(c, "网络别名", aliases, false)
+			keyValueRow(c, "处理器加速", jitLabel(m.JIT), false)
+			keyValueRow(c, "创建时间", formatTimestamp(m.CreatedAt), false)
+		})
+	})
+}
+
+func (a *app) machineNetworkSummary(c *ui.Context, m *core.MachineSpec, st core.RuntimeStatus) {
+	t := c.Theme()
+	p := panel(c)
+	p.Children(func() {
+		sectionHeading(c, "网络与端口", "", func() {
+			b := components.Button(c, "管理", components.ButtonGhost)
+			if b.Clicked() {
+				a.machineTab = machineTabNetwork
+			}
+		})
+		keyValueRow(c, "内部网络", fmt.Sprintf("%s · 主机名 %s", a.networkDisplay(m.NetworkID), m.Name), false)
+		keyValueRow(c, "出站规则", core.EgressSummary(m.Egress), false)
+		keyValueRow(c, "端口映射", fmt.Sprintf("%d 个", len(m.Ports)), false)
+		for i, ps := range m.Ports {
+			if i >= 4 {
+				components.Text(c, fmt.Sprintf("还有 %d 个映射，在「网络」页查看。", len(m.Ports)-4)).
+					FontSize(t.Rem(.78)).TextColor(t.TextMuted)
+				break
+			}
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+				components.Badge(c, strings.ToUpper(ps.Proto), components.BadgeOptions{Tone: components.BadgeNeutral})
+				components.Text(c, portMappingText(st, ps)).Font("monospace").FontSize(t.Rem(.8)).
+					TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine()
+			})
+		}
+		if a.dirty[m.ID] && st.Running {
+			notice(c, "warning", "网络策略已修改，重启实例后生效。", "", nil)
+		}
+	})
+}
+
+func (a *app) machineProbePanel(c *ui.Context, m *core.MachineSpec, st core.RuntimeStatus) {
+	t := c.Theme()
+	p := panel(c)
+	p.Children(func() {
+		sectionHeading(c, "Linux 用户空间", "", nil)
+		if !st.Running {
+			components.Text(c, "启动实例后，Vessel 会自动读取发行版、内核与架构。").
+				FontSize(t.Rem(.84)).TextColor(t.TextMuted).Wrap()
+			return
+		}
+		if msg := a.probeErrs[m.ID]; msg != "" {
+			notice(c, "warning", "暂时无法读取系统信息", msg, nil)
+			return
+		}
+		if p, ok := a.probes[m.ID]; ok {
+			ui.Column(c).FillWidth().Gap(t.Space(2.25)).Children(func() {
+				keyValueRow(c, "系统", p.OS, false)
+				keyValueRow(c, "内核", p.Kernel, true)
+				keyValueRow(c, "架构", p.Arch, true)
+				keyValueRow(c, "主机名", p.Hostname, true)
+			})
+			return
+		}
+		ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+			components.Spinner(c, components.SpinnerRing).Size(16, 16).Label("正在读取系统信息")
+			components.Text(c, "正在读取系统信息…").FontSize(t.Rem(.84)).TextColor(t.TextMuted)
+		})
+	})
+}
+
+func (a *app) machineQuickActions(c *ui.Context, m *core.MachineSpec, st core.RuntimeStatus) {
+	t := c.Theme()
+	p := panel(c)
+	p.Children(func() {
+		sectionHeading(c, "快捷操作", "", nil)
+		ui.Column(c).FillWidth().Gap(t.Space(2)).Children(func() {
+			if st.Running {
+				b := a.secondaryButton(c, "连接终端", lucide.SquareTerminal()).FillWidth()
+				if b.Clicked() {
+					a.openMachine(m.ID, machineTabTerminal)
+				}
+			}
+			mountLabel := "文件夹映射"
+			if len(m.Mounts) > 0 {
+				mountLabel = fmt.Sprintf("文件夹映射 · %d", len(m.Mounts))
+			}
+			mounts := a.secondaryButton(c, mountLabel, lucide.FolderOpen()).FillWidth()
+			if mounts.Clicked() {
+				a.machineTab = machineTabFolders
+			}
+			snap := a.secondaryButton(c, "创建内存快照", lucide.Camera()).FillWidth()
+			snap.Disabled(!st.Running || a.busy("snap:"+m.ID) || a.machineBusy(m.ID))
+			if snap.Clicked() {
+				a.snapshotMachine(m.ID)
+			}
+			pack := a.secondaryButton(c, "生成运行时包", lucide.FileArchive()).FillWidth()
+			pack.Disabled(a.busy("pack:"+m.ID) || a.machineBusy(m.ID))
+			if pack.Clicked() {
+				a.createRuntimePack(m.ID)
+			}
+			if m.ImageRef != "" {
+				export := a.secondaryButton(c, "导出镜像 .img", lucide.HardDriveDownload()).FillWidth()
+				export.Disabled(a.anyBusy("image-export:") || a.machineBusy(m.ID))
+				if export.Clicked() {
+					a.exportImageByRef(m.ImageRef, m.ID)
+				}
+			}
+			if !st.Running {
+				components.Text(c, "内存快照仅支持运行中的实例。").
+					FontSize(t.Rem(.74)).TextColor(t.TextMuted).Wrap()
+			}
+			if a.anyBusy("snap:"+m.ID) || a.anyBusy("pack:"+m.ID) || a.anyBusy("image-export:") {
+				ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
+					components.Spinner(c, components.SpinnerRing).Size(14, 14).Label("正在打包")
+					components.Text(c, "正在写入产物…").FontSize(t.Rem(.76)).TextColor(t.TextMuted)
+				})
+			}
+		})
+	})
+}
+
+func (a *app) machineNetworkTab(c *ui.Context, m *core.MachineSpec, st core.RuntimeStatus) {
+	t := c.Theme()
+	if a.dirty[m.ID] && st.Running {
+		notice(c, "warning", "有尚未应用的网络更改",
+			"出站规则与网络成员关系的修改需要重启实例才会生效。", func() {
+				restart := a.secondaryButton(c, "立即重启", lucide.RotateCw())
+				restart.Disabled(a.machineBusy(m.ID))
+				if restart.Clicked() {
+					a.restartMachine(m.ID)
+				}
+			})
+	}
+
+	p := panel(c)
+	p.Children(func() {
+		sectionHeading(c, "内部网络", "同一网络中的实例可以用实例名或别名加端口互访。成员关系修改后重启生效。", nil)
+		ui.Row(c).FillWidth().AlignItems(ui.End).Gap(t.Space(4)).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(1)).Children(func() {
+				components.Text(c, "网络").FontSize(t.Rem(.78)).FontWeight(600)
+				old := m.NetworkID
+				sel := components.Select(c, &m.NetworkID)
+				sel.Trigger.Label("内部网络").FillWidth()
+				sel.Trigger.Children(func() { components.Text(c, a.networkDisplay(m.NetworkID)).SingleLine() })
+				sel.Popup(func(pop ui.Element) {
+					none := sel.Item("")
+					none.Children(func() { components.Text(c, "不接入网络").SingleLine() })
+					for i := range a.state.Networks {
+						net := a.state.Networks[i]
+						it := sel.Item(net.ID)
+						it.Children(func() {
+							components.Text(c, fmt.Sprintf("%s  ·  %d 个成员", net.Name, a.networkMemberCount(net.ID))).SingleLine()
+						})
+					}
+				})
+				if sel.Trigger.Changed() {
+					a.setMachineNetwork(m.ID, old)
+				}
+			})
+			ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(1)).Children(func() {
+				components.Text(c, "网络主机名").FontSize(t.Rem(.78)).FontWeight(600)
+				components.Text(c, m.Name).Font("monospace").FontSize(t.Rem(.9)).FontWeight(550)
+				components.Text(c, "其他成员可用它访问此实例").FontSize(t.Rem(.72)).TextColor(t.TextMuted)
+			})
+		})
+		ui.Divider(c)
+		ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(2)).Children(func() {
+			components.Text(c, "网络别名").FontSize(t.Rem(.8)).TextColor(t.TextMuted).Width(keyColumnWidth).Shrink(0)
+			aliasText := "—"
+			if len(m.Aliases) > 0 {
+				aliasText = strings.Join(m.Aliases, ", ")
+			}
+			components.Text(c, aliasText).FontSize(t.Rem(.86)).Grow(1).Wrap()
+		})
+	})
+
+	a.machineEgressPanel(c, m, st)
+	a.machinePortsPanel(c, m, st)
+}
+
+func (a *app) machineEgressPanel(c *ui.Context, m *core.MachineSpec, st core.RuntimeStatus) {
+	t := c.Theme()
+	p := panel(c)
+	p.Children(func() {
+		sectionHeading(c, "出站防火墙",
+			"默认拒绝。Vessel 在域名解析与建立连接时按规则判定；拒绝规则优先。", func() {
+				add := a.secondaryButton(c, "添加规则", lucide.Plus())
+				if add.Clicked() {
+					a.openRuleDialog(m.ID)
+				}
+			})
+		if len(m.Egress) == 0 {
+			empty := ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(4)).
+				Radius(t.Radius).Background(t.Background).Border(1, t.Border)
+			empty.Children(func() {
+				components.Text(c, "没有出站规则").FontSize(t.Rem(.9)).FontWeight(600)
+				components.Text(c, "实例只能访问同一内部网络中的成员；所有外部目的地址都会被拒绝。").
+					FontSize(t.Rem(.8)).TextColor(t.TextMuted).Wrap()
+			})
+			return
+		}
+		rules := append([]core.EgressRule(nil), m.Egress...)
+		for _, r := range rules {
+			a.egressRuleRow(c, m, r)
+		}
+	})
+}
+
+func (a *app) egressRuleRow(c *ui.Context, m *core.MachineSpec, r core.EgressRule) {
+	t := c.Theme()
+	tone := components.BadgeSuccess
+	label := "允许"
+	if r.Effect == "deny" {
+		tone = components.BadgeDanger
+		label = "拒绝"
+	}
+	row := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2.5)).Padding(t.Space(2.5), t.Space(3)).
+		Radius(t.Radius).Background(t.Background).Border(1, t.Border).Key("egress-" + r.ID)
+	row.Children(func() {
+		components.Badge(c, label, components.BadgeOptions{Tone: tone})
+		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
+			components.Text(c, r.Host).Font("monospace").FontSize(t.Rem(.88)).FontWeight(600).SingleLine()
+			detail := "端口 " + core.FormatPorts(r.Ports)
+			if r.AllowPrivate && r.Effect == "allow" {
+				detail += " · 允许私网地址"
+			}
+			components.Text(c, detail).FontSize(t.Rem(.76)).TextColor(t.TextMuted).SingleLine()
+		})
+		del := components.IconButton(c, lucide.Trash(), "删除此规则", components.IconButtonPlain)
+		if del.Clicked() {
+			a.removeRule(m.ID, r.ID)
+		}
+	})
+}
+
+func (a *app) machinePortsPanel(c *ui.Context, m *core.MachineSpec, st core.RuntimeStatus) {
+	t := c.Theme()
+	p := panel(c)
+	p.Children(func() {
+		sectionHeading(c, "端口映射", "把实例中的 TCP/UDP 端口发布到宿主机；默认只监听 127.0.0.1。", func() {
+			add := a.secondaryButton(c, "添加端口", lucide.Plus())
+			if add.Clicked() {
+				a.openPortDialog(m.ID)
+			}
+		})
+		if len(m.Ports) == 0 {
+			empty := ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(4)).
+				Radius(t.Radius).Background(t.Background).Border(1, t.Border)
+			empty.Children(func() {
+				components.Text(c, "还没有端口映射").FontSize(t.Rem(.9)).FontWeight(600)
+				components.Text(c, "添加后，宿主机 127.0.0.1 上的端口会转发到实例内部；实例停止时监听会关闭。").
+					FontSize(t.Rem(.8)).TextColor(t.TextMuted).Wrap()
+			})
+			return
+		}
+		ports := append([]core.PortSpec(nil), m.Ports...)
+		for _, ps := range ports {
+			row := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2.5)).Padding(t.Space(2.5), t.Space(3)).
+				Radius(t.Radius).Background(t.Background).Border(1, t.Border).Key("port-" + ps.ID)
+			row.Children(func() {
+				components.Badge(c, strings.ToUpper(ps.Proto), components.BadgeOptions{Tone: components.BadgeNeutral})
+				ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
+					components.Text(c, portMappingText(st, ps)).Font("monospace").FontSize(t.Rem(.85)).
+						FontWeight(550).SingleLine()
+					hint := "启动实例后生效"
+					if _, ok := publishedPort(st, ps.ID); ok {
+						hint = "正在发布到宿主机"
+					}
+					components.Text(c, hint).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+				})
+				del := components.IconButton(c, lucide.Trash(), "删除端口映射", components.IconButtonPlain)
+				if del.Clicked() {
+					a.removePort(m.ID, ps.ID)
+				}
+			})
+		}
+	})
+}
+
+func (a *app) machinePackagingTab(c *ui.Context, m *core.MachineSpec, st core.RuntimeStatus) {
+	t := c.Theme()
+
+	snapPanel := panel(c)
+	snapPanel.Children(func() {
+		sectionHeading(c, "内存快照", "保存运行中实例的完整内存、进程与文件状态。", nil)
+		components.Text(c, "快照是一个 .snap 文件，只能在相同构建版本的 go-linux 上读取；它包含完整的客户机内存。").
+			FontSize(t.Rem(.84)).TextColor(t.TextMuted).Wrap()
+		ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+			snap := a.secondaryButton(c, "创建 .snap 快照", lucide.Camera())
+			snap.Disabled(!st.Running || a.busy("snap:"+m.ID) || a.machineBusy(m.ID))
+			if snap.Clicked() {
+				a.snapshotMachine(m.ID)
+			}
+			if a.busy("snap:" + m.ID) {
+				components.Spinner(c, components.SpinnerRing).Size(16, 16).Label("正在创建快照")
+				components.Text(c, "正在创建快照…").FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			}
+			if !st.Running {
+				components.Text(c, "快照只支持运行中的实例").FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			}
+		})
+	})
+
+	packPanel := panel(c)
+	packPanel.Children(func() {
+		sectionHeading(c, "运行时包 .vesselpack", "把一个实例的配置与镜像封装成一个可导入的文件。", nil)
+		ui.Column(c).FillWidth().Gap(t.Space(1.5)).Children(func() {
+			bullet(c, "manifest.json 保存实例配置、出站规则和端口映射。")
+			bullet(c, "使用 OCI 镜像的实例会附带转换后的 image.img；基础系统不附带镜像。")
+			bullet(c, "在另一台装有 Vessel 的机器上，于「打包 → 运行时包」中导入。")
+		})
+		ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+			pack := a.secondaryButton(c, "生成 .vesselpack", lucide.FileArchive())
+			pack.Disabled(a.busy("pack:"+m.ID) || a.machineBusy(m.ID))
+			if pack.Clicked() {
+				a.createRuntimePack(m.ID)
+			}
+			if a.busy("pack:" + m.ID) {
+				components.Spinner(c, components.SpinnerRing).Size(16, 16).Label("正在生成运行时包")
+				components.Text(c, "正在生成运行时包…").FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			}
+		})
+	})
+
+	if m.ImageRef != "" {
+		imgPanel := panel(c)
+		imgPanel.Children(func() {
+			sectionHeading(c, "转换镜像", "导出本地缓存中的 OCI 转换镜像，供 go-linux 的 oci.Read 直接读取。", nil)
+			ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+				exp := a.secondaryButton(c, "导出 "+m.ImageRef+" → .img", lucide.HardDriveDownload())
+				exp.Disabled(a.anyBusy("image-export:") || a.machineBusy(m.ID))
+				if exp.Clicked() {
+					a.exportImageByRef(m.ImageRef, m.ID)
+				}
+				if a.anyBusy("image-export:") {
+					components.Spinner(c, components.SpinnerRing).Size(16, 16).Label("正在导出镜像")
+					components.Text(c, "正在导出镜像…").FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				}
+			})
+		})
+	}
+
+	artPanel := panel(c)
+	artPanel.Children(func() {
+		sectionHeading(c, "本实例的产物", "打包生成的文件保存在工作区的 artifacts 目录中。", nil)
+		n := 0
+		for i := range a.state.Artifacts {
+			if a.state.Artifacts[i].MachineID != m.ID {
+				continue
+			}
+			if n >= 6 {
+				components.Text(c, "更多产物请前往「打包」页查看。").FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				break
+			}
+			a.artifactRow(c, a.state.Artifacts[i], true)
+			n++
+		}
+		if n == 0 {
+			components.Text(c, "这个实例还没有打包产物。创建快照或运行时包后会出现在这里。").
+				FontSize(t.Rem(.84)).TextColor(t.TextMuted).Wrap()
+		}
+	})
+}
+
+func publishedPort(st core.RuntimeStatus, portID string) (core.PublishedPortInfo, bool) {
+	for _, p := range st.Published {
+		if p.PortID == portID {
+			return p, true
+		}
+	}
+	return core.PublishedPortInfo{}, false
+}
+
+func portMappingText(st core.RuntimeStatus, ps core.PortSpec) string {
+	if info, ok := publishedPort(st, ps.ID); ok {
+		return fmt.Sprintf("%s → 127.0.0.1:%d/%s", info.HostAddr, ps.GuestPort, ps.Proto)
+	}
+	hostIP := ps.HostIP
+	if hostIP == "" {
+		hostIP = "127.0.0.1"
+	}
+	host := "自动"
+	if ps.HostPort > 0 {
+		host = strconv.Itoa(ps.HostPort)
+	}
+	return fmt.Sprintf("%s:%s → %d/%s", hostIP, host, ps.GuestPort, ps.Proto)
+}
