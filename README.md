@@ -20,7 +20,7 @@ Vessel 是一个使用 **Go + MyGo + Onevra** 构建的本地 Linux 运行时管
 | **连接 Linux** | 启动实例后打开「连接终端」会自动建立**真正的 PTY `/bin/sh` 会话**：go-linux 的 `Cmd.Terminal` 在 guest 中分配伪终端，MyGo 终端插件（libghostty-vt）渲染屏幕并编码键盘输入。支持持久 shell（`cd` / `export` 保留）、方向键与命令历史、Tab 补全、Ctrl+C、全屏程序、窗口 resize、快捷命令、断开/重新连接和清空。 |
 | **网络管理** | 创建、选择、删除内部网络；同一网络中的实例可按名称或别名互访。为实例添加允许/拒绝的出站规则（域名、通配符、IP、CIDR、端口、私网许可），以及把实例的 TCP/UDP 端口发布到宿主机。 |
 | **文件夹映射** | 在实例详情的「文件夹」页把一个宿主机文件夹映射到 Linux 内的绝对路径（例如 `/work`）。可选只读（默认）或读写；映射在重启后生效。 |
-| **打包** | 拉取并转换 `linux/arm64` OCI 镜像；导出 `.img` 转换镜像；为运行中的实例创建 `.snap` 完整内存快照；生成可导入的 `.vesselpack` 运行时包（配置 + 可选镜像）。 |
+| **打包** | 拉取并转换 `linux/arm64` OCI 镜像；用 Vesselfile（类 Dockerfile 文本配方）构建新镜像；导出 `.img` 转换镜像；为运行中的实例创建 `.snap` 完整内存快照；生成可导入的 `.vesselpack` 运行时包（配置 + 可选镜像）。 |
 | **工作区** | 实例、网络、动态、产物与外观设置自动持久化到本地 `state.json`；重启应用后可以再次启动已保存的实例。 |
 | **其他** | 活动记录、产物在文件夹中显示、浅色/深色/跟随系统、可调整宽度的网络列表、错误内联反馈与 Toast、复制路径等。 |
 
@@ -179,13 +179,45 @@ curl.exe http://127.0.0.1:18080/api/info
 
 ### 5. 打包
 
-侧栏「打包」包含三个分类：
+侧栏「打包」包含四个分类：
 
 | 分类 | 说明 |
 | --- | --- |
 | **镜像** | 输入引用拉取 OCI 镜像（自动选 `linux/arm64` 并转换缓存）；可把缓存中的镜像导出为 `.img`。`.img` 可直接交给 go-linux 的 `oci.Read`。 |
 | **内存快照** | 选择一个运行中的实例创建 `.snap`：包含客户机完整内存、进程和文件状态。只支持生成/导出；当前界面**不提供**从快照恢复的入口。 |
 | **运行时包** | 生成 `.vesselpack`；「选择 .vesselpack…」可导入。导入会校验格式与镜像、解出 `image.img`，并创建一条新的**未启动**实例记录。 |
+| **构建** | 用 Vesselfile 写配方：在临时 go-linux 构建机里执行 `RUN` / `COPY` 等指令，导出修改后的 rootfs 为新的 `.img`。 |
+
+### Vesselfile 构建
+
+「打包 → 构建 → 新建 Vesselfile」。一个可运行的配方示例：
+
+```dockerfile
+FROM vessel-base
+WORKDIR /app
+COPY ./hello.txt /app/hello.txt
+RUN echo ready > /app/ready.txt
+EXPOSE 8080
+CMD ["sh"]
+```
+
+- 支持 `FROM`、`ARG`、`ENV`、`WORKDIR`、`RUN`、`COPY`、`USER`、`EXPOSE`、
+  `CMD`、`ENTRYPOINT`。`FROM vessel-base` 是内置 BusyBox 基础系统；其他 FROM
+  引用使用现有 OCI 镜像缓存（自动拉取 `linux/arm64`）。
+- 构建在一次性 go-linux guest 中执行：无用户宿主挂载、不加入内部网络、不发布端口。
+  构建期外网默认关闭，需要在对话框里显式勾选；勾选后构建期允许访问外网。
+- `COPY` 的源路径相对构建上下文目录（留空时是 Vessel 的当前工作目录）；拒绝 `..`、
+  绝对路径和逃出上下文的符号链接。目录源复制的是其内容。
+- `CMD` / `ENTRYPOINT` 在 v1 中只写入镜像元数据，**不会自动启动**；Vessel 的实例仍然
+  启动后进入终端。`EXPOSE` 也只记录建议，不自动创建端口映射。
+- 每次成功构建产生新的 `image.img`（工作区 `builds/<result-id>/`）。在构建卡片点
+  「用此构建创建实例」会打开已预填镜像来源的「新建 Linux」对话框；建成的实例与
+  OCI 镜像实例走同一套启动/终端/网络流程。
+- 构建失败保留步骤日志与错误，不留下半成品镜像。当前 v1 还不支持多阶段构建、
+  `COPY --from`、`COPY --chown`、`RUN --mount`、heredoc、缓存层和 Docker Registry
+  推送。
+
+设计说明见 [docs/design/vesselfile.md](docs/design/vesselfile.md)。
 
 `.vesselpack` 是一个 ZIP：
 
@@ -219,6 +251,7 @@ go-linux 构建版本绑定（当前固定为 `v0.1.2-0.20261214005452-3d98a3e2f
 ├── internal/core/            # 不依赖 UI 的运行时核心
 │   ├── manager.go            # go-linux 实例生命周期、Exec、端口发布、HostDir 挂载
 │   ├── pty.go                # 持久 PtySession：go-linux Cmd.Terminal + io.ReadWriteCloser / Resize
+│   ├── vesselfile*.go        # Vesselfile 解析、临时构建机、COPY、rootfs → OCI → .img
 │   ├── images.go             # OCI 缓存、拉取、导出
 │   ├── snapshot.go / pack.go # 快照与 .vesselpack
 │   ├── store.go / validate.go# 持久化与输入验证
@@ -270,6 +303,11 @@ $env:VESSEL_WRITE_PREVIEWS="1"; go test -run TestVisualPageTour -count=1 .
 - PTY 终端核心测试验证：真实终端（`stty size` / `tty` / `$TERM`）、窗口 resize（`stty size`
   反映 SIGWINCH）、`cd` / `export` 跨命令保留、`read` 交互输入、Ctrl+C 后 shell 继续可用、
   `Close` 结束会话后可重新打开，且关闭终端不影响实例运行。
+- Vesselfile 测试：解析器单测（续行、引号、行号错误、非法指令/变量）；真实 go-linux
+  构建 `FROM vessel-base` + `ARG`/`ENV`/`WORKDIR`/`RUN`/`COPY` + `CMD` 的镜像，
+  再从新实例读回文件、环境和工作目录；失败 RUN 不留镜像，`COPY ../outside` 被拒绝，
+  目录 COPY 和相对目标路径通过；`ui.NewTester` 覆盖了「新建 Vesselfile → 构建 →
+  用此构建创建实例 → 启动读回文件」整条 UI 流程。
 - HTTP 测试服务端到端验证：在 go-linux guest 中运行 linux/arm64 的 `vessel-http-test`，
   通过 Vessel 的端口发布将 guest `8080` 映射到宿主 `127.0.0.1:<随机端口>` 后，从宿主
   `GET /healthz` 得到 200 `ok`，`/api/info` 返回 `hostname=http-e2e` / `linux/arm64`，
@@ -281,7 +319,7 @@ $env:VESSEL_WRITE_PREVIEWS="1"; go test -run TestVisualPageTour -count=1 .
   在默认尺寸渲染全部页面，并在最小尺寸下渲染概览和实例页。
 - `go vet ./...`、`go tool mygo vet .` 无输出。
 - 纯 Go 交叉构建：`CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build ...` 成功。
-- MyGo CLI 成功构建 `dist/windows-amd64/Vessel.exe`（约 67.2 MB，包含资源、许可证与
+- MyGo CLI 成功构建 `dist/windows-amd64/Vessel.exe`（约 67.4 MB，包含资源、许可证与
   `ghostty-vt.dll`；Linux 包同理带 `libghostty-vt.so`）。
 - `go tool mygo build -platform linux/amd64` 成功产出 Linux 可执行文件、`.deb`、`.rpm`、
   `.tar.gz`、`PKGBUILD` 与 `install.sh` 到 `dist/linux-amd64/`（仅构建，未在 Linux 桌面上运行）。

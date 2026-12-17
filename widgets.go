@@ -213,6 +213,8 @@ func activityIcon(kind string) *ui.SVG {
 		return lucide.Package()
 	case "image":
 		return lucide.Images()
+	case "build":
+		return lucide.Hammer()
 	case "system":
 		return lucide.Settings2()
 	default:

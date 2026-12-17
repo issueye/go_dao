@@ -74,7 +74,7 @@ func (a *app) filteredActivity() []core.Activity {
 				out = append(out, e)
 			}
 		case 3:
-			if e.Kind == "package" || e.Kind == "image" {
+			if e.Kind == "package" || e.Kind == "image" || e.Kind == "build" {
 				out = append(out, e)
 			}
 		}

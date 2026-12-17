@@ -8,6 +8,7 @@ import (
 type machineForm struct {
 	Name      string
 	ImageRef  string
+	BuildID   string
 	MemoryMB  int
 	NetworkID string
 	Aliases   string
@@ -42,6 +43,23 @@ type networkForm struct {
 	Name        string
 	Description string
 	Err         string
+}
+
+type buildForm struct {
+	Name         string
+	Vesselfile   string
+	ContextDir   string
+	Args         string
+	AllowNetwork bool
+	MemoryMB     int
+	Err          string
+}
+
+type buildProgressState struct {
+	Step    int
+	Total   int
+	Message string
+	Lines   []string
 }
 
 type probeInfo struct {

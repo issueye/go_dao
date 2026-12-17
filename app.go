@@ -83,6 +83,12 @@ type app struct {
 	snapMachine  string
 	packMachine  string
 
+	buildOpen     bool
+	buildEditing  string
+	buildForm     buildForm
+	buildProgress map[string]*buildProgressState
+	buildLogFor   string
+
 	pendingToasts []ui.Toast
 	toastSeq      int
 	loadErr       string
@@ -92,17 +98,18 @@ type app struct {
 func newApp(st core.State, store *core.Store, mgr *core.Manager) *app {
 	core.NormalizeState(&st)
 	a := &app{
-		state:        st,
-		store:        store,
-		engine:       mgr,
-		page:         pageOverview,
-		networkSplit: 260,
-		jobs:         map[string]bool{},
-		dirty:        map[string]bool{},
-		probes:       map[string]probeInfo{},
-		probeErrs:    map[string]string{},
-		terms:        map[string]*terminalState{},
-		sessionEpoch: map[string]int{},
+		state:         st,
+		store:         store,
+		engine:        mgr,
+		page:          pageOverview,
+		networkSplit:  260,
+		jobs:          map[string]bool{},
+		dirty:         map[string]bool{},
+		probes:        map[string]probeInfo{},
+		probeErrs:     map[string]string{},
+		terms:         map[string]*terminalState{},
+		sessionEpoch:  map[string]int{},
+		buildProgress: map[string]*buildProgressState{},
 	}
 	if st.FindNetwork(a.networkID) == nil {
 		if st.FindNetwork(core.DefaultNetworkID) != nil {

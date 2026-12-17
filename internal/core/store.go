@@ -29,7 +29,7 @@ func DefaultState() State {
 // NormalizeState fills defaults and repairs identifiers in a loaded state.
 // It keeps user data untouched but makes every slice safe for the views.
 func NormalizeState(s *State) {
-	if s.Version == 0 {
+	if s.Version < StateVersion {
 		s.Version = StateVersion
 	}
 	switch s.Appearance {
@@ -119,6 +119,33 @@ func NormalizeState(s *State) {
 	for i := range s.Activity {
 		if s.Activity[i].ID == "" {
 			s.Activity[i].ID = NewID("act")
+		}
+	}
+	for i := range s.BuildRecipes {
+		r := &s.BuildRecipes[i]
+		if r.ID == "" {
+			r.ID = NewID("build")
+		}
+		if r.MemoryMB <= 0 {
+			r.MemoryMB = 512
+		}
+		if r.CreatedAt.IsZero() {
+			r.CreatedAt = time.Now()
+		}
+		if r.UpdatedAt.IsZero() {
+			r.UpdatedAt = r.CreatedAt
+		}
+	}
+	for i := range s.BuildRecords {
+		b := &s.BuildRecords[i]
+		if b.ID == "" {
+			b.ID = NewID("buildres")
+		}
+		if b.CreatedAt.IsZero() {
+			b.CreatedAt = time.Now()
+		}
+		if b.FinishedAt.IsZero() {
+			b.FinishedAt = b.CreatedAt
 		}
 	}
 	if len(s.Activity) > 300 {

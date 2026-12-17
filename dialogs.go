@@ -14,6 +14,7 @@ func (a *app) buildDialogs(c *ui.Context) {
 	a.portDialog(c)
 	a.mountDialog(c)
 	a.networkDialog(c)
+	a.buildDialog(c)
 	a.deleteMachineAlert(c)
 	a.deleteNetworkAlert(c)
 }
@@ -66,24 +67,44 @@ func (a *app) createDialog(c *ui.Context) {
 				Label("实例名称").Placeholder("linux-01").AutoFocus()
 		})
 
-		formField(c, "OCI 镜像引用（可选）", "留空则使用内置 go-linux 基础系统。也可填写任意带 linux/arm64 变体的 OCI 镜像引用。", func() {
-			components.TextBox(c, &f.ImageRef, components.TextBoxOptions{LeadingIcon: lucide.CloudDownload()}).
-				Label("OCI 镜像引用").Placeholder("例如 alpine:3.22")
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Wrap().Children(func() {
-				components.Text(c, "常用").FontSize(t.Rem(.72)).TextColor(t.TextMuted).Shrink(0)
-				for _, preset := range imagePresets {
-					label := preset
-					if label == "" {
-						label = "基础系统"
-					}
-					b := components.Button(c, label, components.ButtonGhost).FontSize(t.Rem(.78))
-					b.Padding(t.Space(1), t.Space(2))
-					if b.Clicked() {
-						f.ImageRef = preset
-					}
+		if f.BuildID != "" {
+			rec := a.buildRecordByID(f.BuildID)
+			if rec != nil {
+				name := rec.RecipeID
+				if r := a.buildRecipeByID(rec.RecipeID); r != nil {
+					name = r.Name
 				}
+				formField(c, "镜像来源", "由 Vesselfile 构建生成的镜像，不需要再填写 OCI 镜像引用。", func() {
+					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+						components.Text(c, "构建结果："+name).FontSize(t.Rem(.86)).FontWeight(600).Grow(1).MinWidth(0).SingleLine()
+						clear := components.Button(c, "改用 OCI 镜像", components.ButtonGhost).FontSize(t.Rem(.78))
+						if clear.Clicked() {
+							f.BuildID = ""
+							f.ImageRef = ""
+						}
+					})
+				})
+			}
+		} else {
+			formField(c, "OCI 镜像引用（可选）", "留空则使用内置 go-linux 基础系统。也可填写任意带 linux/arm64 变体的 OCI 镜像引用。", func() {
+				components.TextBox(c, &f.ImageRef, components.TextBoxOptions{LeadingIcon: lucide.CloudDownload()}).
+					Label("OCI 镜像引用").Placeholder("例如 alpine:3.22")
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Wrap().Children(func() {
+					components.Text(c, "常用").FontSize(t.Rem(.72)).TextColor(t.TextMuted).Shrink(0)
+					for _, preset := range imagePresets {
+						label := preset
+						if label == "" {
+							label = "基础系统"
+						}
+						b := components.Button(c, label, components.ButtonGhost).FontSize(t.Rem(.78))
+						b.Padding(t.Space(1), t.Space(2))
+						if b.Clicked() {
+							f.ImageRef = preset
+						}
+					}
+				})
 			})
-		})
+		}
 
 		ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(3)).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() {

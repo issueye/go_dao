@@ -1,6 +1,6 @@
 # Vesselfile 设计稿
 
-> 状态：设计草案，尚未实现。日期：2026-12-17
+> 状态：v1 已实现（2026-12-17）。本稿保留为设计基线，实现差异见文末。
 
 给 Vessel 增加一个类似 Dockerfile 的构建功能：用一个文本文件描述 Linux
 实例的环境，由 Vessel 在临时 guest 中执行，产出一个可反复用来新建实例的镜像。
@@ -300,3 +300,17 @@ workspace/
 
 如果需要更强的一点：是否要第一版就支持 `FROM local:<build>` 派生构建，还是先只用
 OCI 镜像引用和 `FROM vessel-base`。（推荐先不做，等基本构建稳定再加。）
+
+## 12. v1 实现记录
+
+- 核心实现在 `internal/core/vesselfile.go`（解析）、`vesselfile_build.go`（执行）、
+  `vesselfile_copy.go`（COPY）、`vesselfile_oci.go`（rootfs → OCI → `.img`）。
+- 构建期网络暂时简化成构建对话框里的一个**允许外网**开关（勾选即 `AllowAll`），
+  尚未把 `EgressRule` 编辑器接进构建设置。
+- 构建记录（成功/失败、日志、最终 ImageFile 和镜像 Config）保存在
+  `State.BuildRecords`，镜像文件位于 `workspace/builds/<result-id>/image.img`；
+  暂未单独写 `build.log` / `lock.json` 文件。
+- `StateVersion` 升为 2；旧工作区加载时自动补齐，不会丢失原有实例/网络/产物。
+- 其余按本稿实现：`FROM`/`ARG`/`ENV`/`WORKDIR`/`RUN`/`COPY`/`USER`/`EXPOSE`/
+  `CMD`/`ENTRYPOINT`，无宿主挂载的临时构建机，`CMD` 仅作元数据，以及
+  `ui.NewTester` 的构建→创建实例端到端测试。

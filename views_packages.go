@@ -13,8 +13,8 @@ import (
 
 func (a *app) viewPackages(c *ui.Context) {
 	a.scrollPage(c, func() {
-		pageHeading(c, "打包", "把 Linux 运行时收进一个可携带的文件：镜像、内存快照和运行时包。", nil)
-		components.Tabs(c, &a.packageTab, components.TabsUnderline, "镜像", "内存快照", "运行时包")
+		pageHeading(c, "打包", "把 Linux 运行时收进一个可携带的文件：镜像、Vesselfile 构建、内存快照和运行时包。", nil)
+		components.Tabs(c, &a.packageTab, components.TabsUnderline, "镜像", "内存快照", "运行时包", "构建")
 		switch a.packageTab {
 		case 0:
 			a.packagesImagesTab(c)
@@ -22,6 +22,8 @@ func (a *app) viewPackages(c *ui.Context) {
 			a.packagesSnapshotsTab(c)
 		case 2:
 			a.packagesRuntimeTab(c)
+		case 3:
+			a.packagesBuildsTab(c)
 		default:
 			a.packageTab = 0
 			a.packagesImagesTab(c)

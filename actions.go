@@ -96,7 +96,16 @@ func (a *app) submitCreate() {
 		return
 	}
 	imageRef := strings.TrimSpace(f.ImageRef)
-	if len(imageRef) > 512 || strings.ContainsAny(imageRef, " \t\r\n") {
+	buildRecordID := strings.TrimSpace(f.BuildID)
+	var buildRecord *core.BuildRecord
+	if buildRecordID != "" {
+		buildRecord = a.buildRecordByID(buildRecordID)
+		if buildRecord == nil || buildRecord.Status != "success" || buildRecord.ImageFile == "" {
+			f.Err = "选择的构建结果不存在或没有成功镜像"
+			return
+		}
+		imageRef = ""
+	} else if len(imageRef) > 512 || strings.ContainsAny(imageRef, " \t\r\n") {
 		f.Err = "镜像引用无效：请输入不含空白的 OCI 引用，例如 alpine:3.22"
 		return
 	}
@@ -122,6 +131,13 @@ func (a *app) submitCreate() {
 		NetworkID: f.NetworkID,
 		Aliases:   aliases,
 		CreatedAt: time.Now(),
+	}
+	if buildRecord != nil {
+		spec.ImageFile = buildRecord.ImageFile
+		spec.ImageLabel = "构建：" + buildRecordID
+		if r := a.buildRecipeByID(buildRecord.RecipeID); r != nil {
+			spec.ImageLabel = "构建：" + r.Name
+		}
 	}
 	a.state.Machines = append(a.state.Machines, spec)
 	a.saveState()

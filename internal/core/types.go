@@ -16,7 +16,7 @@ const (
 	// joins unless another choice is made.
 	DefaultNetworkID = "default"
 
-	StateVersion = 1
+	StateVersion = 2
 
 	KindImage    = "image"
 	KindSnapshot = "snapshot"
@@ -27,28 +27,31 @@ const (
 // state (memory, processes and published sockets) deliberately lives only in
 // the Manager; a stopped instance is described by its MachineSpec.
 type State struct {
-	Version    int           `json:"version"`
-	Appearance string        `json:"appearance"`
-	Machines   []MachineSpec `json:"machines"`
-	Networks   []NetworkSpec `json:"networks"`
-	Artifacts  []Artifact    `json:"artifacts"`
-	Activity   []Activity    `json:"activity"`
+	Version      int           `json:"version"`
+	Appearance   string        `json:"appearance"`
+	Machines     []MachineSpec `json:"machines"`
+	Networks     []NetworkSpec `json:"networks"`
+	Artifacts    []Artifact    `json:"artifacts"`
+	Activity     []Activity    `json:"activity"`
+	BuildRecipes []BuildRecipe `json:"buildRecipes,omitempty"`
+	BuildRecords []BuildRecord `json:"buildRecords,omitempty"`
 }
 
 // MachineSpec is the durable description of a Linux instance.
 type MachineSpec struct {
-	ID        string       `json:"id"`
-	Name      string       `json:"name"`
-	ImageRef  string       `json:"imageRef,omitempty"`
-	ImageFile string       `json:"imageFile,omitempty"`
-	MemoryMB  int          `json:"memoryMB"`
-	JIT       string       `json:"jit,omitempty"`
-	NetworkID string       `json:"networkId,omitempty"`
-	Aliases   []string     `json:"aliases,omitempty"`
-	Egress    []EgressRule `json:"egress,omitempty"`
-	Ports     []PortSpec   `json:"ports,omitempty"`
-	Mounts    []MountSpec  `json:"mounts,omitempty"`
-	CreatedAt time.Time    `json:"createdAt"`
+	ID         string       `json:"id"`
+	Name       string       `json:"name"`
+	ImageRef   string       `json:"imageRef,omitempty"`
+	ImageFile  string       `json:"imageFile,omitempty"`
+	ImageLabel string       `json:"imageLabel,omitempty"`
+	MemoryMB   int          `json:"memoryMB"`
+	JIT        string       `json:"jit,omitempty"`
+	NetworkID  string       `json:"networkId,omitempty"`
+	Aliases    []string     `json:"aliases,omitempty"`
+	Egress     []EgressRule `json:"egress,omitempty"`
+	Ports      []PortSpec   `json:"ports,omitempty"`
+	Mounts     []MountSpec  `json:"mounts,omitempty"`
+	CreatedAt  time.Time    `json:"createdAt"`
 }
 
 // ImageText is the human-facing name of the machine's root file system.
@@ -56,11 +59,44 @@ func (m MachineSpec) ImageText() string {
 	switch {
 	case m.ImageRef != "":
 		return m.ImageRef
+	case m.ImageLabel != "":
+		return m.ImageLabel
 	case m.ImageFile != "":
 		return "导入的镜像"
 	default:
 		return "go-linux 基础系统"
 	}
+}
+
+// BuildRecipe is an editable Vesselfile and its build settings.
+type BuildRecipe struct {
+	ID           string            `json:"id"`
+	Name         string            `json:"name"`
+	Vesselfile   string            `json:"vesselfile"`
+	ContextDir   string            `json:"contextDir,omitempty"`
+	Args         map[string]string `json:"args,omitempty"`
+	AllowNetwork bool              `json:"allowNetwork,omitempty"`
+	MemoryMB     int               `json:"memoryMB,omitempty"`
+	CreatedAt    time.Time         `json:"createdAt"`
+	UpdatedAt    time.Time         `json:"updatedAt"`
+	LastBuildID  string            `json:"lastBuildId,omitempty"`
+}
+
+// BuildRecord is one immutable build attempt. ImageFile is set only when
+// Status is "success"; failed records keep their log for diagnostics.
+type BuildRecord struct {
+	ID          string                `json:"id"`
+	RecipeID    string                `json:"recipeId"`
+	Status      string                `json:"status"` // success | failed
+	Step        int                   `json:"step,omitempty"`
+	Error       string                `json:"error,omitempty"`
+	CreatedAt   time.Time             `json:"createdAt"`
+	FinishedAt  time.Time             `json:"finishedAt"`
+	ImageFile   string                `json:"imageFile,omitempty"`
+	ImageDigest string                `json:"imageDigest,omitempty"`
+	ImageSize   int64                 `json:"imageSize,omitempty"`
+	Log         string                `json:"log,omitempty"`
+	Config      VesselfileImageConfig `json:"config"`
 }
 
 // EgressRule is one host/port policy. Effect is "allow" or "deny".
