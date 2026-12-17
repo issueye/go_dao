@@ -123,6 +123,17 @@ JIT 选项（Region / BasicBlock）只在 arm64 Linux / macOS 宿主生效，其
 - 首次用 `go run` / `go test` 打开终端时，MyGo 会按插件说明下载 libghostty-vt 原生库到
   缓存；`mygo build` 的打包版会把对应平台的库放进资源，不需要另装终端依赖。
 
+### PTY 测试程序
+
+[`cmd/vessel-pty-test`](cmd/vessel-pty-test/README.md) 是一个可放进 Linux/arm64 guest
+的 Go 测试程序。已构建的静态可执行文件在 `dist/arm64-pty-test/vessel-pty-test`：
+它会检查 stdin/stdout/stderr 是否都是 TTY，打印终端尺寸和 `TERM`，并演示颜色、宽字符、
+回车重绘、窗口 resize（SIGWINCH）和捕获 Ctrl+C（SIGINT）。输入 `help` 可查看命令；
+输入 `exit` 退出。
+
+可以先把文件放到宿主文件夹映射中挂进实例，或复制到 guest 的 `/tmp` 后执行
+`chmod +x /tmp/vessel-pty-test && /tmp/vessel-pty-test`。
+
 ### 3. 网络管理
 
 - **内部网络**：侧栏「网络」→ 新建网络。网络成员在实例「网络」页切换归属；内部同名网络
