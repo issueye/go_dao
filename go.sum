@@ -12,8 +12,6 @@ github.com/go-text/typesetting v0.3.5 h1:XZPUooClHY0Vf/rFyUyuPRNEkawARaFzLMQcXLS
 github.com/go-text/typesetting v0.3.5/go.mod h1:XZO1hD+nQVyvVa5IicQk7FsCa4PFQaJ2soWAP1f//68=
 github.com/go-text/typesetting-utils v0.0.0-20260419141703-4ffe8874dabc h1:8FGo2It5K75XkavhTiCKExUfVaVDS1feBnLCru5qeoY=
 github.com/go-text/typesetting-utils v0.0.0-20260419141703-4ffe8874dabc/go.mod h1:3/62I4La/HBRX9TcTpBj4eipLiwzf+vhI+7whTc9V7o=
-github.com/goccy/go-linux v0.1.2-0.20261214005452-3d98a3e2f75b h1:gX+x90P2eJ8usDg01Ys45Ezm4tp9FzraXyltYC+XU54=
-github.com/goccy/go-linux v0.1.2-0.20261214005452-3d98a3e2f75b/go.mod h1:+bQKrtVB6TxjKWv7dPoRVnqSNuNAXO9MVSflI0bW0AM=
 github.com/goccy/linuxwasm2go v0.2.0 h1:9BVP5aTSNv6sftb32OpuwI4lIBLqtzkwEHoQ2T+LhF8=
 github.com/goccy/linuxwasm2go v0.2.0/go.mod h1:zWUfv+mJ5rRb6ghj15dSuWJsJrL3ImO78Oxab91+VGg=
 github.com/klauspost/compress v1.18.6 h1:2jupLlAwFm95+YDR+NwD2MEfFO9d4z4Prjl1XXDjuao=

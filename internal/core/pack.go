@@ -55,6 +55,9 @@ func (m *Manager) PackRuntime(ctx context.Context, spec MachineSpec, networkName
 		NetworkName: networkName,
 	}
 	manifest.Machine.ImageFile = ""
+	// A network address belongs to the source workspace's IPAM. Import
+	// assigns a fresh one when the instance joins its destination network.
+	manifest.Machine.IPAddress = ""
 	if n := len(manifest.Machine.Mounts); n > 0 {
 		manifest.OmittedMounts = n
 		manifest.Machine.Mounts = nil

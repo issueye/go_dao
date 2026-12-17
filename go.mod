@@ -25,3 +25,9 @@ require (
 )
 
 tool github.com/egoist/mygo/cmd/mygo
+
+// Vessel carries a small compatibility fork of go-linux: outbound addresses
+// that collide with the internal-network range are no longer hijacked, and
+// allowed ICMP echo requests can be carried by the host. See
+// third_party/go-linux/FORK.md.
+replace github.com/goccy/go-linux => ./third_party/go-linux

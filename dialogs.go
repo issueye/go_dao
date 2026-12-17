@@ -204,11 +204,18 @@ func (a *app) createDialog(c *ui.Context) {
 
 func (a *app) ruleDialog(c *ui.Context) {
 	t := c.Theme()
-	components.Dialog(c, &a.ruleOpen, components.DialogOptions{Label: "添加出站规则"}, func(panel ui.Element) {
+	dialogLabel := "添加出站规则"
+	title := "添加出站规则"
+	description := "为 " + machineNameByID(a.state, a.ruleMachine) + " 决定一个外部主机（或网段）是否可访问。"
+	if a.ruleNetwork != "" {
+		dialogLabel = "添加网络总出站规则"
+		title = dialogLabel
+		description = "适用于该内部网络的全部实例；与实例级规则合并后拒绝规则优先。"
+	}
+	components.Dialog(c, &a.ruleOpen, components.DialogOptions{Label: dialogLabel}, func(panel ui.Element) {
 		w, _ := c.Size()
 		panel.Width(min(float32(560), w-84)).Padding(t.Space(6)).Gap(t.Space(3.25))
-		name := machineNameByID(a.state, a.ruleMachine)
-		dialogHeader(c, "添加出站规则", "为 "+name+" 决定一个外部主机（或网段）是否可访问。", false, func() {
+		dialogHeader(c, title, description, false, func() {
 			a.ruleOpen = false
 		})
 		f := &a.ruleForm

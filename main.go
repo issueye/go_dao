@@ -18,8 +18,19 @@ import (
 var runningApp *app
 
 func main() {
+	// Closing the window hides it to the tray. A second launch forwards to
+	// this instance, which brings its window back, instead of starting a
+	// second copy against the same workspace.
+	if !mygo.App.RequestSingleInstanceLock() {
+		return
+	}
 	mygo.App.SetName(core.AppName)
 	mygo.App.SetVersion(core.AppVersion)
+	mygo.App.OnSecondInstance(func([]string, string) {
+		if runningApp != nil {
+			runningApp.showMainWindow()
+		}
+	})
 	mygo.App.WhenReady(startApp)
 	if err := mygo.App.Run(); err != nil {
 		log.Fatalf("Vessel: %v", err)
@@ -39,6 +50,7 @@ func startApp() {
 	runningApp = a
 	mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) {
 		if runningApp != nil {
+			runningApp.quitting = true
 			runningApp.engine.Shutdown()
 		}
 	})
@@ -100,5 +112,6 @@ func bootstrap() (*app, error) {
 		LeftToggleTrailing: false,
 	})
 	a.attachWindow(shell.Window())
+	a.setupTray()
 	return a, nil
 }

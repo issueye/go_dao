@@ -71,3 +71,15 @@ The terminal view uses MyGo's `plugins/terminal` package and the
 libghostty-vt library from [Ghostty](https://github.com/ghostty-org/ghostty),
 which is MIT licensed. MyGo itself is MIT licensed. Vessel selects the
 platform library through MyGo's terminal plugin when the terminal is opened.
+
+## Bundled curl
+
+Vessel embeds the static `curl` 8.24.0 binary for Linux `aarch64` (musl) from
+[stunnel/static-curl](https://github.com/stunnel/static-curl/releases/tag/8.24.0),
+file `curl-linux-aarch64-musl-8.24.0.tar.xz`, SHA-256 of `curl`
+`da4d3e5d72771f45c864a72fb90c4bbd283339acd5a113a08066de74821c7da4`.
+Vessel copies it into a Linux instance's `/usr/bin/curl` when its image has
+no curl. The binary includes curl, OpenSSL, zlib-ng, brotli, zstd, c-ares,
+libidn2, libunistring, libpsl, libssh2, nghttp2, ngtcp2, nghttp3 and an
+embedded CA certificate bundle. Their license notices are in
+`licenses/curl/` next to this file.

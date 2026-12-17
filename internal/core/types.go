@@ -16,7 +16,7 @@ const (
 	// joins unless another choice is made.
 	DefaultNetworkID = "default"
 
-	StateVersion = 2
+	StateVersion = 4
 
 	KindImage    = "image"
 	KindSnapshot = "snapshot"
@@ -27,8 +27,11 @@ const (
 // state (memory, processes and published sockets) deliberately lives only in
 // the Manager; a stopped instance is described by its MachineSpec.
 type State struct {
-	Version      int           `json:"version"`
-	Appearance   string        `json:"appearance"`
+	Version    int    `json:"version"`
+	Appearance string `json:"appearance"`
+	// Registry is the optional Docker Hub pull/mirror address passed to
+	// oci.Pull. Empty uses the official registry-1.docker.io endpoint.
+	Registry     string        `json:"registry,omitempty"`
 	Machines     []MachineSpec `json:"machines"`
 	Networks     []NetworkSpec `json:"networks"`
 	Artifacts    []Artifact    `json:"artifacts"`
@@ -47,6 +50,7 @@ type MachineSpec struct {
 	MemoryMB   int          `json:"memoryMB"`
 	JIT        string       `json:"jit,omitempty"`
 	NetworkID  string       `json:"networkId,omitempty"`
+	IPAddress  string       `json:"ipAddress,omitempty"`
 	Aliases    []string     `json:"aliases,omitempty"`
 	Egress     []EgressRule `json:"egress,omitempty"`
 	Ports      []PortSpec   `json:"ports,omitempty"`
@@ -129,10 +133,15 @@ type MountSpec struct {
 
 // NetworkSpec names a group of instances that can reach each other by name.
 type NetworkSpec struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	Description string    `json:"description,omitempty"`
-	CreatedAt   time.Time `json:"createdAt"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Subnet      string `json:"subnet,omitempty"`
+	Description string `json:"description,omitempty"`
+	// Egress is the network-wide outbound firewall. It is combined with
+	// each member's own Egress rules when that instance starts: any deny
+	// wins, otherwise an allow from either scope permits the destination.
+	Egress    []EgressRule `json:"egress,omitempty"`
+	CreatedAt time.Time    `json:"createdAt"`
 }
 
 // Artifact is a file Vessel wrote into its artifacts directory.
@@ -181,6 +190,25 @@ type RuntimeStatus struct {
 	BootedAt     time.Time
 	BootDuration time.Duration
 	Published    []PublishedPortInfo
+	// Startup is the image ENTRYPOINT/CMD Vessel started for this instance.
+	// It is nil for an image that defines neither.
+	Startup *StartupStatus
+	// Usage is the latest live resource sample of a running instance. Nil
+	// briefly while the first sample is collected and for stopped instances.
+	Usage *InstanceUsage
+}
+
+// StartupStatus reports the program Vessel ran automatically from an OCI
+// image's ENTRYPOINT and CMD when the instance started. Vessel keeps the
+// instance usable as an interactive shell after it exits; Output holds the
+// captured terminal output, trimmed to the most recent bytes when large.
+type StartupStatus struct {
+	Command    []string
+	Running    bool
+	ExitCode   int
+	Output     string
+	StartedAt  time.Time
+	FinishedAt time.Time
 }
 
 // PublishedPortInfo is a live host socket carrying a guest port.

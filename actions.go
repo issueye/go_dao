@@ -139,6 +139,10 @@ func (a *app) submitCreate() {
 			spec.ImageLabel = "构建：" + r.Name
 		}
 	}
+	if err := core.AssignMachineAddress(&a.state, &spec); err != nil {
+		f.Err = err.Error()
+		return
+	}
 	a.state.Machines = append(a.state.Machines, spec)
 	a.saveState()
 	workSpec := cloneMachineSpec(spec)
@@ -175,6 +179,19 @@ func (a *app) networkDisplay(id string) string {
 		return n.Name
 	}
 	return id
+}
+
+// effectiveEgress is the policy an instance receives on its next start:
+// its network's overall rules plus its own instance-level rules.
+func (a *app) effectiveEgress(m *core.MachineSpec) []core.EgressRule {
+	if m == nil {
+		return nil
+	}
+	var networkRules []core.EgressRule
+	if n := a.state.FindNetwork(m.NetworkID); n != nil {
+		networkRules = n.Egress
+	}
+	return core.EffectiveEgress(networkRules, m.Egress)
 }
 
 func (a *app) startMachine(id string) {
@@ -328,14 +345,84 @@ func (a *app) openRuleDialog(machineID string) {
 		return
 	}
 	a.ruleMachine = machineID
+	a.ruleNetwork = ""
 	a.ruleForm = egressForm{Effect: "allow"}
 	a.ruleOpen = true
 	a.refresh()
 }
 
+func (a *app) openNetworkRuleDialog(networkID string) {
+	if a.state.FindNetwork(networkID) == nil {
+		return
+	}
+	a.ruleNetwork = networkID
+	a.ruleMachine = ""
+	a.ruleForm = egressForm{Effect: "allow"}
+	a.ruleOpen = true
+	a.refresh()
+}
+
+// markNetworkEgressDirty flags every running member whose live firewall still
+// uses the network policy from before a global-rule edit.
+func (a *app) markNetworkEgressDirty(networkID string) int {
+	count := 0
+	for i := range a.state.Machines {
+		m := &a.state.Machines[i]
+		if m.NetworkID == networkID && a.engine.Running(m.ID) {
+			a.dirty[m.ID] = true
+			count++
+		}
+	}
+	return count
+}
+
 func (a *app) submitRule() {
 	f := &a.ruleForm
 	f.Err = ""
+	if networkID := a.ruleNetwork; networkID != "" {
+		n := a.state.FindNetwork(networkID)
+		if n == nil {
+			a.ruleOpen = false
+			f.Err = "内部网络已不存在"
+			return
+		}
+		ports, err := core.ParseEgressPorts(f.Ports)
+		if err != nil {
+			f.Err = err.Error()
+			return
+		}
+		rule := core.EgressRule{
+			ID:           core.NewID("rule"),
+			Effect:       f.Effect,
+			Host:         strings.TrimSpace(f.Host),
+			Ports:        ports,
+			AllowPrivate: f.AllowPrivate && f.Effect == "allow",
+		}
+		if err := core.ValidateEgressRule(rule); err != nil {
+			f.Err = err.Error()
+			return
+		}
+		n.Egress = append(n.Egress, rule)
+		if err := a.engine.ConfigureNetworkEgress(n.ID, n.Egress); err != nil {
+			n.Egress = n.Egress[:len(n.Egress)-1]
+			f.Err = err.Error()
+			return
+		}
+		running := a.markNetworkEgressDirty(n.ID)
+		effect := "允许"
+		if rule.Effect == "deny" {
+			effect = "拒绝"
+		}
+		a.ruleOpen = false
+		a.record("network", "info", "为内部网络 "+n.Name+" 添加总出站规则",
+			effect+" "+rule.Host+" · "+core.FormatPorts(rule.Ports))
+		if running > 0 {
+			a.toast(components.ToastInfo, "网络总规则已添加", "请重启网络内运行的实例以应用新规则。")
+		} else {
+			a.toast(components.ToastSuccess, "网络总规则已添加", "将对该网络内的实例生效。")
+		}
+		return
+	}
 	m := a.machine(a.ruleMachine)
 	if m == nil {
 		a.ruleOpen = false
@@ -402,6 +489,37 @@ func (a *app) removeRule(machineID, ruleID string) {
 		a.toast(components.ToastInfo, "规则已移除", "重启实例后生效。")
 	} else {
 		a.toast(components.ToastSuccess, "规则已移除", "")
+	}
+}
+
+func (a *app) removeNetworkRule(networkID, ruleID string) {
+	n := a.state.FindNetwork(networkID)
+	if n == nil {
+		return
+	}
+	idx := -1
+	for i, r := range n.Egress {
+		if r.ID == ruleID {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return
+	}
+	old := append([]core.EgressRule(nil), n.Egress...)
+	n.Egress = append(n.Egress[:idx], n.Egress[idx+1:]...)
+	if err := a.engine.ConfigureNetworkEgress(n.ID, n.Egress); err != nil {
+		n.Egress = old
+		a.toast(components.ToastError, "移除网络总规则失败", shortErr(err, 180))
+		return
+	}
+	running := a.markNetworkEgressDirty(n.ID)
+	a.record("network", "info", "从内部网络 "+n.Name+" 移除一条总出站规则", "")
+	if running > 0 {
+		a.toast(components.ToastInfo, "网络总规则已移除", "请重启网络内运行的实例以应用新规则。")
+	} else {
+		a.toast(components.ToastSuccess, "网络总规则已移除", "")
 	}
 }
 
@@ -493,6 +611,12 @@ func (a *app) setMachineNetwork(machineID, oldID string) {
 	if m == nil || m.NetworkID == oldID {
 		return
 	}
+	if err := core.AssignMachineAddress(&a.state, m); err != nil {
+		m.NetworkID = oldID
+		a.toast(components.ToastError, "无法切换内部网络", shortErr(err, 180))
+		a.refresh()
+		return
+	}
 	running := a.engine.Running(m.ID)
 	if running {
 		a.dirty[m.ID] = true
@@ -525,6 +649,10 @@ func (a *app) submitNetwork() {
 		Name:        name,
 		Description: strings.TrimSpace(f.Description),
 		CreatedAt:   time.Now(),
+	}
+	if err := core.AssignNetworkSubnet(&a.state, &n); err != nil {
+		f.Err = err.Error()
+		return
 	}
 	a.state.Networks = append(a.state.Networks, n)
 	a.networkID = n.ID
@@ -580,6 +708,7 @@ func (a *app) deleteNetwork(id string) {
 	if a.networkID == id {
 		a.networkID = core.DefaultNetworkID
 	}
+	_ = a.engine.ConfigureNetworkEgress(id, nil)
 	a.record("network", "info", "已删除网络 "+name, "")
 	a.toast(components.ToastSuccess, "网络已删除", name)
 }

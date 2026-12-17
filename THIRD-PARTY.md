@@ -19,7 +19,7 @@ license texts under `resources/licenses/`:
 
 | Component | License | Notice / source |
 | --- | --- | --- |
-| go-linux (MIT) | MIT | `resources/licenses/go-linux-LICENSE.txt` · https://github.com/goccy/go-linux |
+| go-linux (MIT，Vessel 本地兼容分支) | MIT | `resources/licenses/go-linux-LICENSE.txt` · https://github.com/goccy/go-linux · 本地修改见 `third_party/go-linux/FORK.md` |
 | unkernel / Linux kernel / BusyBox | GPL-2.0-only | `resources/licenses/unkernel-GPL-2.0.txt` and `unkernel-THIRD-PARTY.md` |
 | musl, Zig runtime portions | MIT | `resources/licenses/musl-COPYRIGHT.txt`, `zig-LICENSE.txt` |
 | Go standard library / runtime | BSD-style | `resources/licenses/go-LICENSE.txt` |
@@ -27,6 +27,17 @@ license texts under `resources/licenses/`:
 | Onevra | MIT | `resources/licenses/onevra-LICENSE.txt` and `onevra-components-MyGo-LICENSE.txt` |
 | MyGo terminal plugin / libghostty-vt (Ghostty) | MIT | https://github.com/egoist/mygo · https://github.com/ghostty-org/ghostty |
 | Lucide icons | ISC / MIT | `resources/licenses/lucide-LICENSE.txt` |
+| curl 8.24.0 (stunnel/static-curl, aarch64 musl) | curl MIT；OpenSSL、nghttp2、ngtcp2、nghttp3、c-ares、zstd、brotli、libssh2、libidn2、libunistring、libpsl、zlib-ng、CA bundle 等各自许可证 | `resources/licenses/curl/` · https://github.com/stunnel/static-curl/releases/tag/8.24.0 |
+
+`third_party/go-linux/` is a source fork of the upstream commit named in
+`third_party/go-linux/FORK.md`, under the same MIT license. The fork fixes
+outbound routing around fake-IP DNS ranges and adds policy-checked ICMP echo
+relay on Windows plus durable per-member IP addresses on internal networks.
+
+Vessel also embeds the static `curl` binary from stunnel/static-curl 8.24.0
+(`aarch64`, musl) and provides it at `/usr/bin/curl` in Linux instances whose
+image has no `curl` of its own. Its license and third-party component notices
+are shipped under `resources/licenses/curl/`.
 
 ## What the runtime actually is
 

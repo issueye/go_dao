@@ -21,7 +21,7 @@ func (a *app) packagesBuildsTab(c *ui.Context) {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(1)).Children(func() {
 				components.Text(c, "v1：FROM、ARG、ENV、WORKDIR、RUN、COPY、USER、EXPOSE、CMD、ENTRYPOINT。").
 					FontSize(t.Rem(.82)).TextColor(t.TextMuted).Wrap()
-				components.Text(c, "构建机无宿主挂载、无内部网络；外网默认关闭。CMD/ENTRYPOINT 目前只保存为元数据。").
+				components.Text(c, "构建机无宿主挂载、无内部网络；外网默认关闭。CMD/ENTRYPOINT 会在用此镜像启动实例时自动执行。").
 					FontSize(t.Rem(.78)).TextColor(t.TextMuted).Wrap()
 			})
 			newButton := a.primaryButton(c, "新建 Vesselfile", lucide.Plus())

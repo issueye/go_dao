@@ -71,9 +71,11 @@ func (a *app) machineTerminalTab(c *ui.Context, m *core.MachineSpec, st core.Run
 			if ts.term != term {
 				return // disconnected by the header button in this pass
 			}
-			a.terminalQuickBar(c, m, ts)
-			if ts.term != term {
-				return
+			if !ts.attached {
+				a.terminalQuickBar(c, m, ts)
+				if ts.term != term {
+					return
+				}
 			}
 			view := terminal.View(c, term)
 			view.Bind(&ts.viewHandle).FillWidth().Grow(1).MinHeight(0).AutoFocus()
@@ -88,7 +90,7 @@ func (a *app) terminalConnectingPanel(c *ui.Context, m *core.MachineSpec) {
 	box.Children(func() {
 		components.Spinner(c, components.SpinnerRing).Size(t.Space(8), t.Space(8)).Label("正在连接 PTY 终端")
 		components.Text(c, "正在连接 PTY 终端…").FontSize(t.Rem(1.15)).FontWeight(650)
-		components.Text(c, "正在通过 go-linux 的终端设备启动 /bin/sh，并加载 PTY 屏幕模拟器。").
+		components.Text(c, "正在准备终端输出并加载 PTY 屏幕模拟器。").
 			FontSize(t.Rem(.86)).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(t.Space(100)).Wrap()
 	})
 }
@@ -125,10 +127,16 @@ func (a *app) terminalHeader(c *ui.Context, m *core.MachineSpec, ts *terminalSta
 		terminalDot(c, ui.Hex("#d8ab61"))
 		terminalDot(c, ui.Hex("#6bb58c"))
 		ui.Spacer(c)
-		components.Text(c, m.Name+"  ·  PTY /bin/sh").Font("monospace").FontSize(t.Rem(.78)).
+		title := m.Name + "  ·  PTY /bin/sh"
+		stateText := "PTY 会话已连接"
+		if ts.attached {
+			title = m.Name + "  ·  启动命令 ENTRYPOINT / CMD"
+			stateText = "启动命令运行中"
+		}
+		components.Text(c, title).Font("monospace").FontSize(t.Rem(.78)).
 			FontWeight(550).TextColor(termText).SingleLine()
 		terminalDot(c, termGreen)
-		components.Text(c, "PTY 会话已连接").FontSize(t.Rem(.72)).TextColor(termMuted)
+		components.Text(c, stateText).FontSize(t.Rem(.72)).TextColor(termMuted)
 		disconnect := components.IconButton(c, lucide.Unplug(), "断开会话", components.IconButtonCompact)
 		disconnect.TextColor(termMuted)
 		if disconnect.Clicked() {

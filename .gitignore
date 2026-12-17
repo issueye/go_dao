@@ -6,6 +6,7 @@ dist/
 *.exe
 *.test
 *.log
+examples/http-server/vessel-http-server
 
 # Editor and OS noise
 .DS_Store

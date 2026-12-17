@@ -17,7 +17,7 @@ func (a *app) viewNetworks(c *ui.Context) {
 	header := sidebar.HeaderHeight(c)
 	root := ui.Column(c).Fill().Padding(header+2, t.Space(7), t.Space(4), t.Space(7)).Gap(t.Space(3))
 	root.Children(func() {
-		pageHeading(c, "网络", "管理实例之间的内部网络；出站访问与端口映射按实例配置。", func() {
+		pageHeading(c, "网络", "管理内部网络、总出站防火墙与固定 IP 分配；实例规则和端口映射仍可按实例单独配置。", func() {
 			add := a.primaryButton(c, "新建网络", lucide.Plus())
 			if add.Clicked() {
 				a.openNetworkDialog()
@@ -113,6 +113,11 @@ func (a *app) networkDetailPane(c *ui.Context) {
 						desc = "内部网络"
 					}
 					components.Text(c, desc).FontSize(t.Rem(.86)).TextColor(t.TextMuted).Wrap()
+					subnet := n.Subnet
+					if subnet == "" {
+						subnet = "未分配子网"
+					}
+					components.Text(c, "子网 "+subnet).Font("monospace").FontSize(t.Rem(.78)).TextColor(t.TextMuted)
 				})
 				if n.ID != core.DefaultNetworkID {
 					del := components.IconButton(c, lucide.Trash(), "删除网络", components.IconButtonPlain)
@@ -127,8 +132,8 @@ func (a *app) networkDetailPane(c *ui.Context) {
 					FontSize(t.Rem(.76)).TextColor(t.TextMuted).Wrap()
 			}
 
-			notice(c, "accent", "按名称互访",
-				"同一网络中的实例可以用「实例名:端口」或别名访问彼此；这个内部网络不会暴露到宿主机。", nil)
+			notice(c, "accent", "固定 IP · 按名称互访",
+				"同一网络中的每个实例都会分配一个固定 IP，可用「实例名:端口」「别名:端口」或「IP:端口」访问彼此；这个内部网络不会暴露到宿主机。", nil)
 
 			p := panel(c)
 			p.Children(func() {
@@ -154,12 +159,63 @@ func (a *app) networkDetailPane(c *ui.Context) {
 				}
 			})
 
+			a.networkEgressPanel(c, n)
+
 			ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(1), t.Space(1)).Children(func() {
-				components.Text(c, "出站规则是实例级配置。").FontSize(t.Rem(.78)).FontWeight(600).TextColor(t.TextMuted)
-				components.Text(c, "允许哪些外部主机与端口由每个实例自己的出站防火墙决定；在实例的「网络」页添加或移除。").
+				components.Text(c, "出站防火墙分两层。").FontSize(t.Rem(.78)).FontWeight(600).TextColor(t.TextMuted)
+				components.Text(c, "上方的总规则作用于本网络全部实例；实例「网络」页中的规则只作用于该实例。两层合并判定：任何拒绝规则优先，否则命中任一允许规则即可访问；仅端口留空的规则覆盖 ICMP ping。").
 					FontSize(t.Rem(.76)).TextColor(t.TextMuted).Wrap()
 			})
 		})
+	})
+}
+
+func (a *app) networkEgressPanel(c *ui.Context, n *core.NetworkSpec) {
+	t := c.Theme()
+	p := panel(c)
+	p.Children(func() {
+		sectionHeading(c, "总出站防火墙",
+			fmt.Sprintf("作用于网络 %s 的全部实例，与成员各自的实例规则合并；默认拒绝，任一层拒绝优先。", n.Name), func() {
+				add := a.secondaryButton(c, "添加总规则", lucide.Plus())
+				if add.Clicked() {
+					a.openNetworkRuleDialog(n.ID)
+				}
+			})
+		if len(n.Egress) == 0 {
+			empty := ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(4)).
+				Radius(t.Radius).Background(t.Background).Border(1, t.Border)
+			empty.Children(func() {
+				components.Text(c, "还没有网络总规则").FontSize(t.Rem(.9)).FontWeight(600)
+				components.Text(c, "成员仍按各自的实例规则出站；添加总允许后整个网络的实例都获得该出口，添加总拒绝可统一封禁目标。").
+					FontSize(t.Rem(.8)).TextColor(t.TextMuted).Wrap()
+			})
+			return
+		}
+		rules := append([]core.EgressRule(nil), n.Egress...)
+		for _, r := range rules {
+			rule := r
+			a.egressRuleRow(c, rule, func() { a.removeNetworkRule(n.ID, rule.ID) })
+		}
+		running, pending := 0, 0
+		for i := range a.state.Machines {
+			m := &a.state.Machines[i]
+			if m.NetworkID == n.ID && a.engine.Running(m.ID) {
+				running++
+				if a.dirty[m.ID] {
+					pending++
+				}
+			}
+		}
+		if pending > 0 {
+			notice(c, "warning", "网络总规则有变更尚未应用",
+				fmt.Sprintf("网络内有 %d 个运行中的实例需要重启才能应用新规则；请到对应实例的「网络」页点击「立即重启」。", pending), nil)
+		} else if running > 0 {
+			components.Text(c, fmt.Sprintf("网络内有 %d 个运行中的实例正在按当前总规则运行；后续修改总规则后需要重启成员才能生效。", running)).
+				FontSize(t.Rem(.76)).TextColor(t.TextMuted).Wrap()
+		} else {
+			components.Text(c, "网络内当前没有运行中的实例；规则会在成员启动时生效。").
+				FontSize(t.Rem(.76)).TextColor(t.TextMuted).Wrap()
+		}
 	})
 }
 
@@ -185,8 +241,16 @@ func (a *app) networkMemberRow(c *ui.Context, m core.MachineSpec) {
 				components.Text(c, m.Name).FontSize(t.Rem(.9)).FontWeight(600).SingleLine()
 				a.statusBadge(c, running)
 			})
-			components.Text(c, "出口："+core.EgressSummary(m.Egress)).FontSize(t.Rem(.73)).
-				TextColor(t.TextMuted).SingleLine()
+			ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+				if m.IPAddress != "" {
+					components.Text(c, "IP "+m.IPAddress).Font("monospace").FontSize(t.Rem(.75)).
+						FontWeight(550).TextColor(t.Text).SingleLine()
+					a.copyIPButton(c, m.IPAddress)
+					components.Text(c, "·").FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+				}
+				components.Text(c, "出口："+core.EgressSummary(a.effectiveEgress(&m))).
+					FontSize(t.Rem(.73)).TextColor(t.TextMuted).SingleLine()
+			})
 		})
 		if a.machineBusy(m.ID) {
 			components.Spinner(c, components.SpinnerRing).Size(16, 16).Label("正在操作实例")

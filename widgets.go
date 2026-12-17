@@ -190,6 +190,33 @@ func keyValueRow(c *ui.Context, label, value string, mono bool) ui.Element {
 	})
 }
 
+// copyIPButton copies an instance's assigned network address and confirms it
+// with a toast. Its label gives assistive technology the exact IP it copies.
+func (a *app) copyIPButton(c *ui.Context, ip string) ui.Element {
+	b := components.IconButton(c, lucide.Copy(), "复制 IP 地址 "+ip, components.IconButtonCompact)
+	if b.Clicked() {
+		c.WriteClipboard(ip)
+		a.toast(components.ToastSuccess, "已复制 IP 地址", ip)
+	}
+	return b
+}
+
+func (a *app) keyValueIPRow(c *ui.Context, label, ip string) ui.Element {
+	t := c.Theme()
+	return ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+		components.Text(c, label).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Width(keyColumnWidth).Shrink(0)
+		ui.Row(c).AlignItems(ui.Center).Gap(t.Space(.75)).Children(func() {
+			v := components.Text(c, assignedIPText(ip)).Font("monospace").FontSize(t.Rem(.82))
+			if ip == "" {
+				v.TextColor(t.TextMuted)
+			} else {
+				v.TextColor(t.Text).FontWeight(550)
+				a.copyIPButton(c, ip)
+			}
+		})
+	})
+}
+
 func bullet(c *ui.Context, text string) ui.Element {
 	t := c.Theme()
 	return ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(2)).Children(func() {
@@ -279,6 +306,50 @@ func formatBytes(n int64) string {
 	default:
 		return fmt.Sprintf("%d B", n)
 	}
+}
+
+// usageStrip shows the three live guest resource meters. It is used by both
+// the overview and instance list rows for running instances.
+func usageStrip(c *ui.Context, usage *core.InstanceUsage) ui.Element {
+	t := c.Theme()
+	cpu, memory, disk := "采样中…", "采样中…", "采样中…"
+	var cpuPct, memPct, diskPct float64
+	if usage != nil {
+		cpuPct = usage.CPUPercent / 100
+		memPct = usage.MemoryPercent / 100
+		diskPct = usage.DiskPercent / 100
+		cpu = fmt.Sprintf("%.1f%%", usage.CPUPercent)
+		memory = fmt.Sprintf("%s / %s · %.0f%%",
+			formatBytes(int64(usage.MemoryUsedBytes)), formatBytes(int64(usage.MemoryTotalBytes)), usage.MemoryPercent)
+		if usage.DiskTotalBytes > 0 {
+			disk = fmt.Sprintf("%s / %s · %.0f%%",
+				formatBytes(int64(usage.DiskUsedBytes)), formatBytes(int64(usage.DiskTotalBytes)), usage.DiskPercent)
+		} else {
+			disk = "不可用"
+		}
+	}
+	metric := func(label, value string, icon *ui.SVG, fraction float64) ui.Element {
+		col := ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(.65)).Children(func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+				components.Icon(c, icon).Size(13, 13).TextColor(t.TextMuted).Shrink(0)
+				components.Text(c, label).FontSize(t.Rem(.72)).FontWeight(550).TextColor(t.TextMuted).Shrink(0)
+				ui.Spacer(c)
+				components.Text(c, value).Font("monospace").FontSize(t.Rem(.71)).FontWeight(600).
+					TextColor(t.Text).SingleLine()
+			})
+			bar := components.Progress(c, fraction).Label(label + " 使用率")
+			if usage == nil {
+				bar.Label(label + " 正在采样")
+			}
+		})
+		return col
+	}
+	return ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(3.5)).Padding(t.Space(1.5), t.Space(2)).
+		Radius(t.Radius).Background(t.Surface).Border(1, t.Border).Children(func() {
+		metric("CPU", cpu, lucide.Cpu(), cpuPct)
+		metric("内存", memory, lucide.MemoryStick(), memPct)
+		metric("硬盘", disk, lucide.HardDrive(), diskPct)
+	})
 }
 
 func formatTimestamp(t time.Time) string {

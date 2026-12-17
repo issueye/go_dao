@@ -1,0 +1,7 @@
+FROM vessel-base
+WORKDIR /app
+COPY ./vessel-http-server /app/vessel-http-server
+RUN chmod +x /app/vessel-http-server
+ENV VESSEL_HTTP_ADDR=0.0.0.0:8080
+EXPOSE 8080/tcp
+CMD ["/app/vessel-http-server"]

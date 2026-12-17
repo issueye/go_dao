@@ -1,6 +1,7 @@
 # Vesselfile 设计稿
 
-> 状态：v1 已实现（2026-12-17）。本稿保留为设计基线，实现差异见文末。
+> 状态：v1 已实现（2026-12-17）。本稿保留为设计基线；最初仅保存的 CMD/ENTRYPOINT
+> 已按用户反馈改为在实例启动时自动执行，实现差异见文末。
 
 给 Vessel 增加一个类似 Dockerfile 的构建功能：用一个文本文件描述 Linux
 实例的环境，由 Vessel 在临时 guest 中执行，产出一个可反复用来新建实例的镜像。
@@ -26,9 +27,8 @@
   `ONBUILD`、`SHELL`。
 - 层缓存、增量重建、构建并发度调优。
 - Docker Registry 推送、签名、sbom、多架构镜像。
-- 用 `CMD` / `ENTRYPOINT` 自动启动服务。Vessel 实例的启动模型仍是“启动一台
-  Linux 实例，然后用户在终端里使用”；第一版把 CMD/ENTRYPOINT 作为镜像元数据保留，
-  自动运行另列为后续功能。
+- 完整的容器编排（重启策略、健康检查驱动重建、依赖编排等）。`CMD` / `ENTRYPOINT`
+  最初只作为元数据；当前实现会在实例启动时自动运行一次的语义见文末「v1 实现记录」。
 
 不支持的行为要**解析时报错**并指到行号，不能悄悄忽略。
 
@@ -79,7 +79,7 @@
 | `COPY <src>... <dst>` | 从宿主构建上下文复制文件或目录到 guest。src 必须是上下文内的相对路径；拒绝 `..`、绝对路径和逃出上下文的符号链接。保留常见权限位；目标目录规则接近 Docker（多源或 dst 以 `/` 结尾时视为目录）。 |
 | `USER <name-or-uid>[:group]` | 设置后续 RUN 的用户；最终写入 Config.User。 |
 | `EXPOSE <port>[/tcp|/udp] ...` | 只记录建议的暴露端口（默认 tcp），写入 Config.ExposedPorts；不会自动创建端口映射。创建实例时可以作为建议显示，由用户确认是否添加。 |
-| `CMD [...]` / `ENTRYPOINT [...]` | 只写入结果镜像的 Config；v1 **不自动启动**。JSON 数组形式对应 Exec，字符串形式对应 `/bin/sh -c`。 |
+| `CMD [...]` / `ENTRYPOINT [...]` | 写入结果镜像的 Config，并在用该镜像启动实例时自动执行。JSON 数组形式对应 Exec，字符串形式对应 `/bin/sh -c`。 |
 | `LABEL k=v ...` | 可选，仅作信息记录；如果 v1 来不及做就明确拒绝。 |
 
 凡是表中的“可选”或依赖基础镜像行为的细节，都要有单测/集成测试确认后才算承诺。
@@ -103,7 +103,7 @@ EXPOSE 8080/tcp
 CMD ["/app/server", "-addr", "0.0.0.0:8080"]
 ```
 
-第一版的构建结果应该能让新实例执行 `/app/server`，但 CMD 不会在开机后自动运行。
+构建结果中的 `/app/server` 会在新实例启动时自动运行；其输出可在实例概览和终端查看。
 
 ## 5. 构建模型
 
@@ -284,7 +284,7 @@ workspace/
    用结果创建实例）。
 3. **补全**：`ARG`、`USER`、`EXPOSE`、`CMD`/`ENTRYPOINT` 元数据，编辑器体验、
    结果导出/删除保护、文档。
-4. **后续**：缓存/增量、`FROM local:<build>` 派生构建、自动 CMD、多阶段构建。
+4. **后续**：缓存/增量、`FROM local:<build>` 派生构建、多阶段构建。（自动 CMD 已提前实现。）
 
 ## 11. 需要用户确认的取舍
 
@@ -312,5 +312,17 @@ OCI 镜像引用和 `FROM vessel-base`。（推荐先不做，等基本构建稳
   暂未单独写 `build.log` / `lock.json` 文件。
 - `StateVersion` 升为 2；旧工作区加载时自动补齐，不会丢失原有实例/网络/产物。
 - 其余按本稿实现：`FROM`/`ARG`/`ENV`/`WORKDIR`/`RUN`/`COPY`/`USER`/`EXPOSE`/
-  `CMD`/`ENTRYPOINT`，无宿主挂载的临时构建机，`CMD` 仅作元数据，以及
-  `ui.NewTester` 的构建→创建实例端到端测试。
+  `CMD`/`ENTRYPOINT`，无宿主挂载的临时构建机，以及 `ui.NewTester` 的构建→创建实例
+  端到端测试。
+- **后续修正（自动执行 CMD/ENTRYPOINT）**：`Manager.Start` 通过 go-linux 的
+  `Machine.Entrypoint()` 在实例启动时自动运行镜像的 `ENTRYPOINT + CMD`，沿用镜像的
+  `WORKDIR`、`USER` 与 `ENV`。启动程序运行在 guest PTY 中，`internal/core/workload.go`
+  保留最近 256 KiB 的合并输出并保存退出码；概览页新增「启动命令」面板显示命令、状态与
+  输出。终端连接时，若命令仍运行则附着并回放历史输出，`Ctrl+C` 可中断，断开只分离不
+  结束进程；若命令已退出，则先回放输出，再进入交互式 `/bin/sh`。纯 `vessel-base` 或没有
+  `ENTRYPOINT`/`CMD` 的镜像保持原行为。实现与回归测试见
+  `internal/core/workload.go`、`internal/core/workload_test.go` 和 `internal/core/pty.go`。
+- **HTTP 服务回归测试**：`TestVesselfileHTTPServerRunsAndAnswersPublishedPort` 用
+  `FROM vessel-base` 构建一个以 `CMD ["sh", "-c", "... nc -l -p 8080 ..."]` 为启动命令
+  的镜像，验证实例启动即运行服务、`EXPOSE` 之外的显式端口映射可经宿主
+  `GET /healthz` 得到 200 与预期正文、断开终端后常驻进程继续服务并能响应第二次请求。

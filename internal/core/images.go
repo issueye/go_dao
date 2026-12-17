@@ -14,7 +14,37 @@ import (
 )
 
 func (m *Manager) ociOptions() oci.Options {
-	return oci.Options{CacheDir: m.opts.ImagesDir}
+	m.mu.Lock()
+	registry := m.registry
+	m.mu.Unlock()
+	return oci.Options{CacheDir: m.opts.ImagesDir, Registry: registry}
+}
+
+// SetRegistry changes the address oci.Pull uses for Docker Hub references.
+// Empty restores the official registry-1.docker.io endpoint. A bare mirror
+// host uses https (http for loopback); full http(s) URLs and path prefixes
+// are accepted. Pulls that name another registry explicitly are unchanged.
+func (m *Manager) SetRegistry(address string) error {
+	address = strings.TrimSpace(address)
+	if address != "" {
+		normalized, err := oci.NormalizeRegistry(address)
+		if err != nil {
+			return fmt.Errorf("OCI 拉取地址无效: %w", err)
+		}
+		address = normalized
+	}
+	m.mu.Lock()
+	m.registry = address
+	m.mu.Unlock()
+	return nil
+}
+
+// Registry returns the configured Docker Hub pull/mirror address, or empty
+// when oci.Pull uses its official default.
+func (m *Manager) Registry() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.registry
 }
 
 // Images lists converted images in Vessel's private OCI cache.

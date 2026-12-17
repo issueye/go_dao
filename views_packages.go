@@ -51,6 +51,14 @@ func (a *app) packagesImagesTab(c *ui.Context) {
 				a.pullImage()
 			}
 		})
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Wrap().Children(func() {
+			components.Text(c, "当前 oci.Pull 地址："+registryAddressLabel(a.engine.Registry())).
+				Font("monospace").FontSize(t.Rem(.77)).FontWeight(550).TextColor(t.TextMuted).Grow(1).MinWidth(0).Wrap()
+			change := components.Button(c, "修改拉取地址", components.ButtonGhost)
+			if change.Clicked() {
+				a.openPage(pageSettings)
+			}
+		})
 		if a.busy("images-pull") {
 			ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 				components.Spinner(c, components.SpinnerRing).Size(16, 16).Label("正在拉取镜像")

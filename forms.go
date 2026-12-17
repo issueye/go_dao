@@ -74,6 +74,7 @@ type terminalState struct {
 	viewHandle  ui.Handle
 	connectErr  string
 	autoConnect bool
+	attached    bool // viewing a running image ENTRYPOINT/CMD
 }
 
 func newTerminalState() *terminalState {

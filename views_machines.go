@@ -58,9 +58,26 @@ func (a *app) viewMachines(c *ui.Context) {
 			return
 		}
 
-		for i := range list {
-			a.machineListRow(c, list[i])
-		}
+		// Instances are one compact, scannable list rather than a stack of
+		// separate cards: header, rows separated by hairlines, live usage
+		// inside each row and the primary actions pinned to the right.
+		listPanel := ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).
+			Radius(t.Radius*1.7).Background(t.Surface).Border(1, t.Border)
+		listPanel.Children(func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(3)).Padding(t.Space(1.5), t.Space(3)).Children(func() {
+				ui.Box(c).Width(38).Shrink(0)
+				components.Text(c, fmt.Sprintf("实例 · %d", len(list))).FontSize(t.Rem(.78)).FontWeight(650).
+					TextColor(t.TextMuted).Grow(1)
+				components.Text(c, "实时资源 · 操作").FontSize(t.Rem(.78)).FontWeight(650).TextColor(t.TextMuted)
+			})
+			ui.Divider(c)
+			for i := range list {
+				a.machineListRow(c, list[i])
+				if i < len(list)-1 {
+					ui.Divider(c)
+				}
+			}
+		})
 	})
 }
 
@@ -77,7 +94,7 @@ func (a *app) filteredMachines() []core.MachineSpec {
 			continue
 		}
 		if q != "" {
-			hay := strings.ToLower(m.Name + " " + m.ImageText() + " " + a.networkDisplay(m.NetworkID))
+			hay := strings.ToLower(m.Name + " " + m.ImageText() + " " + m.IPAddress + " " + a.networkDisplay(m.NetworkID))
 			if !strings.Contains(hay, q) {
 				continue
 			}
@@ -89,54 +106,67 @@ func (a *app) filteredMachines() []core.MachineSpec {
 
 func (a *app) machineListRow(c *ui.Context, m core.MachineSpec) {
 	t := c.Theme()
-	running := a.engine.Running(m.ID)
-	card := ui.Column(c).FillWidth().Gap(t.Space(3)).Padding(t.Space(4)).
-		Radius(t.Radius*1.6).Background(t.Surface).Border(1, t.Border).Key("machine-row-" + m.ID)
-	card.Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(3)).Children(func() {
-			a.iconTile(c, lucide.Container(), "accent", 42)
-			ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(1)).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-					components.Text(c, m.Name).FontSize(t.Rem(1.1)).FontWeight(650).SingleLine()
-					a.statusBadge(c, running)
-				})
-				components.Text(c, fmt.Sprintf("%s · %d MB · %s", m.ImageText(), m.MemoryMB, jitLabel(m.JIT))).
-					FontSize(t.Rem(.8)).TextColor(t.TextMuted).SingleLine()
+	st := a.engine.Status(m.ID)
+	running := st.Running
+	tone := "neutral"
+	if running {
+		tone = "accent"
+	}
+	row := ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(3)).Padding(t.Space(2.75), t.Space(3)).
+		Radius(t.Radius).Key("machine-row-" + m.ID)
+	row.Children(func() {
+		a.iconTile(c, lucide.Container(), tone, 40)
+		ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(1.25)).Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1.75)).Wrap().Children(func() {
+				components.Text(c, m.Name).FontSize(t.Rem(1.04)).FontWeight(650).SingleLine()
+				a.statusBadge(c, running)
+				if m.IPAddress != "" {
+					a.overviewIPBadge(c, m.IPAddress)
+				}
 			})
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(3.25)).Wrap().Children(func() {
+				machineMeta(c, lucide.Container(), m.ImageText())
+				machineMeta(c, lucide.MemoryStick(), fmt.Sprintf("%d MB 配额", m.MemoryMB))
+				machineMeta(c, lucide.Network(), a.networkDisplay(m.NetworkID))
+				egress := "无外网出口"
+				if rules := a.effectiveEgress(&m); len(rules) > 0 {
+					egress = fmt.Sprintf("%d 条出站规则", len(rules))
+				}
+				machineMeta(c, lucide.ShieldCheck(), egress)
+				ports := "未发布端口"
+				if len(m.Ports) > 0 {
+					ports = fmt.Sprintf("%d 个端口映射", len(m.Ports))
+				}
+				machineMeta(c, lucide.Plug(), ports)
+				machineMeta(c, lucide.Cpu(), jitLabel(m.JIT))
+				components.Text(c, "创建于 "+formatRelative(m.CreatedAt)).FontSize(t.Rem(.74)).TextColor(t.TextMuted).SingleLine()
+			})
+			if running {
+				usageStrip(c, st.Usage)
+			}
+		})
+		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(t.Space(1.25)).Padding(t.Space(.5), 0).Children(func() {
 			if a.machineBusy(m.ID) {
 				components.Spinner(c, components.SpinnerRing).Size(20, 20).Label("正在操作实例")
 			} else if running {
-				b := a.buttonWithIcon(c, "连接", lucide.SquareTerminal(), components.ButtonSecondary)
-				if b.Clicked() {
+				connect := a.buttonWithIcon(c, "连接", lucide.SquareTerminal(), components.ButtonSecondary)
+				if connect.Clicked() {
 					a.openMachine(m.ID, machineTabTerminal)
 				}
+				stop := a.buttonWithIcon(c, "停用", lucide.Square(), components.ButtonOutline)
+				if stop.Clicked() {
+					a.stopMachine(m.ID)
+				}
 			} else {
-				b := a.buttonWithIcon(c, "启动", lucide.Play(), components.ButtonPrimary)
-				if b.Clicked() {
+				start := a.buttonWithIcon(c, "启动", lucide.Play(), components.ButtonPrimary)
+				if start.Clicked() {
 					a.startMachine(m.ID)
 				}
 			}
-			detail := components.Button(c, "详情", components.ButtonOutline)
+			detail := a.buttonWithIcon(c, "详情", lucide.ChevronRight(), components.ButtonGhost)
 			if detail.Clicked() {
 				a.openMachine(m.ID, machineTabOverview)
 			}
-		})
-		ui.Divider(c)
-		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(t.Space(4)).Children(func() {
-			machineMeta(c, lucide.MemoryStick(), fmt.Sprintf("%d MB", m.MemoryMB))
-			machineMeta(c, lucide.Network(), a.networkDisplay(m.NetworkID))
-			egress := "无外网出口"
-			if len(m.Egress) > 0 {
-				egress = fmt.Sprintf("%d 条出站规则", len(m.Egress))
-			}
-			machineMeta(c, lucide.ShieldCheck(), egress)
-			ports := "未发布端口"
-			if len(m.Ports) > 0 {
-				ports = fmt.Sprintf("%d 个端口映射", len(m.Ports))
-			}
-			machineMeta(c, lucide.Plug(), ports)
-			ui.Spacer(c)
-			components.Text(c, "创建于 "+formatRelative(m.CreatedAt)).FontSize(t.Rem(.74)).TextColor(t.TextMuted)
 		})
 	})
 }
@@ -146,5 +176,14 @@ func machineMeta(c *ui.Context, icon *ui.SVG, text string) ui.Element {
 	return ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
 		components.Icon(c, icon).Size(15, 15).TextColor(t.TextMuted).Shrink(0)
 		components.Text(c, text).FontSize(t.Rem(.78)).TextColor(t.TextMuted).SingleLine()
+	})
+}
+
+func (a *app) machineIPMeta(c *ui.Context, ip string) ui.Element {
+	t := c.Theme()
+	return ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
+		components.Icon(c, lucide.Globe()).Size(15, 15).TextColor(t.TextMuted).Shrink(0)
+		components.Text(c, ip).Font("monospace").FontSize(t.Rem(.78)).FontWeight(550).TextColor(t.TextMuted).SingleLine()
+		a.copyIPButton(c, ip)
 	})
 }

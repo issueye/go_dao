@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	stdnet "net"
+	"net/netip"
 	"os"
 	"path"
 	"strconv"
@@ -37,7 +38,12 @@ type Manager struct {
 	mu       sync.Mutex
 	live     map[string]*instance
 	networks map[string]*golinux.Network
-	busy     map[string]bool
+	// networkEgress is the runtime copy of each network's firewall. The
+	// app updates it with ConfigureNetworkEgress; starting an instance
+	// combines it with that instance's own rules.
+	networkEgress map[string][]EgressRule
+	busy          map[string]bool
+	registry      string
 }
 
 type instance struct {
@@ -49,6 +55,8 @@ type instance struct {
 	name         string
 	published    []livePort
 	hostDirs     []*golinux.HostDir
+	workload     *startupWorkload
+	usage        *usageTracker
 }
 
 type livePort struct {
@@ -68,10 +76,11 @@ func NewManager(opts Options) (*Manager, error) {
 		return nil, fmt.Errorf("创建产物目录失败: %w", err)
 	}
 	return &Manager{
-		opts:     opts,
-		live:     make(map[string]*instance),
-		networks: make(map[string]*golinux.Network),
-		busy:     make(map[string]bool),
+		opts:          opts,
+		live:          make(map[string]*instance),
+		networks:      make(map[string]*golinux.Network),
+		networkEgress: make(map[string][]EgressRule),
+		busy:          make(map[string]bool),
 	}, nil
 }
 
@@ -89,6 +98,17 @@ func (m *Manager) Start(ctx context.Context, spec MachineSpec) (RuntimeStatus, e
 	}
 	if spec.MemoryMB <= 0 {
 		spec.MemoryMB = 256
+	}
+	var requestedIP netip.Addr
+	if raw := strings.TrimSpace(spec.IPAddress); raw != "" {
+		if spec.NetworkID == "" {
+			return RuntimeStatus{}, fmt.Errorf("实例配置了 IP 地址 %s，但没有加入内部网络", raw)
+		}
+		addr, err := netip.ParseAddr(raw)
+		if err != nil || !addr.Is4() || addr.IsLoopback() || addr.IsLinkLocalUnicast() || addr.IsMulticast() || addr.IsUnspecified() {
+			return RuntimeStatus{}, fmt.Errorf("实例 IP 地址 %q 无效", raw)
+		}
+		requestedIP = addr.Unmap()
 	}
 	if spec.NetworkID != "" {
 		if err := ValidateNetworkName(spec.NetworkID, nil, ""); err != nil {
@@ -130,7 +150,11 @@ func (m *Manager) Start(ctx context.Context, spec MachineSpec) (RuntimeStatus, e
 	if err != nil {
 		return RuntimeStatus{}, err
 	}
-	allow, deny := buildEgress(spec.Egress)
+	effective := m.effectiveEgress(spec.NetworkID, spec.Egress)
+	if err := validateEgressList(effective); err != nil {
+		return RuntimeStatus{}, fmt.Errorf("网络总出站规则无效: %w", err)
+	}
+	allow, deny := buildEgress(effective)
 
 	var image golinux.Image
 	var release func() error
@@ -155,8 +179,9 @@ func (m *Manager) Start(ctx context.Context, spec MachineSpec) (RuntimeStatus, e
 		CPU:    golinux.CPUConfig{JIT: jit},
 		System: golinux.SystemConfig{RandomizeAddresses: true},
 		Network: golinux.NetworkConfig{
-			Allow: allow,
-			Deny:  deny,
+			Allow:   allow,
+			Deny:    deny,
+			Address: requestedIP,
 		},
 	}
 	if spec.NetworkID != "" {
@@ -183,6 +208,12 @@ func (m *Manager) Start(ctx context.Context, spec MachineSpec) (RuntimeStatus, e
 		releaseOnError()
 		return RuntimeStatus{}, fmt.Errorf("启动 Linux 失败: %w", err)
 	}
+	if err := provideCurl(ctx, vm); err != nil {
+		_ = vm.Close()
+		closeHostDirs()
+		releaseOnError()
+		return RuntimeStatus{}, err
+	}
 	ins := &instance{
 		vm:           vm,
 		releaseImage: release,
@@ -203,6 +234,11 @@ func (m *Manager) Start(ctx context.Context, spec MachineSpec) (RuntimeStatus, e
 		}
 		ins.published = append(ins.published, livePort{info: info, closer: closer})
 	}
+	// An OCI image's ENTRYPOINT/CMD is its program. Start it once now, with
+	// the image's user, environment and working directory; the guest stays
+	// alive afterwards so the terminal can attach to it or open a shell.
+	ins.workload = startStartupWorkload(ctx, vm)
+	ins.usage = startUsageTracker(vm)
 
 	m.mu.Lock()
 	// Stop and Start of the same ID are serialized by busy; another caller
@@ -300,6 +336,62 @@ func parseJIT(s string) (golinux.JIT, error) {
 	}
 }
 
+func cloneEgressRules(rules []EgressRule) []EgressRule {
+	if len(rules) == 0 {
+		return nil
+	}
+	out := make([]EgressRule, len(rules))
+	for i, r := range rules {
+		r.Ports = append([]int(nil), r.Ports...)
+		out[i] = r
+	}
+	return out
+}
+
+// EffectiveEgress returns the complete outbound policy for an instance in a
+// network: its network's overall rules followed by its own instance rules.
+// Both scopes use the same semantics—deny always wins, otherwise any allow
+// permits the destination—so a network rule applies to every member and can
+// also veto an instance-level allow. The inputs are never modified.
+func EffectiveEgress(networkRules, instanceRules []EgressRule) []EgressRule {
+	out := make([]EgressRule, 0, len(networkRules)+len(instanceRules))
+	out = append(out, cloneEgressRules(networkRules)...)
+	out = append(out, cloneEgressRules(instanceRules)...)
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// ConfigureNetworkEgress installs (or replaces) the network-wide outbound
+// firewall used by subsequent instance starts on networkID. Passing no rules
+// clears it. Running instances keep their current policy until restarted.
+func (m *Manager) ConfigureNetworkEgress(networkID string, rules []EgressRule) error {
+	networkID = strings.TrimSpace(networkID)
+	if networkID == "" {
+		return errors.New("网络 ID 不能为空")
+	}
+	if err := validateEgressList(rules); err != nil {
+		return err
+	}
+	cloned := cloneEgressRules(rules)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(cloned) == 0 {
+		delete(m.networkEgress, networkID)
+	} else {
+		m.networkEgress[networkID] = cloned
+	}
+	return nil
+}
+
+func (m *Manager) effectiveEgress(networkID string, instanceRules []EgressRule) []EgressRule {
+	m.mu.Lock()
+	networkRules := cloneEgressRules(m.networkEgress[networkID])
+	m.mu.Unlock()
+	return EffectiveEgress(networkRules, instanceRules)
+}
+
 // buildEgress turns Vessel's serialisable rules into go-linux policies.
 func buildEgress(rules []EgressRule) ([]*golinuxnet.AllowPolicy, []*golinuxnet.DenyPolicy) {
 	var allow []*golinuxnet.AllowPolicy
@@ -365,7 +457,7 @@ func (m *Manager) openImage(ctx context.Context, spec MachineSpec) (golinux.Imag
 	if ref == "" {
 		return nil, nil, nil
 	}
-	img, err := oci.Pull(ctx, ref, oci.Options{CacheDir: m.opts.ImagesDir})
+	img, err := oci.Pull(ctx, ref, m.ociOptions())
 	if err != nil {
 		return nil, nil, fmt.Errorf("拉取镜像 %s 失败: %w", ref, err)
 	}
@@ -404,6 +496,12 @@ func statusOf(id string, ins *instance) RuntimeStatus {
 	for _, p := range ins.published {
 		st.Published = append(st.Published, p.info)
 	}
+	if ins.workload != nil {
+		st.Startup = ins.workload.status()
+	}
+	if ins.usage != nil {
+		st.Usage = ins.usage.status()
+	}
 	return st
 }
 
@@ -420,6 +518,10 @@ func (m *Manager) Stop(id string) error {
 		return nil
 	}
 	var errs []error
+	// Stop sampling first so no guest command runs while the kernel closes.
+	if ins.usage != nil {
+		ins.usage.stop()
+	}
 	if err := ins.vm.Close(); err != nil {
 		errs = append(errs, err)
 	}

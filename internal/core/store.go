@@ -20,6 +20,7 @@ func DefaultState() State {
 		Networks: []NetworkSpec{{
 			ID:          DefaultNetworkID,
 			Name:        "default",
+			Subnet:      "172.30.0.0/24",
 			Description: "默认内部网络。加入它的实例可以按名称和别名互访。",
 			CreatedAt:   time.Now(),
 		}},
@@ -37,6 +38,7 @@ func NormalizeState(s *State) {
 	default:
 		s.Appearance = "system"
 	}
+	s.Registry = strings.TrimSpace(s.Registry)
 	hasDefault := false
 	for i := range s.Networks {
 		n := &s.Networks[i]
@@ -55,6 +57,16 @@ func NormalizeState(s *State) {
 		}
 		if n.CreatedAt.IsZero() {
 			n.CreatedAt = time.Now()
+		}
+		for j := range n.Egress {
+			r := &n.Egress[j]
+			if r.ID == "" {
+				r.ID = NewID("rule")
+			}
+			if r.Effect == "" {
+				r.Effect = "allow"
+			}
+			r.Host = strings.TrimSpace(r.Host)
 		}
 	}
 	if !hasDefault {
@@ -111,6 +123,7 @@ func NormalizeState(s *State) {
 			m.CreatedAt = time.Now()
 		}
 	}
+	normalizeAddressing(s)
 	for i := range s.Artifacts {
 		if s.Artifacts[i].ID == "" {
 			s.Artifacts[i].ID = NewID("art")

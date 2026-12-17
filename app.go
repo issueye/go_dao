@@ -61,6 +61,7 @@ type app struct {
 	createForm   machineForm
 	ruleOpen     bool
 	ruleMachine  string
+	ruleNetwork  string
 	ruleForm     egressForm
 	portOpen     bool
 	portMachine  string
@@ -88,11 +89,16 @@ type app struct {
 	buildForm     buildForm
 	buildProgress map[string]*buildProgressState
 	buildLogFor   string
+	registryDraft string
+	registryErr   string
 
 	pendingToasts []ui.Toast
 	toastSeq      int
 	loadErr       string
 	setTheme      func(string)
+
+	tray     *trayController
+	quitting bool
 }
 
 func newApp(st core.State, store *core.Store, mgr *core.Manager) *app {
@@ -111,6 +117,16 @@ func newApp(st core.State, store *core.Store, mgr *core.Manager) *app {
 		sessionEpoch:  map[string]int{},
 		buildProgress: map[string]*buildProgressState{},
 	}
+	for i := range st.Networks {
+		n := &st.Networks[i]
+		if err := mgr.ConfigureNetworkEgress(n.ID, n.Egress); err != nil && a.loadErr == "" {
+			a.loadErr = "网络 " + n.Name + " 的出站规则无效：" + err.Error()
+		}
+	}
+	if err := mgr.SetRegistry(st.Registry); err != nil && a.loadErr == "" {
+		a.loadErr = err.Error()
+	}
+	a.registryDraft = mgr.Registry()
 	if st.FindNetwork(a.networkID) == nil {
 		if st.FindNetwork(core.DefaultNetworkID) != nil {
 			a.networkID = core.DefaultNetworkID
@@ -129,6 +145,20 @@ func (a *app) attachWindow(win *mygo.Window) {
 	a.goAsync = func(fn func()) { go fn() }
 	a.postUI = func(fn func()) { win.Update(fn) }
 	a.invalidate = win.Invalidate
+	// The engine samples every running instance once a second. Repaint the
+	// open window on the same cadence while anything is running so the
+	// CPU/memory/disk meters stay live. Headless tests never attach a window.
+	go func() {
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		for range ticker.C {
+			a.postUI(func() {
+				if a.engine != nil && a.runningCount() > 0 {
+					a.refresh()
+				}
+			})
+		}
+	}()
 }
 
 func (a *app) makeSync() {
@@ -138,6 +168,7 @@ func (a *app) makeSync() {
 }
 
 func (a *app) refresh() {
+	a.syncTray()
 	if a.invalidate != nil {
 		a.invalidate()
 	}

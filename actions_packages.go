@@ -14,6 +14,38 @@ import (
 	"vessel/internal/core"
 )
 
+// saveRegistryAddress validates the draft pull address, applies it to the
+// running engine immediately and persists the canonical value in the workspace.
+func (a *app) saveRegistryAddress() {
+	a.registryErr = ""
+	if err := a.engine.SetRegistry(a.registryDraft); err != nil {
+		a.registryErr = err.Error()
+		a.toast(components.ToastError, "OCI 拉取地址无效", shortErr(err, 200))
+		return
+	}
+	normalized := a.engine.Registry()
+	a.registryDraft = normalized
+	a.state.Registry = normalized
+	detail := "官方 registry-1.docker.io"
+	if normalized != "" {
+		detail = normalized
+	}
+	a.record("system", "info", "更新 OCI 拉取地址", detail)
+	a.toast(components.ToastSuccess, "OCI 拉取地址已保存", detail)
+}
+
+func (a *app) resetRegistryAddress() {
+	a.registryDraft = ""
+	a.saveRegistryAddress()
+}
+
+func registryAddressLabel(address string) string {
+	if strings.TrimSpace(address) == "" {
+		return "官方 registry-1.docker.io"
+	}
+	return address
+}
+
 func (a *app) newArtifactPath(stem, ext string) (path, name string) {
 	stem = core.SafeStem(stem)
 	for n := 1; n < 10000; n++ {
@@ -207,6 +239,7 @@ func (a *app) importRuntimePack() {
 		spec.Name = core.SuggestedCloneName(&a.state, spec.Name)
 		spec.CreatedAt = time.Now()
 		spec.NetworkID = ""
+		spec.IPAddress = ""
 		networkNote := ""
 		netName := strings.TrimSpace(man.NetworkName)
 		if netName != "" {
@@ -214,14 +247,24 @@ func (a *app) importRuntimePack() {
 			if id == "" {
 				if err := core.ValidateNetworkName(netName, &a.state, ""); err == nil {
 					n := core.NetworkSpec{ID: core.NewID("net"), Name: netName, Description: "由运行时包导入", CreatedAt: time.Now()}
-					a.state.Networks = append(a.state.Networks, n)
-					id = n.ID
+					if err := core.AssignNetworkSubnet(&a.state, &n); err == nil {
+						a.state.Networks = append(a.state.Networks, n)
+						id = n.ID
+					} else {
+						id = core.DefaultNetworkID
+						networkNote = "（网络地址池已满，已使用默认网络）"
+					}
 				} else {
 					id = core.DefaultNetworkID
 					networkNote = "（原网络名无效，已使用默认网络）"
 				}
 			}
 			spec.NetworkID = id
+		}
+		if err := core.AssignMachineAddress(&a.state, &spec); err != nil {
+			a.record("package", "error", "导入运行时包失败", err.Error())
+			a.toast(components.ToastError, "导入运行时包失败", shortErr(err, 200))
+			return
 		}
 		// Fresh rule and port IDs keep repeated imports independent.
 		for i := range spec.Egress {

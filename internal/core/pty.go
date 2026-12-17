@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -23,11 +24,20 @@ type PtySession struct {
 
 	done      chan struct{}
 	closeOnce sync.Once
+	// attached is true while this session is viewing the image's running
+	// ENTRYPOINT/CMD instead of owning an interactive shell.
+	attached bool
 }
 
-// OpenPty starts an interactive terminal session on a running machine. cols
-// and rows are the initial visible terminal size (80x24 when not positive);
-// a view showing the session will tell Resize the size it fits.
+// OpenPty opens a terminal on a running machine. cols and rows are the
+// initial visible terminal size (80x24 when not positive); a view showing the
+// session will tell Resize the size it fits.
+//
+// If the image's ENTRYPOINT/CMD is still running, the session attaches to
+// that process and streams its output from the beginning. Closing an attached
+// session only detaches; the process keeps running. Once the startup program
+// has finished, OpenPty opens the interactive /bin/sh and replays the
+// captured startup output first, so its effect is visible before the prompt.
 //
 // The caller reads the guest's output with Read and writes encoded keyboard
 // input with Write. Done reports the shell's end. Close hangs the shell up.
@@ -43,6 +53,17 @@ func (m *Manager) OpenPty(ctx context.Context, id string, cols, rows int) (*PtyS
 	m.mu.Unlock()
 	if ins == nil {
 		return nil, ErrNotRunning
+	}
+	if wl := ins.workload; wl != nil {
+		if attached, ok := wl.attach(); ok {
+			return &PtySession{
+				cmd:      wl.cmd,
+				stdin:    wl.stdin,
+				stdout:   attached,
+				done:     wl.done,
+				attached: true,
+			}, nil
+		}
 	}
 
 	cmd := ins.vm.Command("/bin/sh", "-i")
@@ -67,10 +88,19 @@ func (m *Manager) OpenPty(ctx context.Context, id string, cols, rows int) (*PtyS
 		return nil, fmt.Errorf("启动 PTY shell 失败: %w", err)
 	}
 
+	var stdoutReader io.ReadCloser = stdout
+	if ins.workload != nil {
+		if replay := ins.workload.replay(); len(replay) > 0 {
+			stdoutReader = &replayReadCloser{
+				Reader: io.MultiReader(bytes.NewReader(replay), stdout),
+				Closer: stdout,
+			}
+		}
+	}
 	s := &PtySession{
 		cmd:    cmd,
 		stdin:  stdin,
-		stdout: stdout,
+		stdout: stdoutReader,
 		done:   make(chan struct{}),
 	}
 	go func() {
@@ -100,6 +130,11 @@ func (s *PtySession) Resize(cols, rows int) error {
 // Done is closed when the shell has ended.
 func (s *PtySession) Done() <-chan struct{} { return s.done }
 
+// Attached reports whether the session is showing the image's ENTRYPOINT/CMD
+// rather than an interactive shell. An attached session's Close detaches and
+// leaves the program running.
+func (s *PtySession) Attached() bool { return s.attached }
+
 // Alive reports whether the PTY shell is still running.
 func (s *PtySession) Alive() bool {
 	select {
@@ -115,6 +150,10 @@ func (s *PtySession) Alive() bool {
 // shell ignores SIGHUP. It is idempotent and safe from any goroutine.
 func (s *PtySession) Close() error {
 	s.closeOnce.Do(func() {
+		if s.attached {
+			_ = s.stdout.Close()
+			return
+		}
 		_ = s.stdin.Close()
 		_ = s.cmd.Signal(golinux.SIGHUP)
 		_ = s.stdout.Close()

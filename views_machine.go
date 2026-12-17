@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -117,6 +118,7 @@ func (a *app) machineOverviewTab(c *ui.Context, m *core.MachineSpec, st core.Run
 	ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(4)).Children(func() {
 		ui.Column(c).Grow(1.3).MinWidth(0).Gap(t.Space(4)).Children(func() {
 			a.machineStatusPanel(c, m, st)
+			a.machineStartupPanel(c, st)
 			a.machineNetworkSummary(c, m, st)
 			a.machineConfigPanel(c, m)
 		})
@@ -125,6 +127,70 @@ func (a *app) machineOverviewTab(c *ui.Context, m *core.MachineSpec, st core.Run
 			a.machineQuickActions(c, m, st)
 		})
 	})
+}
+
+// machineStartupPanel shows the program an OCI image asked Vessel to run at
+// startup. It is absent for plain base instances and images without
+// ENTRYPOINT/CMD. The live terminal streams the same output while attached.
+func (a *app) machineStartupPanel(c *ui.Context, st core.RuntimeStatus) {
+	s := st.Startup
+	if s == nil {
+		return
+	}
+	t := c.Theme()
+	p := panel(c)
+	p.Children(func() {
+		sectionHeading(c, "启动命令 · ENTRYPOINT / CMD", "实例启动时按镜像配置自动运行；输出同时保存在终端可回放的历史中。", nil)
+		ui.Column(c).FillWidth().Gap(t.Space(2.25)).Children(func() {
+			keyValueRow(c, "命令", startupCommandText(s.Command), true)
+			status := "正在运行"
+			if !s.Running {
+				status = fmt.Sprintf("已结束 · 退出码 %d", s.ExitCode)
+			}
+			keyValueRow(c, "状态", status, false)
+			components.Text(c, "输出").FontSize(t.Rem(.78)).FontWeight(600).TextColor(t.TextMuted)
+			preview := startupOutputPreview(s.Output)
+			if preview == "" {
+				if s.Running {
+					preview = "（命令正在运行，暂无输出）"
+				} else {
+					preview = "（无输出）"
+				}
+			}
+			out := ui.Column(c).FillWidth().Padding(t.Space(2.5)).Radius(t.Radius).
+				Background(t.Background).Border(1, t.Border)
+			out.Children(func() {
+				components.Text(c, preview).Font("monospace").FontSize(t.Rem(.78)).TextColor(t.Text).Wrap()
+			})
+		})
+	})
+}
+
+var startupEscapePattern = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07]*(?:\x07|\x1b\\)`)
+
+func startupCommandText(argv []string) string {
+	parts := make([]string, len(argv))
+	for i, arg := range argv {
+		if arg == "" || strings.ContainsAny(arg, " \t\r\n\"'\\") {
+			parts[i] = strconv.Quote(arg)
+		} else {
+			parts[i] = arg
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+func startupOutputPreview(output string) string {
+	text := startupEscapePattern.ReplaceAllString(output, "")
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	text = strings.ReplaceAll(text, "\r", "\n")
+	text = strings.TrimSpace(text)
+	runes := []rune(text)
+	const limit = 3000
+	if len(runes) > limit {
+		text = "…（较早输出已省略）…\n" + string(runes[len(runes)-limit:])
+	}
+	return text
 }
 
 func (a *app) machineStatusPanel(c *ui.Context, m *core.MachineSpec, st core.RuntimeStatus) {
@@ -155,6 +221,9 @@ func (a *app) machineStatusPanel(c *ui.Context, m *core.MachineSpec, st core.Run
 			machineMeta(c, lucide.MemoryStick(), fmt.Sprintf("%d MB 内存", m.MemoryMB))
 			machineMeta(c, lucide.Container(), "独立内核")
 		})
+		if st.Running {
+			usageStrip(c, st.Usage)
+		}
 	})
 }
 
@@ -168,6 +237,7 @@ func (a *app) machineConfigPanel(c *ui.Context, m *core.MachineSpec) {
 			keyValueRow(c, "根文件系统", m.ImageText(), false)
 			keyValueRow(c, "内存", fmt.Sprintf("%d MB", m.MemoryMB), false)
 			keyValueRow(c, "内部网络", a.networkDisplay(m.NetworkID), false)
+			a.keyValueIPRow(c, "IP 地址", m.IPAddress)
 			keyValueRow(c, "文件夹映射", fmt.Sprintf("%d 个", len(m.Mounts)), false)
 			aliases := "—"
 			if len(m.Aliases) > 0 {
@@ -191,7 +261,8 @@ func (a *app) machineNetworkSummary(c *ui.Context, m *core.MachineSpec, st core.
 			}
 		})
 		keyValueRow(c, "内部网络", fmt.Sprintf("%s · 主机名 %s", a.networkDisplay(m.NetworkID), m.Name), false)
-		keyValueRow(c, "出站规则", core.EgressSummary(m.Egress), false)
+		a.keyValueIPRow(c, "IP 地址", m.IPAddress)
+		keyValueRow(c, "出站规则", core.EgressSummary(a.effectiveEgress(m)), false)
 		keyValueRow(c, "端口映射", fmt.Sprintf("%d 个", len(m.Ports)), false)
 		for i, ps := range m.Ports {
 			if i >= 4 {
@@ -307,7 +378,7 @@ func (a *app) machineNetworkTab(c *ui.Context, m *core.MachineSpec, st core.Runt
 
 	p := panel(c)
 	p.Children(func() {
-		sectionHeading(c, "内部网络", "同一网络中的实例可以用实例名或别名加端口互访。成员关系修改后重启生效。", nil)
+		sectionHeading(c, "内部网络", "同一网络中的每个实例分配一个固定 IP，可用实例名、别名或 IP 加端口互访。成员关系修改后重启生效。", nil)
 		ui.Row(c).FillWidth().AlignItems(ui.End).Gap(t.Space(4)).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(1)).Children(func() {
 				components.Text(c, "网络").FontSize(t.Rem(.78)).FontWeight(600)
@@ -335,6 +406,16 @@ func (a *app) machineNetworkTab(c *ui.Context, m *core.MachineSpec, st core.Runt
 				components.Text(c, m.Name).Font("monospace").FontSize(t.Rem(.9)).FontWeight(550)
 				components.Text(c, "其他成员可用它访问此实例").FontSize(t.Rem(.72)).TextColor(t.TextMuted)
 			})
+			ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(1)).Children(func() {
+				components.Text(c, "网络 IP 地址").FontSize(t.Rem(.78)).FontWeight(600)
+				ui.Row(c).AlignItems(ui.Center).Gap(t.Space(.75)).Children(func() {
+					components.Text(c, assignedIPText(m.IPAddress)).Font("monospace").FontSize(t.Rem(.9)).FontWeight(550)
+					if m.IPAddress != "" {
+						a.copyIPButton(c, m.IPAddress)
+					}
+				})
+				components.Text(c, "同网络成员可通过此 IP 访问").FontSize(t.Rem(.72)).TextColor(t.TextMuted)
+			})
 		})
 		ui.Divider(c)
 		ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(2)).Children(func() {
@@ -356,12 +437,28 @@ func (a *app) machineEgressPanel(c *ui.Context, m *core.MachineSpec, st core.Run
 	p := panel(c)
 	p.Children(func() {
 		sectionHeading(c, "出站防火墙",
-			"默认拒绝。Vessel 在域名解析与建立连接时按规则判定；拒绝规则优先。", func() {
+			"默认拒绝。所属网络的总规则与本实例规则合并生效：任一拒绝规则优先，其余命中任一允许规则即放行。", func() {
 				add := a.secondaryButton(c, "添加规则", lucide.Plus())
 				if add.Clicked() {
 					a.openRuleDialog(m.ID)
 				}
 			})
+		network := a.state.FindNetwork(m.NetworkID)
+		if network != nil && len(network.Egress) > 0 {
+			components.Text(c, fmt.Sprintf("网络总规则 · %s", network.Name)).
+				FontSize(t.Rem(.8)).FontWeight(650).TextColor(t.TextMuted)
+			for _, r := range network.Egress {
+				a.egressRuleRow(c, r, nil)
+			}
+			ui.Divider(c)
+			components.Text(c, fmt.Sprintf("实例规则 · %d", len(m.Egress))).
+				FontSize(t.Rem(.8)).FontWeight(650).TextColor(t.TextMuted)
+			if len(m.Egress) == 0 {
+				components.Text(c, "本实例没有额外规则；网络总规则继续生效，修改网络总规则需前往「网络」页。").
+					FontSize(t.Rem(.8)).TextColor(t.TextMuted).Wrap()
+				return
+			}
+		}
 		if len(m.Egress) == 0 {
 			empty := ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(4)).
 				Radius(t.Radius).Background(t.Background).Border(1, t.Border)
@@ -374,12 +471,13 @@ func (a *app) machineEgressPanel(c *ui.Context, m *core.MachineSpec, st core.Run
 		}
 		rules := append([]core.EgressRule(nil), m.Egress...)
 		for _, r := range rules {
-			a.egressRuleRow(c, m, r)
+			rule := r
+			a.egressRuleRow(c, rule, func() { a.removeRule(m.ID, rule.ID) })
 		}
 	})
 }
 
-func (a *app) egressRuleRow(c *ui.Context, m *core.MachineSpec, r core.EgressRule) {
+func (a *app) egressRuleRow(c *ui.Context, r core.EgressRule, onDelete func()) {
 	t := c.Theme()
 	tone := components.BadgeSuccess
 	label := "允许"
@@ -399,9 +497,11 @@ func (a *app) egressRuleRow(c *ui.Context, m *core.MachineSpec, r core.EgressRul
 			}
 			components.Text(c, detail).FontSize(t.Rem(.76)).TextColor(t.TextMuted).SingleLine()
 		})
-		del := components.IconButton(c, lucide.Trash(), "删除此规则", components.IconButtonPlain)
-		if del.Clicked() {
-			a.removeRule(m.ID, r.ID)
+		if onDelete != nil {
+			del := components.IconButton(c, lucide.Trash(), "删除此规则", components.IconButtonPlain)
+			if del.Clicked() {
+				onDelete()
+			}
 		}
 	})
 }
@@ -557,4 +657,11 @@ func portMappingText(st core.RuntimeStatus, ps core.PortSpec) string {
 		host = strconv.Itoa(ps.HostPort)
 	}
 	return fmt.Sprintf("%s:%s → %d/%s", hostIP, host, ps.GuestPort, ps.Proto)
+}
+
+func assignedIPText(ip string) string {
+	if strings.TrimSpace(ip) == "" {
+		return "—"
+	}
+	return ip
 }

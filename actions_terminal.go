@@ -90,6 +90,7 @@ func (a *app) ensureTerminalSession(id string) {
 		return
 	}
 	ts.connectErr = ""
+	ts.attached = false
 	epoch := a.sessionEpoch[id]
 	a.job(key, func() (any, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -117,6 +118,7 @@ func (a *app) ensureTerminalSession(id string) {
 			_ = pty.Close()
 			return
 		}
+		ts.attached = pty.Attached()
 		var term *terminal.Terminal
 		term, err = terminal.New(terminal.Options{
 			Conn:          pty,
@@ -150,7 +152,11 @@ func (a *app) onTerminalExited(id string, t *terminal.Terminal) {
 	}
 	ts.term = nil
 	ts.autoConnect = false
-	ts.connectErr = "PTY 会话已结束。点击「重新连接会话」可重新打开一个终端。"
+	if ts.attached {
+		ts.connectErr = "启动命令已结束。点击「重新连接」可回放输出并进入交互式 shell。"
+	} else {
+		ts.connectErr = "PTY 会话已结束。点击「重新连接会话」可重新打开一个终端。"
+	}
 	_ = t.Close()
 	a.refresh()
 }

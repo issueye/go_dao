@@ -3,6 +3,7 @@ package main
 import (
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -28,6 +29,38 @@ func (a *app) viewSettings(c *ui.Context) {
 			}
 			components.Text(c, "外观偏好会立即生效，并保存到当前工作区。").
 				FontSize(t.Rem(.8)).TextColor(t.TextMuted).Wrap()
+		})
+
+		registry := panel(c)
+		registry.Children(func() {
+			sectionHeading(c, "OCI 镜像拉取地址",
+				"修改 oci.Pull 拉取 Docker Hub 镜像（如 alpine:3.22）时访问的注册表或镜像加速地址；留空使用官方 registry-1.docker.io。", nil)
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+				input := components.TextBox(c, &a.registryDraft, components.TextBoxOptions{LeadingIcon: lucide.CloudDownload()}).
+					Label("OCI 拉取地址").Placeholder("留空使用官方；例如 https://mirror.example.com 或 http://127.0.0.1:5000")
+				input.Grow(1).MinWidth(0)
+				if input.Submitted() {
+					a.saveRegistryAddress()
+				}
+				save := a.primaryButton(c, "保存拉取地址", lucide.Save())
+				if save.Clicked() {
+					a.saveRegistryAddress()
+				}
+			})
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Wrap().Children(func() {
+				components.Text(c, "当前生效："+registryAddressLabel(a.engine.Registry())).
+					Font("monospace").FontSize(t.Rem(.78)).TextColor(t.TextMuted).Grow(1).MinWidth(0).Wrap()
+				reset := a.secondaryButton(c, "恢复官方地址", lucide.RotateCcw())
+				reset.Disabled(strings.TrimSpace(a.state.Registry) == "")
+				if reset.Clicked() {
+					a.resetRegistryAddress()
+				}
+			})
+			if a.registryErr != "" {
+				notice(c, "danger", "无法保存 OCI 拉取地址", a.registryErr, nil)
+			}
+			components.Text(c, "支持 host[:port] 或 http(s)://host[:port][/路径前缀]；裸主机默认 HTTPS，localhost / 127.0.0.1 默认 HTTP。只重定向 Docker Hub 引用（alpine:3.22、docker.io/...），显式指定其他注册表的引用（如 ghcr.io/...）仍直连。设置立即对拉取镜像、Vesselfile 的 FROM 和启动时补拉生效。").
+				FontSize(t.Rem(.78)).TextColor(t.TextMuted).Wrap()
 		})
 
 		paths := panel(c)
