@@ -16,7 +16,7 @@ import (
 func (a *app) viewSettings(c *ui.Context) {
 	t := c.Theme()
 	a.scrollPage(c, func() {
-		pageHeading(c, "设置", "外观、工作区位置，以及 Vessel 使用的运行时组件。", nil)
+		pageHeading(c, "设置", "外观、MCP 服务、工作区位置，以及 Vessel 使用的运行时组件。", nil)
 
 		appearance := panel(c)
 		appearance.Children(func() {
@@ -60,6 +60,71 @@ func (a *app) viewSettings(c *ui.Context) {
 				notice(c, "danger", "无法保存 OCI 拉取地址", a.registryErr, nil)
 			}
 			components.Text(c, "支持 host[:port] 或 http(s)://host[:port][/路径前缀]；裸主机默认 HTTPS，localhost / 127.0.0.1 默认 HTTP。只重定向 Docker Hub 引用（alpine:3.22、docker.io/...），显式指定其他注册表的引用（如 ghcr.io/...）仍直连。设置立即对拉取镜像、Vesselfile 的 FROM 和启动时补拉生效。").
+				FontSize(t.Rem(.78)).TextColor(t.TextMuted).Wrap()
+		})
+
+		mcpStatus := a.mcpStatus()
+		mcpEndpoint := a.mcpConfiguredEndpoint()
+		if mcpStatus.Running && mcpStatus.Endpoint != "" {
+			mcpEndpoint = mcpStatus.Endpoint
+		}
+		mcp := panel(c)
+		mcp.Children(func() {
+			sectionHeading(c, "MCP 服务",
+				"内置 Model Context Protocol 服务，让支持 Streamable HTTP 的本地 AI 客户端直接管理当前工作区的实例、网络、镜像与产物。", nil)
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(3)).Wrap().Children(func() {
+				components.Switch(c, &a.mcpEnabledDraft, "启用本地 MCP 服务")
+				if mcpStatus.Running {
+					components.Badge(c, "运行中", components.BadgeOptions{Tone: components.BadgeSuccess, Icon: lucide.Server()})
+				} else if a.state.MCP.Enabled {
+					components.Badge(c, "未运行", components.BadgeOptions{Tone: components.BadgeDanger})
+				} else {
+					components.Badge(c, "已停用", components.BadgeOptions{Tone: components.BadgeNeutral})
+				}
+				ui.Spacer(c)
+				portInput := components.TextBox(c, &a.mcpPortDraft, components.TextBoxOptions{LeadingIcon: lucide.Server()}).
+					Label("MCP 端口").Placeholder("默认 47821")
+				portInput.Width(178)
+				if portInput.Submitted() {
+					a.saveMCPSettings()
+				}
+				save := a.primaryButton(c, "保存 MCP 设置", lucide.Save())
+				if save.Clicked() {
+					a.saveMCPSettings()
+				}
+				reset := a.secondaryButton(c, "恢复默认端口", lucide.RotateCcw())
+				if reset.Clicked() {
+					a.mcpPortDraft = itoa(core.DefaultMCPPort)
+					a.mcpSaveErr = ""
+					a.refresh()
+				}
+			})
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Wrap().Children(func() {
+				components.Text(c, "Streamable HTTP 端点："+mcpEndpoint).
+					Font("monospace").FontSize(t.Rem(.8)).FontWeight(550).TextColor(t.TextMuted).Grow(1).MinWidth(0).Wrap()
+				copyEndpoint := a.secondaryButton(c, "复制 MCP 地址", lucide.Copy())
+				if copyEndpoint.Clicked() {
+					c.WriteClipboard(mcpEndpoint)
+					a.toast(components.ToastSuccess, "已复制 MCP 地址", mcpEndpoint)
+				}
+			})
+			if a.mcpSaveErr != "" {
+				notice(c, "danger", "无法保存 MCP 设置", a.mcpSaveErr, nil)
+			}
+			if mcpStatus.Error != "" && mcpStatus.Error != a.mcpSaveErr {
+				notice(c, "warning", "MCP 服务当前不可用", mcpStatus.Error, nil)
+			}
+			if mcpStatus.Running {
+				components.Text(c, "服务运行中 · 仅监听本机回环 127.0.0.1 · 无内置身份认证，请勿把端口转发给不可信来源。").
+					FontSize(t.Rem(.78)).TextColor(t.TextMuted).Wrap()
+			} else if !a.state.MCP.Enabled {
+				components.Text(c, "服务已停用。修改开关或端口后点击「保存 MCP 设置」立即生效，并持久化到工作区。").
+					FontSize(t.Rem(.78)).TextColor(t.TextMuted).Wrap()
+			} else if mcpStatus.Error == "" {
+				components.Text(c, "服务尚未启动。点击「保存 MCP 设置」重试启动。").
+					FontSize(t.Rem(.78)).TextColor(t.TextMuted).Wrap()
+			}
+			components.Text(c, "在 MCP 客户端中填写上面的端点即可连接；服务只在 Vessel 运行时可用，关闭窗口隐藏到托盘时会继续提供服务。修改端口后需让客户端同步更新地址。详细工具说明见仓库 docs/mcp.md；模型也可读取资源 vessel://guide。").
 				FontSize(t.Rem(.78)).TextColor(t.TextMuted).Wrap()
 		})
 

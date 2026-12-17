@@ -1,6 +1,7 @@
 package main
 
 import (
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -39,6 +40,10 @@ type app struct {
 	goAsync    func(func())
 	postUI     func(func())
 	invalidate func()
+	// runUI runs fn on the UI thread and waits for it to finish. Unlike
+	// Window.Update it lets background callers (the MCP service) read and
+	// mutate workspace state safely. Headless tests make it synchronous.
+	runUI func(func())
 
 	page           string
 	machineID      string
@@ -99,6 +104,13 @@ type app struct {
 
 	tray     *trayController
 	quitting bool
+
+	mcpMu           sync.Mutex
+	mcpRuntime      *mcpServerRuntime
+	mcpErr          string
+	mcpEnabledDraft bool
+	mcpPortDraft    string
+	mcpSaveErr      string
 }
 
 func newApp(st core.State, store *core.Store, mgr *core.Manager) *app {
@@ -127,6 +139,8 @@ func newApp(st core.State, store *core.Store, mgr *core.Manager) *app {
 		a.loadErr = err.Error()
 	}
 	a.registryDraft = mgr.Registry()
+	a.mcpEnabledDraft = st.MCP.Enabled
+	a.mcpPortDraft = itoa(st.MCP.Port)
 	if st.FindNetwork(a.networkID) == nil {
 		if st.FindNetwork(core.DefaultNetworkID) != nil {
 			a.networkID = core.DefaultNetworkID
@@ -145,6 +159,7 @@ func (a *app) attachWindow(win *mygo.Window) {
 	a.goAsync = func(fn func()) { go fn() }
 	a.postUI = func(fn func()) { win.Update(fn) }
 	a.invalidate = win.Invalidate
+	a.runUI = mygo.RunOnMain
 	// The engine samples every running instance once a second. Repaint the
 	// open window on the same cadence while anything is running so the
 	// CPU/memory/disk meters stay live. Headless tests never attach a window.
@@ -165,6 +180,7 @@ func (a *app) makeSync() {
 	a.goAsync = func(fn func()) { fn() }
 	a.postUI = func(fn func()) { fn() }
 	a.invalidate = func() {}
+	a.runUI = func(fn func()) { fn() }
 }
 
 func (a *app) refresh() {

@@ -36,6 +36,7 @@ func main() {
 		log.Fatalf("Vessel: %v", err)
 	}
 	if runningApp != nil {
+		runningApp.stopMCPService()
 		runningApp.engine.Shutdown()
 	}
 }
@@ -51,11 +52,13 @@ func startApp() {
 	mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) {
 		if runningApp != nil {
 			runningApp.quitting = true
+			runningApp.stopMCPService()
 			runningApp.engine.Shutdown()
 		}
 	})
 	mygo.App.OnWillQuit(func(e *mygo.QuitEvent) {
 		if runningApp != nil {
+			runningApp.stopMCPService()
 			runningApp.engine.Shutdown()
 		}
 	})
@@ -113,5 +116,6 @@ func bootstrap() (*app, error) {
 	})
 	a.attachWindow(shell.Window())
 	a.setupTray()
+	a.startConfiguredMCPService()
 	return a, nil
 }

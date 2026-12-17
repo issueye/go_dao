@@ -16,7 +16,12 @@ const (
 	// joins unless another choice is made.
 	DefaultNetworkID = "default"
 
-	StateVersion = 4
+	// DefaultMCPPort is the loopback port of Vessel's built-in MCP endpoint.
+	// It is deliberately uncommon so a fresh workspace rarely collides with
+	// another local service.
+	DefaultMCPPort = 47821
+
+	StateVersion = 5
 
 	KindImage    = "image"
 	KindSnapshot = "snapshot"
@@ -32,12 +37,21 @@ type State struct {
 	// Registry is the optional Docker Hub pull/mirror address passed to
 	// oci.Pull. Empty uses the official registry-1.docker.io endpoint.
 	Registry     string        `json:"registry,omitempty"`
+	MCP          MCPSettings   `json:"mcp"`
 	Machines     []MachineSpec `json:"machines"`
 	Networks     []NetworkSpec `json:"networks"`
 	Artifacts    []Artifact    `json:"artifacts"`
 	Activity     []Activity    `json:"activity"`
 	BuildRecipes []BuildRecipe `json:"buildRecipes,omitempty"`
 	BuildRecords []BuildRecord `json:"buildRecords,omitempty"`
+}
+
+// MCPSettings controls the built-in, loopback-only Model Context Protocol
+// server. Existing workspaces are migrated with it enabled on DefaultMCPPort;
+// Vessel only serves the port while the desktop application is running.
+type MCPSettings struct {
+	Enabled bool `json:"enabled"`
+	Port    int  `json:"port"`
 }
 
 // MachineSpec is the durable description of a Linux instance.

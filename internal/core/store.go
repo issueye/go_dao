@@ -17,6 +17,7 @@ func DefaultState() State {
 	return State{
 		Version:    StateVersion,
 		Appearance: "system",
+		MCP:        MCPSettings{Enabled: true, Port: DefaultMCPPort},
 		Networks: []NetworkSpec{{
 			ID:          DefaultNetworkID,
 			Name:        "default",
@@ -30,8 +31,17 @@ func DefaultState() State {
 // NormalizeState fills defaults and repairs identifiers in a loaded state.
 // It keeps user data untouched but makes every slice safe for the views.
 func NormalizeState(s *State) {
-	if s.Version < StateVersion {
+	previousVersion := s.Version
+	if previousVersion < StateVersion {
+		if previousVersion < 5 && s.MCP.Port == 0 && !s.MCP.Enabled {
+			// Workspaces written before MCP existed have a zero MCPSettings.
+			// Enable the local service for them just as for a fresh workspace.
+			s.MCP.Enabled = true
+		}
 		s.Version = StateVersion
+	}
+	if s.MCP.Port < 1 || s.MCP.Port > 65535 {
+		s.MCP.Port = DefaultMCPPort
 	}
 	switch s.Appearance {
 	case "system", "light", "dark":

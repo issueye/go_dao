@@ -68,6 +68,14 @@ func ParseAliases(raw string) ([]string, error) {
 	return out, nil
 }
 
+// ValidateMCPPort checks the loopback TCP port the built-in MCP service binds.
+func ValidateMCPPort(port int) error {
+	if port < 1 || port > 65535 {
+		return fmt.Errorf("MCP 服务端口必须在 1–65535 之间")
+	}
+	return nil
+}
+
 // ValidateEgressRule validates one allow or deny rule before it is saved.
 func ValidateEgressRule(r EgressRule) error {
 	if r.Effect != "allow" && r.Effect != "deny" {

@@ -22,6 +22,7 @@ Vessel 是一个使用 **Go + MyGo + Onevra** 构建的本地 Linux 运行时管
 | **实例列表与监控** | 「实例」页以带表头的紧凑列表展示实例，支持搜索与按运行状态筛选；运行中的实例直接提供「停用」，并每秒采样 CPU、内存和硬盘使用率，以数值、进度条显示在实例列表、概览及实例详情中。 |
 | **文件夹映射** | 在实例详情的「文件夹」页把一个宿主机文件夹映射到 Linux 内的绝对路径（例如 `/work`）。可选只读（默认）或读写；映射在重启后生效。 |
 | **打包** | 拉取并转换 `linux/arm64` OCI 镜像；用 Vesselfile（类 Dockerfile 文本配方）构建新镜像；导出 `.img` 转换镜像；为运行中的实例创建 `.snap` 完整内存快照；生成可导入的 `.vesselpack` 运行时包（配置 + 可选镜像）。 |
+| **MCP 服务** | 内置本地 Model Context Protocol 服务（默认 `http://127.0.0.1:47821/mcp`，Streamable HTTP，仅回环）。AI 客户端可通过 28 个工具查看实例与实时资源、创建/启停/删除 Linux、执行命令、管理网络与出站防火墙、发布端口、映射文件夹、拉取/导出镜像、用 Vesselfile 构建并从构建启动，以及生成快照和运行时包。设置页可启停、改端口并查看状态。详见 [MCP 服务文档](docs/mcp.md)。 |
 | **工作区** | 实例、网络、动态、产物与外观设置自动持久化到本地 `state.json`；重启应用后可以再次启动已保存的实例。 |
 | **其他** | 系统托盘图标与动态菜单、关闭窗口最小化到托盘、单实例运行、活动记录、产物在文件夹中显示、浅色/深色/跟随系统、可调整宽度的网络列表、错误内联反馈与 Toast、复制路径与 IP 等。 |
 
@@ -374,8 +375,60 @@ go-linux 构建版本绑定（当前固定为 `v0.1.2-0.20261214005452-3d98a3e2f
 ### 6. 设置
 
 - 外观：跟随系统 / 浅色 / 深色（Onevra 暖色主题；设置随工作区保存）。
+- MCP 服务：查看运行状态与 Streamable HTTP 端点、启用/停用、修改端口（默认 `47821`）、复制客户端地址；详见下文。
 - 查看工作区、镜像缓存、产物目录，一键复制路径或打开目录。
 - 查看运行时组件版本、GPL 提示与第三方许可证。
+
+### MCP 服务
+
+Vessel 在桌面进程内提供一个本地 **MCP（Model Context Protocol）** 服务，让支持
+Streamable HTTP 的 AI 客户端直接操作当前工作区里的真实 Linux 实例与配置。它不是外部
+脚本或另一套数据：MCP 调用与界面按钮共用 `core.Manager`、工作区状态和后台任务锁，
+变更会立即显示在界面、写入 `state.json` 并记录到「动态」。
+
+- **地址与协议**：默认 `http://127.0.0.1:47821/mcp`，无状态 Streamable HTTP，JSON-RPC 2.0。
+  支持 MCP `2025-06-18`、`2025-03-26`、`2024-11-05`；`POST /mcp` 返回普通 JSON，
+  `GET`/`DELETE` 返回 `405`，通知返回 `202` 无需会话。`GET /healthz` 可用于检查存活。
+- **默认开启、仅本机**：全新工作区与从 v4 升级的旧工作区默认启用；只监听 IPv4 回环
+  `127.0.0.1`，并校验 `Host` 与 `Origin` 防止 DNS 重绑定和跨源网页请求。没有内置
+  身份认证，本机进程均等同桌面控制权限，不要反向代理到不可信网络。
+- **设置**：「设置 → MCP 服务」可切换启用、修改端口（1–65535）、恢复默认端口、复制
+  端点，并显示「运行中 / 未运行 / 已停用」和错误。保存立即生效并持久化到 `state.json`
+  的 `mcp` 字段（`StateVersion = 5`）；端口被占用等绑定失败不会覆盖原设置，原本运行的
+  服务会恢复到旧端口。关闭窗口隐藏到托盘时服务继续运行；从托盘退出即关闭监听。
+
+客户端配置示例（不同客户端的字段可能略有差异，以各自文档为准）：
+
+```json
+{
+  "mcpServers": {
+    "vessel": {
+      "type": "http",
+      "url": "http://127.0.0.1:47821/mcp"
+    }
+  }
+}
+```
+
+**28 个工具**（`vessel_*`，参数与返回示例详见 [docs/mcp.md](docs/mcp.md)）：
+
+| 分类 | 工具 |
+| --- | --- |
+| 查看 | `vessel_get_overview`、`vessel_list_instances`、`vessel_get_instance`、`vessel_list_networks`、`vessel_list_images`、`vessel_list_artifacts`、`vessel_get_activity` |
+| 实例与命令 | `vessel_create_instance`、`vessel_start_instance`、`vessel_stop_instance`、`vessel_restart_instance`、`vessel_delete_instance`、`vessel_exec` |
+| 网络与配置 | `vessel_create_network`、`vessel_delete_network`、`vessel_add_egress_rule`、`vessel_remove_egress_rule`、`vessel_add_port_mapping`、`vessel_remove_port_mapping`、`vessel_add_mount`、`vessel_remove_mount`、`vessel_set_registry` |
+| 镜像、构建与产物 | `vessel_pull_image`、`vessel_remove_image`、`vessel_export_image`、`vessel_build_image`、`vessel_snapshot_instance`、`vessel_pack_runtime` |
+
+- `vessel_exec` 返回 `stdout` / `stderr` / `exit_code` / `duration_ms` / `truncated`；命令非零
+  退出是正常结果而非工具错误，超时（1–600 秒，默认 30）或实例未运行才是 `isError`。
+- 防火墙规则或文件夹映射添加到运行中实例后返回 `restart_required: true`，用
+  `vessel_restart_instance` 后生效；运行中的端口添加/移除立即作用于宿主监听。
+- `vessel_build_image` 保存或更新同名配方并产生新构建记录，返回 `build_id`、镜像路径、
+  摘要与日志；可把 `build_id` 传给 `vessel_create_instance` 直接启动并观察自动运行的
+  `ENTRYPOINT`/`CMD`。
+- 工具成功返回 `structuredContent` JSON 与对应的文本内容；业务失败返回
+  `isError:true` 与可读原因。长操作响应 `notifications/cancelled` 并尽可能取消底层工作。
+- 初始化说明与 `vessel://guide` 资源为模型提供操作指南、错误处理、推荐工作流与安全边界。
 
 ## 结构
 
@@ -387,6 +440,13 @@ go-linux 构建版本绑定（当前固定为 `v0.1.2-0.20261214005452-3d98a3e2f
 ├── dialogs*.go               # 新建、规则、端口、文件夹、网络、删除确认对话框
 ├── widgets.go / sidebar.go   # Onevra 组件封装与 Shell 侧栏
 ├── tray.go                   # 托盘图标、动态托盘菜单、隐藏到托盘
+├── mcp_service.go            # MCP 监听生命周期、设置保存与端口失败回滚
+├── mcp_backend.go            # 工具后端、UI 线程同步派发与实例/网络/产物视图
+├── mcp_tools.go              # 服务注册与只读工具
+├── mcp_lifecycle.go          # 实例生命周期、实时配置变更与 exec
+├── mcp_config_tools.go       # 网络、防火墙、端口、文件夹映射、注册表工具
+├── mcp_package_tools.go      # 镜像、快照、运行时包、Vesselfile 构建工具
+├── mcp_guide.go              # MCP initialize 说明与 vessel://guide 资源
 ├── internal/core/            # 不依赖 UI 的运行时核心
 │   ├── manager.go            # go-linux 实例生命周期、Exec、端口发布、HostDir 挂载
 │   ├── curl.go / assets/     # 向实例注入内置静态 curl（镜像已有则保留）
@@ -399,6 +459,10 @@ go-linux 构建版本绑定（当前固定为 `v0.1.2-0.20261214005452-3d98a3e2f
 │   ├── images.go             # OCI 镜像缓存；oci.Pull 注册表地址设置
 │   ├── snapshot.go / pack.go # 快照与 .vesselpack
 │   ├── store.go / validate.go# 持久化与输入验证
+├── internal/mcp/             # 独立、零第三方 SDK 的 MCP 协议层
+│   ├── server.go             # JSON-RPC 2.0、initialize/tools/resources/取消
+│   └── transport.go          # 无状态 Streamable HTTP、Host/Origin/体积校验
+├── docs/mcp.md               # MCP 连接、协议、工具参考、工作流与安全说明
 ├── ui_*_test.go              # ui.NewTester 无头 UI 测试 + 预览渲染
 ├── mygo.json                 # MyGo 打包配置
 ├── build.bat                 # Windows 一键编译脚本
@@ -411,8 +475,8 @@ go-linux 构建版本绑定（当前固定为 `v0.1.2-0.20261214005452-3d98a3e2f
 Vessel views (MyGo + Onevra components)
         │  UI-thread state, dialogs, toasts
         ▼
-app actions ── job(key, work, done) ── UI thread via Window.Update
-        │  copies of core.MachineSpec
+app actions / MCP backend ── job(key, work, done) / runOnUI
+        │  copies of core.MachineSpec；MCP 状态读写经 UI 线程，耗时工作不占用 UI
         ▼
 core.Manager
   ├─ go-linux Machine: New / Exec / Publish / Snapshot / Close; Command + Terminal (PTY) for PtySession
@@ -421,6 +485,11 @@ core.Manager
   └─ network: linux.Network + net.Allow / net.Deny policies
         ▼
 workspace/state.json   images/   artifacts/
+
+外部 MCP 客户端 ──POST /mcp──► internal/mcp (JSON-RPC)
+                                   │ 仅 127.0.0.1，校验 Host/Origin
+                                   ▼
+                             mcpBackend ── onUI 读写工作区；引擎长操作可取消
 ```
 
 UI 线程只做状态和渲染；启动、镜像拉取、命令执行、快照、导出、打包、导入都在后台
@@ -463,6 +532,18 @@ $env:VESSEL_WRITE_PREVIEWS="1"; go test -run TestVisualPageTour -count=1 .
   添加文件夹映射并重启应用、只读挂载、删除映射、删除实例确认框、外观切换、侧栏导航；
   在默认尺寸渲染全部页面，并在最小尺寸下渲染概览和实例页。
 - `go vet ./...`、`go tool mygo vet .` 无输出。
+- MCP 协议/传输测试：`internal/mcp` 覆盖版本协商、能力声明、工具列表与 Schema、文本/结构化
+  结果、工具错误与 panic 隔离、匿名/批量 JSON-RPC、资源读取、`notifications/cancelled`
+  取消、202 通知、400 解析/非法请求、413 体积上限、415/406、405、Host 伪造、跨源/错误
+  端口 Origin 拒绝等。
+- MCP 服务集成测试通过真实 loopback HTTP 端点驱动：28 个工具全部注册；创建/校验/删除
+  网络与出站规则、停止状态实例配置、端口映射、文件夹映射、注册表地址、活动与错误路径；
+  真实 go-linux 实例的创建、非零退出 `vessel_exec`、实时端口发布/移除、挂载待重启、
+  `.snap` 快照、`.vesselpack` 运行时包、重启后只读挂载生效、幂等启停与运行中删除；
+  真实 Vesselfile 构建失败记录、同名配方成功重建、从 `build_id` 创建实例并读回文件和
+  自动启动输出；`notifications/cancelled` 实际中断运行中的 guest `sleep` 且实例继续可用；
+  设置页禁用、非法端口、重新启用真实端点以及占用端口时的事务性回滚。
+- 核心测试新增 MCP 默认开启、旧 v4 工作区迁移、禁用偏好往返持久化、端口范围规范化与校验。
 - 纯 Go 交叉构建：`CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build ...` 成功。
 - MyGo CLI 成功构建 `dist/windows-amd64/Vessel.exe`（约 67.4 MB，包含资源、许可证与
   `ghostty-vt.dll`；Linux 包同理带 `libghostty-vt.so`）。
@@ -509,6 +590,10 @@ $env:VESSEL_WRITE_PREVIEWS="1"; go test -run TestVisualPageTour -count=1 .
   ICMP Echo 由宿主代发，其余 ICMP 类型及非 Windows 宿主的 ICMP 代发仍未实现。不提供完整
   Docker API、volume、docker build 等。
 - **Python/PowerShell 只是开发脚本**：程序运行时只需要 Go 构建产物，不依赖外部 Python。
+- **MCP 范围**：只提供本地 Streamable HTTP 端点（默认开启），没有 stdio 子命令、OAuth/令牌
+  或远程访问；当前不通过 MCP 提供运行时包导入、快照恢复、删除构建配方或切换外观。
+  工具是同步请求/响应，不是 MCP 异步任务扩展；耗时操作可发送取消通知。不要将未鉴权的
+  本地端点暴露到网络。
 
 ## 许可
 
