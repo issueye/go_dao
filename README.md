@@ -134,6 +134,22 @@ JIT 选项（Region / BasicBlock）只在 arm64 Linux / macOS 宿主生效，其
 可以先把文件放到宿主文件夹映射中挂进实例，或复制到 guest 的 `/tmp` 后执行
 `chmod +x /tmp/vessel-pty-test && /tmp/vessel-pty-test`。
 
+### HTTP 端口发布测试程序
+
+[`cmd/vessel-http-test`](cmd/vessel-http-test/README.md) 是一个在 guest 里监听
+`0.0.0.0:8080` 的 Go HTTP 测试服务；已构建的 linux/arm64 静态文件在
+`dist/arm64-http-test/vessel-http-test`。在 guest 中运行后，到实例详情 →「网络」→
+「端口映射」添加一条 TCP 映射（宿主 IP 用 `127.0.0.1` 仅本机可访问，用 `0.0.0.0`
+可让局域网访问；实例端口填 `8080`，宿主端口可填 `0` 自动选择），然后从宿主访问：
+
+```powershell
+curl.exe http://127.0.0.1:18080/healthz
+curl.exe http://127.0.0.1:18080/api/info
+```
+
+`/` 是状态页，`/api/info` 返回 JSON 诊断，`/api/echo?message=hello` 回显，`/slow?ms=2000`
+测试长请求；服务默认记录每个请求的 remote address 和耗时（Ctrl+C 优雅停止）。
+
 ### 3. 网络管理
 
 - **内部网络**：侧栏「网络」→ 新建网络。网络成员在实例「网络」页切换归属；内部同名网络
@@ -254,6 +270,11 @@ $env:VESSEL_WRITE_PREVIEWS="1"; go test -run TestVisualPageTour -count=1 .
 - PTY 终端核心测试验证：真实终端（`stty size` / `tty` / `$TERM`）、窗口 resize（`stty size`
   反映 SIGWINCH）、`cd` / `export` 跨命令保留、`read` 交互输入、Ctrl+C 后 shell 继续可用、
   `Close` 结束会话后可重新打开，且关闭终端不影响实例运行。
+- HTTP 测试服务端到端验证：在 go-linux guest 中运行 linux/arm64 的 `vessel-http-test`，
+  通过 Vessel 的端口发布将 guest `8080` 映射到宿主 `127.0.0.1:<随机端口>` 后，从宿主
+  `GET /healthz` 得到 200 `ok`，`/api/info` 返回 `hostname=http-e2e` / `linux/arm64`，
+  `/api/echo` 回显正确，guest 日志中能看到宿主请求；另一个默认网络内的实例
+  `GET http://http-e2e:8080/healthz` 也得到 `ok`。
 - 无头 UI 测试通过 `ui.NewTester` 驱动真实按钮和文本输入：新建并启动实例、终端快捷
   命令与键入命令、连接后自动聚焦并在控制台直接输入、同一个 PTY 中 `cd` / `export` 保留、断开会话与重新连接、创建/删除网络、添加规则并重启应用、添加/删除端口、创建快照与运行时包、
   添加文件夹映射并重启应用、只读挂载、删除映射、删除实例确认框、外观切换、侧栏导航；
