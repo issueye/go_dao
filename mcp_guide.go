@@ -69,7 +69,7 @@ Model Context Protocol 管理当前 Vessel 工作区里的真实 Linux 实例、
 
 ` + "`vessel_create_instance`" + ` 参数：` + "`name`" + ` 必填；` + "`image`" + ` 与 ` + "`build_id`" + ` 互斥；
 ` + "`memory_mb`" + ` 默认 256（256–2048）；` + "`network`" + ` 省略时使用 ` + "`default`" + `，显式传空字符串或
-` + "`none`" + ` 表示不接入内部网络；` + "`aliases`" + ` 是字符串数组；` + "`jit`" + ` 为 no/region/basic；
+` + "`none`" + ` 表示不接入内部网络；` + "`aliases`" + ` 是字符串数组；` + "`env`" + ` 是每项 ` + "`KEY=value`" + ` 的字符串数组（实例级环境变量，会覆盖镜像 ENV）；` + "`jit`" + ` 为 no/region/basic；
 ` + "`start:false`" + ` 只保存不启动。示例参数：
 
 ` + "```json" + `

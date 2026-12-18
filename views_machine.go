@@ -84,7 +84,7 @@ func (a *app) viewMachine(c *ui.Context) {
 			}
 		})
 
-		components.Tabs(c, &a.machineTab, components.TabsUnderline, "概览", "连接终端", "网络", "文件夹", "打包")
+		components.Tabs(c, &a.machineTab, components.TabsUnderline, "概览", "连接终端", "网络", "文件夹", "环境变量", "打包")
 		if a.machineTab == machineTabTerminal {
 			a.tryAutoConnectTerminal(m.ID)
 		}
@@ -97,6 +97,8 @@ func (a *app) viewMachine(c *ui.Context) {
 			a.machineScrollTab(c, func() { a.machineNetworkTab(c, m, st) })
 		case machineTabFolders:
 			a.machineScrollTab(c, func() { a.machineMountsTab(c, m, st) })
+		case machineTabEnv:
+			a.machineScrollTab(c, func() { a.machineEnvTab(c, m, st) })
 		case machineTabPackages:
 			a.machineScrollTab(c, func() { a.machinePackagingTab(c, m, st) })
 		default:
@@ -244,6 +246,7 @@ func (a *app) machineConfigPanel(c *ui.Context, m *core.MachineSpec) {
 				aliases = strings.Join(m.Aliases, ", ")
 			}
 			keyValueRow(c, "网络别名", aliases, false)
+			keyValueRow(c, "环境变量", fmt.Sprintf("%d 个", len(m.Env)), false)
 			keyValueRow(c, "处理器加速", jitLabel(m.JIT), false)
 			keyValueRow(c, "创建时间", formatTimestamp(m.CreatedAt), false)
 		})

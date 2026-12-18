@@ -26,6 +26,7 @@ const (
 	machineTabTerminal
 	machineTabNetwork
 	machineTabFolders
+	machineTabEnv
 	machineTabPackages
 )
 
@@ -54,6 +55,9 @@ type app struct {
 	activityFilter int
 	machineFilter  int
 	machineQuery   string
+	envMachine     string
+	envDraft       string
+	envErr         string
 
 	jobs         map[string]bool
 	dirty        map[string]bool

@@ -66,6 +66,7 @@ type MachineSpec struct {
 	NetworkID  string       `json:"networkId,omitempty"`
 	IPAddress  string       `json:"ipAddress,omitempty"`
 	Aliases    []string     `json:"aliases,omitempty"`
+	Env        []string     `json:"env,omitempty"`
 	Egress     []EgressRule `json:"egress,omitempty"`
 	Ports      []PortSpec   `json:"ports,omitempty"`
 	Mounts     []MountSpec  `json:"mounts,omitempty"`

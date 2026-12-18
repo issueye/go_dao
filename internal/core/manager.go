@@ -145,6 +145,9 @@ func (m *Manager) Start(ctx context.Context, spec MachineSpec) (RuntimeStatus, e
 	if err := validateMountList(spec.Mounts); err != nil {
 		return RuntimeStatus{}, err
 	}
+	if err := ValidateEnv(spec.Env); err != nil {
+		return RuntimeStatus{}, fmt.Errorf("环境变量设置无效: %w", err)
+	}
 
 	jit, err := parseJIT(spec.JIT)
 	if err != nil {
@@ -178,6 +181,9 @@ func (m *Manager) Start(ctx context.Context, spec MachineSpec) (RuntimeStatus, e
 		},
 		CPU:    golinux.CPUConfig{JIT: jit},
 		System: golinux.SystemConfig{RandomizeAddresses: true},
+		Process: golinux.ProcessConfig{
+			Env: append([]string(nil), spec.Env...),
+		},
 		Network: golinux.NetworkConfig{
 			Allow:   allow,
 			Deny:    deny,

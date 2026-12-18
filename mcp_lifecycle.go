@@ -24,6 +24,7 @@ func (b *mcpBackend) registerLifecycleTools(s *mcp.Server) {
 			"memory_mb": propInt("内存配额（MB），默认 256，可选 256–2048", 256, 2048),
 			"network":   propString("可选内部网络名称或 ID，默认 default；空字符串或 none 表示不接入网络"),
 			"aliases":   propStringArray("可选内部网络别名列表，例如 [\"db\", \"postgres\"]"),
+			"env":       propStringArray("可选实例环境变量列表，每项 KEY=value，例如 [\"APP_ENV=production\", \"PORT=8080\"]；会覆盖镜像 ENV，修改后重启生效"),
 			"jit":       propStringEnum("可选处理器加速模式；no 是默认解释执行，region/basic 仅在 arm64 Linux/macOS 宿主可能生效", "no", "region", "basic"),
 			"start":     propBool("是否创建后立即启动，默认 true。false 时只保存实例配置，稍后可用 vessel_start_instance 启动"),
 		}),
@@ -92,6 +93,7 @@ type createInstanceArgs struct {
 	MemoryMB int      `json:"memory_mb,omitempty"`
 	Network  *string  `json:"network,omitempty"`
 	Aliases  []string `json:"aliases,omitempty"`
+	Env      []string `json:"env,omitempty"`
 	JIT      string   `json:"jit,omitempty"`
 	Start    *bool    `json:"start,omitempty"`
 }
@@ -152,6 +154,9 @@ func (b *mcpBackend) createInstance(ctx context.Context, args *createInstanceArg
 	if err != nil {
 		return nil, err
 	}
+	if err := core.ValidateEnv(args.Env); err != nil {
+		return nil, fmt.Errorf("env 无效: %w", err)
+	}
 	start := true
 	if args.Start != nil {
 		start = *args.Start
@@ -191,7 +196,7 @@ func (b *mcpBackend) createInstance(ctx context.Context, args *createInstanceArg
 		now := time.Now()
 		spec = core.MachineSpec{
 			ID: core.NewID("m"), Name: name, ImageRef: imageRef, MemoryMB: memoryMB, JIT: jit,
-			NetworkID: networkID, Aliases: aliases, CreatedAt: now,
+			NetworkID: networkID, Aliases: aliases, Env: append([]string(nil), args.Env...), CreatedAt: now,
 		}
 		if buildID != "" {
 			rec := a.buildRecordByID(buildID)

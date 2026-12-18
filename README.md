@@ -21,6 +21,7 @@ Vessel 是一个使用 **Go + MyGo + Onevra** 构建的本地 Linux 运行时管
 | **网络管理** | 创建、选择、删除内部网络；每个网络自动划分子网，成员各自获得固定 IP（一键复制），可按 IP、实例名或别名互访。每个网络有统一的总出站防火墙，实例也可添加自己的规则，两层合并判定允许/拒绝（域名、通配符、IP、CIDR、端口、私网许可）；还可把实例的 TCP/UDP 端口发布到宿主机。 |
 | **实例列表与监控** | 「实例」页以带表头的紧凑列表展示实例，支持搜索与按运行状态筛选；运行中的实例直接提供「停用」，并每秒采样 CPU、内存和硬盘使用率，以数值、进度条显示在实例列表、概览及实例详情中。 |
 | **文件夹映射** | 在实例详情的「文件夹」页把一个宿主机文件夹映射到 Linux 内的绝对路径（例如 `/work`）。可选只读（默认）或读写；映射在重启后生效。 |
+| **环境变量** | 在实例详情的「环境变量」页用每行 `KEY=value` 设置实例级变量：同名覆盖镜像 ENV，对启动命令、终端和 Exec 生效；运行中的实例保存后点「立即重启」应用。 |
 | **打包** | 拉取并转换 `linux/arm64` OCI 镜像；用 Vesselfile（类 Dockerfile 文本配方）构建新镜像；导出 `.img` 转换镜像；为运行中的实例创建 `.snap` 完整内存快照；生成可导入的 `.vesselpack` 运行时包（配置 + 可选镜像）。 |
 | **MCP 服务** | 内置本地 Model Context Protocol 服务（默认 `http://127.0.0.1:47821/mcp`，Streamable HTTP，仅回环）。AI 客户端可通过 28 个工具查看实例与实时资源、创建/启停/删除 Linux、执行命令、管理网络与出站防火墙、发布端口、映射文件夹、拉取/导出镜像、用 Vesselfile 构建并从构建启动，以及生成快照和运行时包。设置页可启停、改端口并查看状态。详见 [MCP 服务文档](docs/mcp.md)。 |
 | **工作区** | 实例、网络、动态、产物与外观设置自动持久化到本地 `state.json`；重启应用后可以再次启动已保存的实例。 |
@@ -135,6 +136,18 @@ JIT 选项（Region / BasicBlock）只在 arm64 Linux / macOS 宿主生效，其
   或连接结束时页面会显示「重新连接 PTY 终端」；实例启停、重启时旧会话也会关闭。
 - 首次用 `go run` / `go test` 打开终端时，MyGo 会按插件说明下载 libghostty-vt 原生库到
   缓存；`mygo build` 的打包版会把对应平台的库放进资源，不需要另装终端依赖。
+
+### 环境变量设置
+
+实例详情 →「环境变量」。每行一个 `KEY=value`（空行和 `#` 注释会忽略），保存后即可在
+实例的 ENTRYPOINT/CMD、`Exec` 命令和「连接终端」的 `/bin/sh` 里读到。
+
+- 这是**实例级变量的持久化**；同名变量会覆盖镜像自带的 `ENV`，清空后保存则恢复使用
+  镜像的 `ENV`。不会继承宿主进程的环境变量。
+- 修改运行中的实例会显示「环境变量已修改，重启实例后生效」，点「立即重启」应用；
+  停止的实例在下一次启动时生效。
+- `KEY` 只能包含字母、数字、下划线且不能以数字开头，值不能包含换行。终端专用的
+  `TERM` / `COLORTERM` / `LANG` 仍由 Vessel 的终端会话设置。
 
 ### 实例内置 curl
 
@@ -517,6 +530,9 @@ $env:VESSEL_WRITE_PREVIEWS="1"; go test -run TestVisualPageTour -count=1 .
 - PTY 终端核心测试验证：真实终端（`stty size` / `tty` / `$TERM`）、窗口 resize（`stty size`
   反映 SIGWINCH）、`cd` / `export` 跨命令保留、`read` 交互输入、Ctrl+C 后 shell 继续可用、
   `Close` 结束会话后可重新打开，且关闭终端不影响实例运行。
+- 实例环境变量测试：`KEY=value` 文本解析、重复键与非法键；`Exec` 与 PTY 都能读到变量；
+  实例变量覆盖镜像 `ENV`；`ui.NewTester` 验证「环境变量」页保存、重启提示、「立即重启」
+  及重启后从 `Exec` 读回变量，并确认非法内容不会写入状态。
 - Vesselfile 测试：解析器单测（续行、引号、行号错误、非法指令/变量）；真实 go-linux
   构建 `FROM vessel-base` + `ARG`/`ENV`/`WORKDIR`/`RUN`/`COPY` + `CMD` 的镜像，
   再从新实例读回文件、环境和工作目录；失败 RUN 不留镜像，`COPY ../outside` 被拒绝，
@@ -545,7 +561,7 @@ $env:VESSEL_WRITE_PREVIEWS="1"; go test -run TestVisualPageTour -count=1 .
   设置页禁用、非法端口、重新启用真实端点以及占用端口时的事务性回滚。
 - 核心测试新增 MCP 默认开启、旧 v4 工作区迁移、禁用偏好往返持久化、端口范围规范化与校验。
 - 纯 Go 交叉构建：`CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build ...` 成功。
-- MyGo CLI 成功构建 `dist/windows-amd64/Vessel.exe`（约 67.4 MB，包含资源、许可证与
+- MyGo CLI 成功构建 `dist/windows-amd64/Vessel.exe`（约 78.2 MB，包含资源、许可证与
   `ghostty-vt.dll`；Linux 包同理带 `libghostty-vt.so`）。
 - `go tool mygo build -platform linux/amd64` 成功产出 Linux 可执行文件、`.deb`、`.rpm`、
   `.tar.gz`、`PKGBUILD` 与 `install.sh` 到 `dist/linux-amd64/`（仅构建，未在 Linux 桌面上运行）。

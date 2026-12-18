@@ -14,6 +14,7 @@ import (
 
 func cloneMachineSpec(m core.MachineSpec) core.MachineSpec {
 	m.Aliases = append([]string(nil), m.Aliases...)
+	m.Env = append([]string(nil), m.Env...)
 	m.Egress = append([]core.EgressRule(nil), m.Egress...)
 	for i := range m.Egress {
 		m.Egress[i].Ports = append([]int(nil), m.Egress[i].Ports...)

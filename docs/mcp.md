@@ -133,7 +133,7 @@ curl.exe -s http://127.0.0.1:47821/mcp -H "Content-Type: application/json" `
 
 | 工具 | 必填参数 | 可选参数 | 说明 |
 | --- | --- | --- | --- |
-| `vessel_create_instance` | `name` | `image`、`build_id`、`memory_mb`、`network`、`aliases`、`jit`、`start` | 新建实例，默认立即启动；`image` 与 `build_id` 互斥 |
+| `vessel_create_instance` | `name` | `image`、`build_id`、`memory_mb`、`network`、`aliases`、`env`、`jit`、`start` | 新建实例，默认立即启动；`image` 与 `build_id` 互斥 |
 | `vessel_start_instance` | `instance` | — | 启动已保存实例；已在运行则幂等返回，`already_running:true` |
 | `vessel_stop_instance` | `instance` | — | 停止并释放内存/端口/PTY，保留配置与固定 IP；已停止则幂等返回 |
 | `vessel_restart_instance` | `instance` | — | 停止再启动，使防火墙、端口、映射与启动命令重新加载 |
@@ -149,6 +149,8 @@ curl.exe -s http://127.0.0.1:47821/mcp -H "Content-Type: application/json" `
 - `memory_mb`：默认 256，允许 256–2048。
 - `network`：网络名称或 ID；省略时加入 `default`；显式传空字符串或 `"none"` 不接入任何网络。
 - `aliases`：字符串数组，例如 `["api","backend"]`，自动去重与校验。
+- `env`：可选实例级环境变量字符串数组，每项 `KEY=value`；同名变量覆盖镜像 `ENV`，
+  修改后需重启实例生效。可在 `vessel_get_instance` 返回的 `env` 字段查看。
 - `jit`：`no`（默认）、`region` 或 `basic`；加速仅在 arm64 Linux/macOS 宿主可能生效，
   其他宿主按解释执行。
 - `start`：默认 `true`；`false` 只保存配置，返回的 `started:false`，不消耗内存。

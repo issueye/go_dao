@@ -215,6 +215,7 @@ type mcpInstanceView struct {
 	NetworkName     string          `json:"network_name"`
 	IPAddress       string          `json:"ip_address"`
 	Aliases         []string        `json:"aliases"`
+	Env             []string        `json:"env"`
 	Egress          []mcpEgressView `json:"egress"`
 	EffectiveEgress []mcpEgressView `json:"effective_egress"`
 	Ports           []mcpPortView   `json:"ports"`
@@ -309,7 +310,7 @@ func (a *app) instanceViewOnUI(m *core.MachineSpec) mcpInstanceView {
 	view := mcpInstanceView{
 		ID: m.ID, Name: m.Name, Image: m.ImageText(), ImageRef: m.ImageRef, ImageFile: m.ImageFile,
 		ImageLabel: m.ImageLabel, MemoryMB: m.MemoryMB, JIT: mcpJITLabel(m.JIT), NetworkID: m.NetworkID,
-		IPAddress: m.IPAddress, Aliases: append([]string{}, m.Aliases...),
+		IPAddress: m.IPAddress, Aliases: append([]string{}, m.Aliases...), Env: append([]string{}, m.Env...),
 		Egress: egressView(m.Egress), EffectiveEgress: egressView(a.effectiveEgress(m)),
 		Ports: make([]mcpPortView, 0, len(m.Ports)), Mounts: make([]mcpMountView, 0, len(m.Mounts)),
 		CreatedAt: m.CreatedAt, Running: st.Running, Busy: a.machineBusy(m.ID),
