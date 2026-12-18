@@ -8,6 +8,9 @@ dist/
 *.log
 examples/http-server/vessel-http-server
 
+# Locally staged images copied into release packages by mygo build
+resources/images/*.img
+
 # Editor and OS noise
 .DS_Store
 Thumbs.db

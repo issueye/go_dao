@@ -106,6 +106,33 @@ Windows 下也可以直接双击仓库根目录的 `build.bat`，或在终端中
 脚本会自动切换到仓库根目录，并在需要时下载 `go.mod` 指定的 Go 工具链；编译失败时以
 非零状态码退出。
 
+### 把 `.img` 镜像一起分发
+
+把已导出的 `.img` 放进 `resources/images/`，`mygo build` 会自动把它带到两个平台的发行
+目录和安装包里的 `images/` 子目录。`.img` 很大且属于本机数据，不进入 git（已在
+`.gitignore` 忽略）。
+
+Windows 下 `build.bat` 会在打包前自动调用暂存脚本：默认从 Vessel 工作区的
+`%APPDATA%\Vessel\workspace\artifacts` 取所有 `.img` 并清掉旧的暂存 `.img`。也可指定
+其他来源目录：
+
+```powershell
+$env:VESSEL_BUNDLE_IMAGE_DIR = 'D:\my-images'
+.\build.bat --no-pause
+```
+
+跨平台构建或手动暂存：
+
+```powershell
+.\scripts\stage-images.ps1 -Clean
+.\scripts\stage-images.ps1 -Source D:\my-images -Clean
+go tool mygo build -platform windows/amd64,linux/amd64 -skip-installer
+```
+
+产物会出现在 `dist/windows-amd64/images/` 和 `dist/linux-amd64/images/`，并被打进
+zip / tar.gz / deb / rpm。它们是随安装包分发的镜像文件，不会自动导入 Vessel 的镜像
+缓存或实例列表。
+
 ## 使用指南
 
 ### 1. 新建 Linux

@@ -44,6 +44,8 @@ goto :print_usage
 echo Usage: build.bat [--clean] [--no-pause]
 echo.
 echo Builds Vessel for windows/amd64 into %OUT_DIR%.
+echo Staged .img files from %%VESSEL_BUNDLE_IMAGE_DIR%% (default:
+echo %%APPDATA%%\Vessel\workspace\artifacts) are bundled with the app.
 echo.
 echo   --clean      remove the previous Windows build before compiling
 echo   --no-pause   do not wait for a key press when the script ends
@@ -64,6 +66,18 @@ if errorlevel 1 goto :clean_failed
 where go >nul 2>nul
 if errorlevel 1 goto :go_missing
 
+set "IMAGE_DIR=%VESSEL_BUNDLE_IMAGE_DIR%"
+if not defined IMAGE_DIR set "IMAGE_DIR=%APPDATA%\Vessel\workspace\artifacts"
+if not exist "%IMAGE_DIR%\*.img" goto :stage_images_none
+echo Staging .img files from "%IMAGE_DIR%"...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\stage-images.ps1" -Source "%IMAGE_DIR%" -Clean
+if errorlevel 1 goto :stage_images_failed
+goto :build_vessel
+
+:stage_images_none
+echo No .img files found in "%IMAGE_DIR%"; continuing without bundled images.
+
+:build_vessel
 echo Building Vessel for windows/amd64...
 echo.
 set "GOTOOLCHAIN=auto"
@@ -92,6 +106,12 @@ goto :finish
 
 :go_missing
 echo [ERROR] Go was not found in PATH. Install Go 1.27.3 or newer from https://go.dev/dl/ and reopen the terminal.
+set "EXIT_CODE=1"
+goto :finish
+
+:stage_images_failed
+echo.
+echo [ERROR] Could not stage .img files from "%IMAGE_DIR%".
 set "EXIT_CODE=1"
 goto :finish
 
