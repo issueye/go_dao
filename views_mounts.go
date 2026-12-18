@@ -60,6 +60,7 @@ func (a *app) machineMountsTab(c *ui.Context, m *core.MachineSpec, st core.Runti
 			bullet(c, "映射范围只限所选目录：go-linux 的 HostDir 会阻止通过 .. 或符号链接逃出这个目录。")
 			bullet(c, "只读映射拒绝所有写入；读写映射会让 Linux 进程直接修改或删除宿主机上的文件。")
 			bullet(c, "映射会完全替换 guest 里原本的同名目录，不会与镜像原有文件合并；例如映射 /etc/mysql 会隐藏镜像自带的 /etc/mysql/conf.d。")
+			bullet(c, "HostDir 在 guest 中把文件归属显示为 uid/gid 1000，chown 无效；需要改属主/权限的服务（如 MySQL 初始化 /var/lib/mysql）不适合直接映射数据目录。")
 			bullet(c, "运行时包不会携带宿主路径；导入后需要重新添加文件夹映射。")
 		})
 	})

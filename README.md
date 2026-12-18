@@ -312,6 +312,11 @@ curl.exe http://127.0.0.1:18080/api/info
 镜像里的原有文件合并**：例如映射 `/etc/mysql` 会隐藏镜像自带的 `/etc/mysql/conf.d`，
 MySQL 会因此报 `Can't read dir of '/etc/mysql/conf.d/'`；这种情况应删除该映射，或只在
 宿主目录中补齐所需文件。运行时包不会携带宿主路径，导入后需要重新添加。
+另外，go-linux 的 HostDir 在 guest 中把文件归属统一显示为 uid/gid 1000，`chown`
+会被接受但没有效果（这是挂载层的行为，不是宿主 NTFS 权限）。因此 MySQL 的
+`/var/lib/mysql` 初始化在宿主目录里执行 `chmod` 时会得到 `OS errno 1 - Operation not
+permitted`；需要改属主或权限的服务不适合直接把数据目录映射到 HostDir，建议让 MySQL 使用
+实例内文件系统，持久化则用备份/导出文件。
 
 ### 5. 打包
 
