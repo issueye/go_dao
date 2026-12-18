@@ -39,11 +39,33 @@ func (a *app) openMountDialog(machineID string) {
 	}
 	a.mountOpen = true
 	a.mountMachine = machineID
+	a.mountEditID = ""
 	a.mountForm = mountForm{
 		GuestPath: nextGuestMountPath(m),
 		ReadOnly:  true,
 	}
 	a.refresh()
+}
+
+func (a *app) openEditMountDialog(machineID, mountID string) {
+	m := a.machine(machineID)
+	if m == nil {
+		return
+	}
+	for _, mt := range m.Mounts {
+		if mt.ID != mountID {
+			continue
+		}
+		a.mountOpen = true
+		a.mountMachine = machineID
+		a.mountEditID = mt.ID
+		a.mountForm = mountForm{
+			HostPath: mt.HostPath, GuestPath: mt.GuestPath,
+			ReadOnly: mt.ReadOnly, Owner: mt.Owner,
+		}
+		a.refresh()
+		return
+	}
 }
 
 func (a *app) browseMountHostFolder() {
@@ -103,6 +125,19 @@ func (a *app) submitMount() {
 		}
 		owner = core.FormatMountOwner(uid, gid)
 	}
+	editIdx := -1
+	if a.mountEditID != "" {
+		for i := range m.Mounts {
+			if m.Mounts[i].ID == a.mountEditID {
+				editIdx = i
+				break
+			}
+		}
+		if editIdx < 0 {
+			f.Err = "要修改的文件夹映射已不存在"
+			return
+		}
+	}
 	spec := core.MountSpec{
 		ID:        core.NewID("mount"),
 		HostPath:  host,
@@ -110,28 +145,53 @@ func (a *app) submitMount() {
 		ReadOnly:  f.ReadOnly,
 		Owner:     owner,
 	}
+	if editIdx >= 0 {
+		spec.ID = m.Mounts[editIdx].ID
+	}
 	if err := core.ValidateMountSpec(spec); err != nil {
 		f.Err = err.Error()
 		return
 	}
-	for _, old := range m.Mounts {
-		if path.Clean(old.GuestPath) == guest {
+	for i, old := range m.Mounts {
+		if i != editIdx && path.Clean(old.GuestPath) == guest {
 			f.Err = fmt.Sprintf("Linux 内路径 %s 已被另一个映射使用", guest)
 			return
 		}
 	}
-	m.Mounts = append(m.Mounts, spec)
 	running := a.engine.Running(m.ID)
-	if running {
-		a.dirty[m.ID] = true
-	}
-	a.mountOpen = false
 	mode := "读写"
 	if spec.ReadOnly {
 		mode = "只读"
 	}
-	a.record("machine", "info", "为 "+m.Name+" 添加文件夹映射",
-		mode+" · "+spec.HostPath+" → "+spec.GuestPath)
+	detail := mode + " · " + spec.HostPath + " → " + spec.GuestPath
+	editing := editIdx >= 0
+	if editing {
+		old := m.Mounts[editIdx]
+		if old == spec {
+			a.mountOpen = false
+			a.mountEditID = ""
+			a.toast(components.ToastInfo, "文件夹映射未修改", "")
+			return
+		}
+		m.Mounts[editIdx] = spec
+	} else {
+		m.Mounts = append(m.Mounts, spec)
+	}
+	if running {
+		a.dirty[m.ID] = true
+	}
+	a.mountOpen = false
+	a.mountEditID = ""
+	if editing {
+		a.record("machine", "info", "修改 "+m.Name+" 的文件夹映射", detail)
+		if running {
+			a.toast(components.ToastInfo, "文件夹映射已修改", "重启实例后生效。")
+		} else {
+			a.toast(components.ToastSuccess, "文件夹映射已修改", "将在实例下次启动时生效。")
+		}
+		return
+	}
+	a.record("machine", "info", "为 "+m.Name+" 添加文件夹映射", detail)
 	if running {
 		a.toast(components.ToastInfo, "文件夹映射已添加", "重启实例后生效。")
 	} else {

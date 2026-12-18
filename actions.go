@@ -529,9 +529,31 @@ func (a *app) openPortDialog(machineID string) {
 		return
 	}
 	a.portMachine = machineID
+	a.portEditID = ""
 	a.portForm = portForm{Proto: "tcp", HostIP: "127.0.0.1", HostPort: "0", GuestPort: "8080"}
 	a.portOpen = true
 	a.refresh()
+}
+
+func (a *app) openEditPortDialog(machineID, portID string) {
+	m := a.machine(machineID)
+	if m == nil {
+		return
+	}
+	for _, ps := range m.Ports {
+		if ps.ID != portID {
+			continue
+		}
+		a.portMachine = machineID
+		a.portEditID = ps.ID
+		a.portForm = portForm{
+			Proto: ps.Proto, HostIP: ps.HostIP,
+			HostPort: strconv.Itoa(ps.HostPort), GuestPort: strconv.Itoa(ps.GuestPort),
+		}
+		a.portOpen = true
+		a.refresh()
+		return
+	}
 }
 
 func (a *app) submitPort() {
@@ -557,6 +579,19 @@ func (a *app) submitPort() {
 	if hostIP == "" {
 		hostIP = "127.0.0.1"
 	}
+	editIdx := -1
+	if a.portEditID != "" {
+		for i := range m.Ports {
+			if m.Ports[i].ID == a.portEditID {
+				editIdx = i
+				break
+			}
+		}
+		if editIdx < 0 {
+			f.Err = "要修改的端口映射已不存在"
+			return
+		}
+	}
 	ps := core.PortSpec{
 		ID:        core.NewID("port"),
 		Proto:     f.Proto,
@@ -566,6 +601,46 @@ func (a *app) submitPort() {
 	}
 	if err := core.ValidatePortSpec(ps); err != nil {
 		f.Err = err.Error()
+		return
+	}
+	if editIdx >= 0 {
+		old := m.Ports[editIdx]
+		ps.ID = old.ID
+		if old == ps {
+			a.portOpen = false
+			a.portEditID = ""
+			a.toast(components.ToastInfo, "端口映射未修改", "")
+			return
+		}
+		if a.engine.Running(m.ID) {
+			if err := a.engine.UnpublishPort(m.ID, old.ID); err != nil {
+				if _, reErr := a.engine.PublishPort(m.ID, old); reErr != nil {
+					f.Err = fmt.Sprintf("关闭旧端口监听失败: %s；恢复原端口也失败: %s", shortErr(err, 200), shortErr(reErr, 200))
+					a.dirty[m.ID] = true
+				} else {
+					f.Err = "关闭旧端口监听失败: " + shortErr(err, 300)
+				}
+				return
+			}
+			if _, err := a.engine.PublishPort(m.ID, ps); err != nil {
+				f.Err = shortErr(err, 400)
+				if _, reErr := a.engine.PublishPort(m.ID, old); reErr != nil {
+					f.Err += "；恢复原端口也失败: " + shortErr(reErr, 200)
+					a.dirty[m.ID] = true
+				}
+				return
+			}
+		}
+		m.Ports[editIdx] = ps
+		a.portOpen = false
+		a.portEditID = ""
+		a.record("network", "info", "修改 "+m.Name+" 的端口映射",
+			fmt.Sprintf("%s:%d → %d/%s", ps.HostIP, ps.HostPort, ps.GuestPort, ps.Proto))
+		if a.engine.Running(m.ID) {
+			a.toast(components.ToastSuccess, "端口映射已修改", "新映射已立即生效。")
+		} else {
+			a.toast(components.ToastSuccess, "端口映射已修改", "将在实例下次启动时生效。")
+		}
 		return
 	}
 	if a.engine.Running(m.ID) {

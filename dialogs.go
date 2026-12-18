@@ -276,12 +276,21 @@ func (a *app) ruleDialog(c *ui.Context) {
 
 func (a *app) portDialog(c *ui.Context) {
 	t := c.Theme()
-	components.Dialog(c, &a.portOpen, components.DialogOptions{Label: "添加端口映射"}, func(panel ui.Element) {
+	editing := a.portEditID != ""
+	title := "添加端口映射"
+	errorTitle := "无法添加端口映射"
+	description := "把 " + machineNameByID(a.state, a.portMachine) + " 内部的端口发布到宿主机。默认只监听 127.0.0.1。"
+	if editing {
+		title = "编辑端口映射"
+		errorTitle = "无法保存端口映射"
+		description = "修改 " + machineNameByID(a.state, a.portMachine) + " 的端口发布配置；运行中的实例会立即重新发布新端口。"
+	}
+	components.Dialog(c, &a.portOpen, components.DialogOptions{Label: title}, func(panel ui.Element) {
 		w, _ := c.Size()
 		panel.Width(min(float32(600), w-84)).Padding(t.Space(6)).Gap(t.Space(3.25))
-		name := machineNameByID(a.state, a.portMachine)
-		dialogHeader(c, "添加端口映射", "把 "+name+" 内部的端口发布到宿主机。默认只监听 127.0.0.1。", false, func() {
+		dialogHeader(c, title, description, false, func() {
 			a.portOpen = false
+			a.portEditID = ""
 		})
 		f := &a.portForm
 		formField(c, "协议", "", func() {
@@ -324,7 +333,7 @@ func (a *app) portDialog(c *ui.Context) {
 		components.Text(c, "宿主端口填 0 会自动选择一个空闲端口。实例端口对应 Linux 内部监听的端口（默认 127.0.0.1）。").
 			FontSize(t.Rem(.77)).TextColor(t.TextMuted).Wrap()
 		if f.Err != "" {
-			notice(c, "danger", "无法添加端口映射", f.Err, nil)
+			notice(c, "danger", errorTitle, f.Err, nil)
 		}
 		ui.Divider(c)
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
@@ -332,8 +341,13 @@ func (a *app) portDialog(c *ui.Context) {
 			cancel := components.Button(c, "取消", components.ButtonSecondary)
 			if cancel.Clicked() {
 				a.portOpen = false
+				a.portEditID = ""
 			}
-			submit := a.primaryButton(c, "发布端口", lucide.Plug())
+			label, icon := "发布端口", lucide.Plug()
+			if editing {
+				label, icon = "保存修改", lucide.Save()
+			}
+			submit := a.primaryButton(c, label, icon)
 			if submit.Clicked() {
 				a.submitPort()
 			}

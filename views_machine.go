@@ -558,6 +558,10 @@ func (a *app) machinePortsPanel(c *ui.Context, m *core.MachineSpec, st core.Runt
 					}
 					components.Text(c, hint).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
 				})
+				edit := components.IconButton(c, lucide.Pencil(), "编辑端口映射", components.IconButtonPlain)
+				if edit.Clicked() {
+					a.openEditPortDialog(m.ID, ps.ID)
+				}
 				del := components.IconButton(c, lucide.Trash(), "删除端口映射", components.IconButtonPlain)
 				if del.Clicked() {
 					a.removePort(m.ID, ps.ID)

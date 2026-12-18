@@ -97,6 +97,10 @@ func (a *app) mountRow(c *ui.Context, m *core.MachineSpec, mt core.MountSpec) {
 		if open.Clicked() {
 			a.openLocalPath(mt.HostPath)
 		}
+		edit := components.IconButton(c, lucide.Pencil(), "编辑文件夹映射", components.IconButtonPlain)
+		if edit.Clicked() {
+			a.openEditMountDialog(m.ID, mt.ID)
+		}
 		del := components.IconButton(c, lucide.Trash(), "删除文件夹映射", components.IconButtonPlain)
 		if del.Clicked() {
 			a.removeMount(m.ID, mt.ID)

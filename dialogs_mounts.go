@@ -8,14 +8,22 @@ import (
 
 func (a *app) mountDialog(c *ui.Context) {
 	t := c.Theme()
-	components.Dialog(c, &a.mountOpen, components.DialogOptions{Label: "添加文件夹映射"}, func(panel ui.Element) {
+	editing := a.mountEditID != ""
+	title := "添加文件夹映射"
+	errorTitle := "无法添加文件夹映射"
+	description := "选择宿主机上的文件夹，并指定它出现在 " + machineNameByID(a.state, a.mountMachine) + " 里的 Linux 路径。"
+	if editing {
+		title = "编辑文件夹映射"
+		errorTitle = "无法保存文件夹映射"
+		description = "修改 " + machineNameByID(a.state, a.mountMachine) + " 的宿主机路径、Linux 路径、guest 属主或访问权限。"
+	}
+	components.Dialog(c, &a.mountOpen, components.DialogOptions{Label: title}, func(panel ui.Element) {
 		w, _ := c.Size()
 		panel.Width(min(float32(620), w-84)).Padding(t.Space(6)).Gap(t.Space(3.25))
-		name := machineNameByID(a.state, a.mountMachine)
-		dialogHeader(c, "添加文件夹映射",
-			"选择宿主机上的文件夹，并指定它出现在 "+name+" 里的 Linux 路径。", false, func() {
-				a.mountOpen = false
-			})
+		dialogHeader(c, title, description, false, func() {
+			a.mountOpen = false
+			a.mountEditID = ""
+		})
 
 		f := &a.mountForm
 		formField(c, "宿主机文件夹", "宿主机上的绝对路径；可以点「浏览…」从文件夹选择器选取。", func() {
@@ -49,18 +57,23 @@ func (a *app) mountDialog(c *ui.Context) {
 			FontSize(t.Rem(.78)).TextColor(hintColor).Wrap()
 
 		if f.Err != "" {
-			notice(c, "danger", "无法添加文件夹映射", f.Err, nil)
+			notice(c, "danger", errorTitle, f.Err, nil)
 		}
 		ui.Divider(c)
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-			components.Text(c, "添加或移除映射后需要重启实例才会生效。").
+			components.Text(c, "添加、修改或移除映射后需要重启实例才会生效。").
 				FontSize(t.Rem(.74)).TextColor(t.TextMuted)
 			ui.Spacer(c)
 			cancel := components.Button(c, "取消", components.ButtonSecondary)
 			if cancel.Clicked() {
 				a.mountOpen = false
+				a.mountEditID = ""
 			}
-			submit := a.primaryButton(c, "添加映射", lucide.FolderOpen())
+			label, icon := "添加映射", lucide.FolderOpen()
+			if editing {
+				label, icon = "保存修改", lucide.Save()
+			}
+			submit := a.primaryButton(c, label, icon)
 			if submit.Clicked() {
 				a.submitMount()
 			}

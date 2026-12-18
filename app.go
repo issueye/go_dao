@@ -74,9 +74,11 @@ type app struct {
 	ruleForm     egressForm
 	portOpen     bool
 	portMachine  string
+	portEditID   string
 	portForm     portForm
 	mountOpen    bool
 	mountMachine string
+	mountEditID  string
 	mountForm    mountForm
 	networkOpen  bool
 	networkForm  networkForm
