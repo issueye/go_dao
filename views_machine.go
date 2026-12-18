@@ -150,7 +150,7 @@ func (a *app) machineStartupPanel(c *ui.Context, st core.RuntimeStatus) {
 				status = fmt.Sprintf("已结束 · 退出码 %d", s.ExitCode)
 			}
 			keyValueRow(c, "状态", status, false)
-			components.Text(c, "输出").FontSize(t.Rem(.78)).FontWeight(600).TextColor(t.TextMuted)
+			outputText := startupOutputText(s.Output)
 			preview := startupOutputPreview(s.Output)
 			if preview == "" {
 				if s.Running {
@@ -159,10 +159,20 @@ func (a *app) machineStartupPanel(c *ui.Context, st core.RuntimeStatus) {
 					preview = "（无输出）"
 				}
 			}
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+				components.Text(c, "输出").FontSize(t.Rem(.78)).FontWeight(600).TextColor(t.TextMuted)
+				ui.Spacer(c)
+				copyOutput := components.Button(c, "复制输出", components.ButtonGhost).FontSize(t.Rem(.74))
+				copyOutput.Disabled(outputText == "")
+				if copyOutput.Clicked() {
+					c.WriteClipboard(outputText)
+					a.toast(components.ToastSuccess, "已复制启动输出", "")
+				}
+			})
 			out := ui.Column(c).FillWidth().Padding(t.Space(2.5)).Radius(t.Radius).
 				Background(t.Background).Border(1, t.Border)
 			out.Children(func() {
-				components.Text(c, preview).Font("monospace").FontSize(t.Rem(.78)).TextColor(t.Text).Wrap()
+				components.Text(c, preview).Font("monospace").FontSize(t.Rem(.78)).TextColor(t.Text).Selectable().Wrap()
 			})
 		})
 	})
@@ -183,16 +193,20 @@ func startupCommandText(argv []string) string {
 }
 
 func startupOutputPreview(output string) string {
-	text := startupEscapePattern.ReplaceAllString(output, "")
-	text = strings.ReplaceAll(text, "\r\n", "\n")
-	text = strings.ReplaceAll(text, "\r", "\n")
-	text = strings.TrimSpace(text)
+	text := startupOutputText(output)
 	runes := []rune(text)
 	const limit = 3000
 	if len(runes) > limit {
 		text = "…（较早输出已省略）…\n" + string(runes[len(runes)-limit:])
 	}
 	return text
+}
+
+func startupOutputText(output string) string {
+	text := startupEscapePattern.ReplaceAllString(output, "")
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	text = strings.ReplaceAll(text, "\r", "\n")
+	return strings.TrimSpace(text)
 }
 
 func (a *app) machineStatusPanel(c *ui.Context, m *core.MachineSpec, st core.RuntimeStatus) {

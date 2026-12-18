@@ -59,6 +59,7 @@ func (a *app) machineMountsTab(c *ui.Context, m *core.MachineSpec, st core.Runti
 		ui.Column(c).FillWidth().Gap(t.Space(1.5)).Children(func() {
 			bullet(c, "映射范围只限所选目录：go-linux 的 HostDir 会阻止通过 .. 或符号链接逃出这个目录。")
 			bullet(c, "只读映射拒绝所有写入；读写映射会让 Linux 进程直接修改或删除宿主机上的文件。")
+			bullet(c, "映射会完全替换 guest 里原本的同名目录，不会与镜像原有文件合并；例如映射 /etc/mysql 会隐藏镜像自带的 /etc/mysql/conf.d。")
 			bullet(c, "运行时包不会携带宿主路径；导入后需要重新添加文件夹映射。")
 		})
 	})
