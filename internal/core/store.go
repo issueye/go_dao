@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -207,49 +208,132 @@ func (s *Store) Load() (State, error) {
 }
 
 // Save writes st to Path using a temporary file in the same directory.
+// Path keeps its previous content until the new file has been fully written,
+// flushed to disk and installed; see writeFileAtomic and installTempFile.
 func (s *Store) Save(st State) error {
 	if s.Path == "" {
 		return errors.New("store path is empty")
-	}
-	dir := filepath.Dir(s.Path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return fmt.Errorf("创建工作区目录失败: %w", err)
 	}
 	raw, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
 		return fmt.Errorf("编码工作区失败: %w", err)
 	}
 	raw = append(raw, '\n')
-	f, err := os.CreateTemp(dir, ".vessel-state-*.tmp")
+	err = writeFileAtomic(s.Path, ".vessel-state-*.tmp", func(w io.Writer) error {
+		if _, err := w.Write(raw); err != nil {
+			return fmt.Errorf("写入工作区失败: %w", err)
+		}
+		return nil
+	})
 	if err != nil {
-		return fmt.Errorf("创建临时工作区文件失败: %w", err)
+		return fmt.Errorf("保存工作区失败: %w", err)
+	}
+	return nil
+}
+
+// backupSuffix marks the parked copy of a file that is being replaced.
+const backupSuffix = ".bak"
+
+// fsRename and fsRemove are the filesystem mutators used by the replacement
+// protocol below. They are variables so tests can simulate the Windows
+// handle-sharing failures (antivirus, indexer, another process) that a direct
+// rename hits in the field; production code always uses os.Rename/os.Remove.
+var (
+	fsRename = os.Rename
+	fsRemove = os.Remove
+)
+
+// writeFileAtomic writes a file whose content is produced by fill: it creates
+// a temporary file next to dest, lets fill write it, flushes the bytes with
+// Sync, closes it and installs it with installTempFile. dest keeps its
+// previous content unless the complete new file was written and flushed.
+func writeFileAtomic(dest, tmpPattern string, fill func(io.Writer) error) error {
+	dir := filepath.Dir(dest)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, tmpPattern)
+	if err != nil {
+		return err
 	}
 	tmp := f.Name()
-	cleanup := true
+	// Close is a no-op once the file was closed below and Remove is a no-op
+	// once tmp was renamed onto dest, so this only cleans up on failure.
 	defer func() {
-		if cleanup {
-			_ = os.Remove(tmp)
-		}
-	}()
-	if _, err := f.Write(raw); err != nil {
 		_ = f.Close()
-		return fmt.Errorf("写入工作区失败: %w", err)
+		_ = os.Remove(tmp)
+	}()
+	if err := fill(f); err != nil {
+		return err
+	}
+	// The rename below publishes the new bytes; Sync makes sure they are on
+	// disk first, otherwise a power loss could leave an empty/short file.
+	if err := f.Sync(); err != nil {
+		return fmt.Errorf("刷新临时文件到磁盘失败: %w", err)
 	}
 	if err := f.Close(); err != nil {
-		return fmt.Errorf("关闭工作区文件失败: %w", err)
+		return fmt.Errorf("关闭临时文件失败: %w", err)
 	}
-	if err := os.Rename(tmp, s.Path); err != nil {
-		// Windows occasionally refuses replacing an existing file,
-		// depending on AV/indexer handles. Fall back to remove+rename.
-		if removeErr := os.Remove(s.Path); removeErr == nil {
-			err = os.Rename(tmp, s.Path)
-		}
-		if err != nil {
-			return fmt.Errorf("替换工作区文件失败: %w", err)
-		}
+	return installTempFile(tmp, dest)
+}
+
+// installTempFile installs tmp as dest without ever deleting dest first.
+//
+// A direct rename is the normal path: it atomically replaces dest on POSIX and
+// on Windows when no process holds a handle to the file. When that fails, the
+// old file is moved aside to a backup name instead of being removed, the new
+// file is renamed into place, and only a successfully installed new file
+// deletes the backup. A failure at any step therefore leaves either the old or
+// the new file at dest; when even the restore fails, the old bytes stay
+// readable in the backup file named by the returned error.
+//
+// Every failure is reported wrapped, with the step that failed. The caller
+// still owns tmp and removes it after a failure.
+func installTempFile(tmp, dest string) error {
+	directErr := fsRename(tmp, dest)
+	if directErr == nil {
+		return nil
 	}
-	cleanup = false
+	backup := backupPathFor(dest)
+	if err := fsRename(dest, backup); err != nil {
+		return fmt.Errorf("直接替换 %s 失败（%v），备份旧文件也失败: %w", filepath.Base(dest), directErr, err)
+	}
+	if err := fsRename(tmp, dest); err != nil {
+		if restoreErr := fsRename(backup, dest); restoreErr != nil {
+			return fmt.Errorf("替换 %s 失败（直接替换: %v；安装新文件: %v），旧文件保留在 %s，从备份恢复也失败: %w",
+				filepath.Base(dest), directErr, err, backup, restoreErr)
+		}
+		return fmt.Errorf("替换 %s 失败（直接替换: %v；安装新文件: %v），已从备份 %s 恢复旧文件: %w",
+			filepath.Base(dest), directErr, err, filepath.Base(backup), err)
+	}
+	if err := fsRemove(backup); err != nil {
+		// The new file is in place and readable; only the stale backup could
+		// not be deleted. Report it instead of pretending everything is fine.
+		return fmt.Errorf("新 %s 已安装，但删除旧文件备份 %s 失败: %w", filepath.Base(dest), backup, err)
+	}
 	return nil
+}
+
+// backupPathFor returns a backup name next to dest that no file occupies yet,
+// so a backup left behind by an earlier failed save is never overwritten.
+func backupPathFor(dest string) string {
+	base := dest + backupSuffix
+	if !fileExists(base) {
+		return base
+	}
+	stamp := time.Now().UnixNano()
+	for i := 0; i < 1000; i++ {
+		candidate := fmt.Sprintf("%s%s-%d-%d", dest, backupSuffix, stamp, i)
+		if !fileExists(candidate) {
+			return candidate
+		}
+	}
+	return fmt.Sprintf("%s%s-%d", dest, backupSuffix, stamp)
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 // NewID returns a short opaque identifier such as m-3f9c1a0b2d.

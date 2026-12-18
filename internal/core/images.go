@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 
@@ -126,42 +124,18 @@ func (m *Manager) ExportImage(refOrID, dest string) (int64, error) {
 	return n, nil
 }
 
-// writeAtomicFile writes a large artifact through a temporary file in its
-// destination directory, then renames it into place.
+// writeAtomicFile writes a large artifact (.img / .snap / .vesselpack) to dest
+// through writeFileAtomic, so the exported file is flushed to disk before it
+// replaces the previous one and the previous file survives every failure. The
+// returned count is what write reported for the bytes it wrote.
 func writeAtomicFile(dest string, write func(io.Writer) (int64, error)) (int64, error) {
-	dir := filepath.Dir(dest)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return 0, err
-	}
-	f, err := os.CreateTemp(dir, ".vessel-export-*")
-	if err != nil {
-		return 0, err
-	}
-	tmp := f.Name()
-	cleanup := true
-	defer func() {
-		if cleanup {
-			_ = os.Remove(tmp)
-		}
-	}()
-	n, err := write(f)
-	if err != nil {
-		_ = f.Close()
-		return n, err
-	}
-	if err := f.Close(); err != nil {
-		return n, err
-	}
-	if err := os.Rename(tmp, dest); err != nil {
-		if removeErr := os.Remove(dest); removeErr == nil {
-			err = os.Rename(tmp, dest)
-		}
-		if err != nil {
-			return n, err
-		}
-	}
-	cleanup = false
-	return n, nil
+	var n int64
+	err := writeFileAtomic(dest, ".vessel-export-*", func(w io.Writer) error {
+		var writeErr error
+		n, writeErr = write(w)
+		return writeErr
+	})
+	return n, err
 }
 
 // safeStem turns an image reference or machine name into a filename stem.
