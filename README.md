@@ -114,7 +114,8 @@ Windows 下也可以直接双击仓库根目录的 `build.bat`，或在终端中
 
 Windows 下 `build.bat` 会在打包前自动调用暂存脚本：默认从 Vessel 工作区的
 `%APPDATA%\Vessel\workspace\artifacts` 取所有 `.img` 并清掉旧的暂存 `.img`。也可指定
-其他来源目录：
+其他来源目录。打包完成后它还会重新生成
+`dist/windows-amd64/Vessel-windows-amd64.zip`（包含 `images/`）：
 
 ```powershell
 $env:VESSEL_BUNDLE_IMAGE_DIR = 'D:\my-images'
@@ -127,11 +128,13 @@ $env:VESSEL_BUNDLE_IMAGE_DIR = 'D:\my-images'
 .\scripts\stage-images.ps1 -Clean
 .\scripts\stage-images.ps1 -Source D:\my-images -Clean
 go tool mygo build -platform windows/amd64,linux/amd64 -skip-installer
+.\scripts\make-windows-zip.ps1
 ```
 
-产物会出现在 `dist/windows-amd64/images/` 和 `dist/linux-amd64/images/`，并被打进
-zip / tar.gz / deb / rpm。它们是随安装包分发的镜像文件，不会自动导入 Vessel 的镜像
-缓存或实例列表。
+产物会出现在 `dist/windows-amd64/images/` 和 `dist/linux-amd64/images/`；Linux 的
+tar.gz / deb / rpm 由 `mygo build` 自动打入，Windows 的 zip 由
+`make-windows-zip.ps1`（`build.bat` 会自动调用）重新生成。它们是随安装包分发的镜像
+文件，不会自动导入 Vessel 的镜像缓存或实例列表。
 
 ## 使用指南
 

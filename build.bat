@@ -86,8 +86,12 @@ set "BUILD_EXIT=%errorlevel%"
 if not "%BUILD_EXIT%"=="0" goto :build_failed
 
 if not exist "%APP%" goto :output_missing
+echo Creating Windows distribution zip...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\make-windows-zip.ps1"
+if errorlevel 1 goto :zip_failed
 echo.
 echo Build succeeded: "%CD%\%APP%"
+echo Windows zip: "%CD%\dist\windows-amd64\Vessel-windows-amd64.zip"
 goto :finish
 
 :finish
@@ -124,5 +128,11 @@ goto :finish
 :output_missing
 echo.
 echo [ERROR] MyGo finished, but "%APP%" was not found.
+set "EXIT_CODE=1"
+goto :finish
+
+:zip_failed
+echo.
+echo [ERROR] Could not create the Windows distribution zip.
 set "EXIT_CODE=1"
 goto :finish
