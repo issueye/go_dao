@@ -305,18 +305,25 @@ curl.exe http://127.0.0.1:18080/api/info
 1. 填**宿主机文件夹**的绝对路径，或点「浏览…」选择目录。
 2. 填 **Linux 内路径**，例如 `/work` 或 `/data/project`。不能是根目录 `/`，不能包含逗号。
 3. **只读挂载（推荐）** 默认开启；关闭后 Linux 可以修改、删除这个宿主文件夹里的文件。
-4. 点击「添加映射」。运行中的实例会显示「立即重启」才能生效。
+4. **guest 属主 UID:GID（可选）** 留空时挂载文件在 guest 中统一报告为 `1000:1000`；
+   如果镜像里的程序会切换到别的用户并对挂载文件 `chmod`（例如 MySQL 的 `mysql` 用户），
+   把这里填成该用户的 UID:GID，例如 `999:999`。
+5. 点击「添加映射」。运行中的实例会显示「立即重启」才能生效。
 
 挂载在实例启动时建立，停止即消失；映射范围只限所选目录，go-linux 会阻止 `..` 和符号链接
 越出该目录。读写挂载会真实写回宿主机。**映射会完全替换 Linux 中原本的同名目录，不会与
 镜像里的原有文件合并**：例如映射 `/etc/mysql` 会隐藏镜像自带的 `/etc/mysql/conf.d`，
 MySQL 会因此报 `Can't read dir of '/etc/mysql/conf.d/'`；这种情况应删除该映射，或只在
 宿主目录中补齐所需文件。运行时包不会携带宿主路径，导入后需要重新添加。
-另外，go-linux 的 HostDir 在 guest 中把文件归属统一显示为 uid/gid 1000，`chown`
-会被接受但没有效果（这是挂载层的行为，不是宿主 NTFS 权限）。因此 MySQL 的
-`/var/lib/mysql` 初始化在宿主目录里执行 `chmod` 时会得到 `OS errno 1 - Operation not
-permitted`；需要改属主或权限的服务不适合直接把数据目录映射到 HostDir，建议让 MySQL 使用
-实例内文件系统，持久化则用备份/导出文件。
+guest 属主是 Vessel 的 [go-linux 本地兼容分支](third_party/go-linux/FORK.md) 新增的挂载级
+设置，会改变该挂载中所有文件在 guest 里报告的 UID/GID；`chown` 仍按上游语义被接受但不
+生效。对于需要在挂载目录中 `chmod` 的服务，设置正确属主后即可工作。例：MySQL 官方
+镜像的 `mysql` 用户是 `999:999`，在 `/var/lib/mysql` 的读写映射里填 guest 属主
+`999:999` 后，`ca.pem` 的初始化权限设置可以通过。已用
+`arm64v8/mysql:26.10.0-oracle` 实测：初始化成功，建库写入数据，停止后再启动数据仍在。
+
+HostDir 仍然会替换整个同名目录而不是合并，所以 `/etc/mysql` 这类镜像配置目录仍应避免
+覆盖；需要修改权限或属主的服务优先检查是否需要填 guest 属主，不需要时保持留空。
 
 ### 5. 打包
 
@@ -541,6 +548,11 @@ $env:VESSEL_WRITE_PREVIEWS="1"; go test -run TestVisualPageTour -count=1 .
 - 实例环境变量测试：`KEY=value` 文本解析、重复键与非法键；`Exec` 与 PTY 都能读到变量；
   实例变量覆盖镜像 `ENV`；`ui.NewTester` 验证「环境变量」页保存、重启提示、「立即重启」
   及重启后从 `Exec` 读回变量，并确认非法内容不会写入状态。
+- 挂载属主测试：go-linux fork 的集成测试验证 `Mount.Owner=999:999` 后挂载文件报告该
+  UID/GID 且该用户可 `chmod`；Vessel core 测试验证 `MountSpec.Owner` 传到 guest；
+  无头 UI 测试验证「添加文件夹映射」里的 guest 属主输入、规范化与非法值拒绝。另用
+  `arm64v8/mysql:26.10.0-oracle` 实测：`/var/lib/mysql` 读写映射 + guest 属主
+  `999:999`，MySQL 初始化成功，建库写入数据，停止并再次启动后查询仍得到 `vessel-ok`。
 - Vesselfile 测试：解析器单测（续行、引号、行号错误、非法指令/变量）；真实 go-linux
   构建 `FROM vessel-base` + `ARG`/`ENV`/`WORKDIR`/`RUN`/`COPY` + `CMD` 的镜像，
   再从新实例读回文件、环境和工作目录；失败 RUN 不留镜像，`COPY ../outside` 被拒绝，

@@ -98,6 +98,7 @@ func (b *mcpBackend) registerConfigTools(s *mcp.Server) {
 			"host_path":  propString("宿主机上已存在的文件夹绝对路径，例如 E:\\projects\\app 或 /home/me/app"),
 			"guest_path": propString("Linux 实例内的绝对路径，例如 /work；不能是 /"),
 			"read_only":  propBool("是否只读挂载，默认 true；显式传 false 才允许写入"),
+			"owner":      propString("可选 guest 文件属主 UID:GID，例如 MySQL 的 mysql 用户常为 999:999；留空使用默认 1000:1000"),
 		}),
 		Handler: toolHandler(func(_ context.Context, args *addMountArgs) (any, error) {
 			return b.addMount(args)
@@ -168,6 +169,7 @@ type addMountArgs struct {
 	HostPath  string `json:"host_path"`
 	GuestPath string `json:"guest_path"`
 	ReadOnly  *bool  `json:"read_only,omitempty"`
+	Owner     string `json:"owner,omitempty"`
 }
 
 type removeMountArgs struct {
@@ -598,7 +600,14 @@ func (b *mcpBackend) addMount(args *addMountArgs) (any, error) {
 	}
 	guest := path.Clean(strings.TrimSpace(args.GuestPath))
 	spec := core.MountSpec{
-		ID: core.NewID("mount"), HostPath: host, GuestPath: guest, ReadOnly: readOnly,
+		ID: core.NewID("mount"), HostPath: host, GuestPath: guest, ReadOnly: readOnly, Owner: strings.TrimSpace(args.Owner),
+	}
+	if spec.Owner != "" {
+		uid, gid, _, err := core.ParseMountOwner(spec.Owner)
+		if err != nil {
+			return nil, err
+		}
+		spec.Owner = core.FormatMountOwner(uid, gid)
 	}
 	if err := core.ValidateMountSpec(spec); err != nil {
 		return nil, err

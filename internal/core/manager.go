@@ -320,10 +320,20 @@ func openMountDirs(specs []MountSpec) (mounts []golinux.Mount, dirs []*golinux.H
 			return nil, nil, fmt.Errorf("打开宿主文件夹 %s 失败: %w", hostPath, err)
 		}
 		dirs = append(dirs, dir)
+		uid, gid, setOwner, err := ParseMountOwner(ms.Owner)
+		if err != nil {
+			closeAll()
+			return nil, nil, fmt.Errorf("文件夹映射 %s 的 guest 属主无效: %w", ms.GuestPath, err)
+		}
+		var owner *golinux.MountOwner
+		if setOwner {
+			owner = &golinux.MountOwner{UID: uid, GID: gid}
+		}
 		mounts = append(mounts, golinux.Mount{
 			Path:     strings.TrimSpace(ms.GuestPath),
 			FS:       dir,
 			ReadOnly: ms.ReadOnly,
+			Owner:    owner,
 		})
 	}
 	return mounts, dirs, nil

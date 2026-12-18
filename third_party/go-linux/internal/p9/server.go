@@ -29,11 +29,11 @@ const (
 	maxFids      = 1 << 16
 	maxOpenFiles = 1024
 
-	// DefaultOwner is the uid and gid every file shows: the distribution
-	// images' user, so that the guest's default user may write where
-	// the permission bits let the owner. Host and guest ids mean
-	// different users, so the host's are not shown and the guest's
-	// chown is accepted and ignored.
+	// DefaultOwner is the uid and gid every file shows unless its export
+	// sets another owner: the distribution images' user, so that the
+	// guest's default user may write where the permission bits let the
+	// owner. Host and guest ids mean different users, so the host's are
+	// not shown and the guest's chown is accepted and ignored.
 	DefaultOwner = 1000
 )
 
@@ -133,6 +133,8 @@ type Export struct {
 	name     string
 	fs       FS
 	readOnly bool
+	ownerUID uint32
+	ownerGID uint32
 
 	// conn is the connection that attached; it stays set after the
 	// connection ended, so the export is never attached again.
@@ -141,9 +143,14 @@ type Export struct {
 
 // Add offers fsys. A read-only export answers every change with EROFS.
 func (s *Server) Add(fsys FS, readOnly bool) *Export {
+	return s.AddOwned(fsys, readOnly, DefaultOwner, DefaultOwner)
+}
+
+// AddOwned is Add with the uid and gid every file of the export shows.
+func (s *Server) AddOwned(fsys FS, readOnly bool, uid, gid uint32) *Export {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	e := &Export{server: s, name: "fs" + strconv.Itoa(s.next), fs: fsys, readOnly: readOnly}
+	e := &Export{server: s, name: "fs" + strconv.Itoa(s.next), fs: fsys, readOnly: readOnly, ownerUID: uid, ownerGID: gid}
 	s.next++
 	s.exports[e.name] = e
 	return e
@@ -900,8 +907,12 @@ func (c *session) handle(typ uint8, r *reader, w *writer) error {
 		w.u64(getattrBasic)
 		w.qid(qidOf(f.path, a))
 		w.u32(format | a.Mode&0o7777)
-		w.u32(DefaultOwner)
-		w.u32(DefaultOwner)
+		ownerUID, ownerGID := uint32(DefaultOwner), uint32(DefaultOwner)
+		if c.export != nil {
+			ownerUID, ownerGID = c.export.ownerUID, c.export.ownerGID
+		}
+		w.u32(ownerUID)
+		w.u32(ownerGID)
 		w.u64(nlink)
 		w.u64(0) // rdev
 		w.u64(a.Size)

@@ -33,6 +33,11 @@ func (a *app) mountDialog(c *ui.Context) {
 			components.TextBox(c, &f.GuestPath, components.TextBoxOptions{LeadingIcon: lucide.FolderTree()}).
 				Label("Linux 内路径").Placeholder("/work")
 		})
+		formField(c, "guest 属主 UID:GID（可选）",
+			"留空使用 go-linux 默认的 1000:1000。需要 chown/chmod 的镜像（如 MySQL 使用 mysql 用户）可填该用户的 UID:GID，例如 999:999。", func() {
+				components.TextBox(c, &f.Owner, components.TextBoxOptions{}).
+					Label("guest 属主").Placeholder("留空 = 1000:1000")
+			})
 		formField(c, "访问权限", "", func() {
 			components.Switch(c, &f.ReadOnly, "只读挂载（推荐）")
 		})

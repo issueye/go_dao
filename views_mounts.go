@@ -60,7 +60,7 @@ func (a *app) machineMountsTab(c *ui.Context, m *core.MachineSpec, st core.Runti
 			bullet(c, "映射范围只限所选目录：go-linux 的 HostDir 会阻止通过 .. 或符号链接逃出这个目录。")
 			bullet(c, "只读映射拒绝所有写入；读写映射会让 Linux 进程直接修改或删除宿主机上的文件。")
 			bullet(c, "映射会完全替换 guest 里原本的同名目录，不会与镜像原有文件合并；例如映射 /etc/mysql 会隐藏镜像自带的 /etc/mysql/conf.d。")
-			bullet(c, "HostDir 在 guest 中把文件归属显示为 uid/gid 1000，chown 无效；需要改属主/权限的服务（如 MySQL 初始化 /var/lib/mysql）不适合直接映射数据目录。")
+			bullet(c, "guest 属主留空时文件显示为 uid/gid 1000；需要切换用户并 chmod 挂载文件的服务（如 MySQL）可填其 UID:GID，例如 999:999。chown 仍被接受但不生效。")
 			bullet(c, "运行时包不会携带宿主路径；导入后需要重新添加文件夹映射。")
 		})
 	})
@@ -86,7 +86,11 @@ func (a *app) mountRow(c *ui.Context, m *core.MachineSpec, mt core.MountSpec) {
 					FontWeight(600).SingleLine()
 				components.Badge(c, badge, components.BadgeOptions{Tone: badgeTone})
 			})
-			components.Text(c, "宿主目录  "+mt.HostPath).Font("monospace").FontSize(t.Rem(.76)).
+			hostLine := "宿主目录  " + mt.HostPath
+			if mt.Owner != "" {
+				hostLine += "  ·  guest 属主 " + mt.Owner
+			}
+			components.Text(c, hostLine).Font("monospace").FontSize(t.Rem(.76)).
 				TextColor(t.TextMuted).SingleLine().Ellipsis("…")
 		})
 		open := components.IconButton(c, lucide.FolderOpen(), "打开宿主文件夹", components.IconButtonPlain)

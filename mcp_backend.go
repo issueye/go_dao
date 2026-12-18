@@ -165,6 +165,7 @@ type mcpMountView struct {
 	HostPath  string `json:"host_path"`
 	GuestPath string `json:"guest_path"`
 	ReadOnly  bool   `json:"read_only"`
+	Owner     string `json:"owner,omitempty"`
 }
 
 type mcpPublishedView struct {
@@ -327,7 +328,7 @@ func (a *app) instanceViewOnUI(m *core.MachineSpec) mcpInstanceView {
 	}
 	for _, mt := range m.Mounts {
 		view.Mounts = append(view.Mounts, mcpMountView{
-			ID: mt.ID, HostPath: mt.HostPath, GuestPath: mt.GuestPath, ReadOnly: mt.ReadOnly,
+			ID: mt.ID, HostPath: mt.HostPath, GuestPath: mt.GuestPath, ReadOnly: mt.ReadOnly, Owner: mt.Owner,
 		})
 	}
 	return view

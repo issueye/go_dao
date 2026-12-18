@@ -128,6 +128,7 @@ func NormalizeState(s *State) {
 			}
 			mt.HostPath = strings.Trim(strings.TrimSpace(mt.HostPath), `"`)
 			mt.GuestPath = strings.TrimSpace(mt.GuestPath)
+			mt.Owner = strings.TrimSpace(mt.Owner)
 		}
 		if m.CreatedAt.IsZero() {
 			m.CreatedAt = time.Now()

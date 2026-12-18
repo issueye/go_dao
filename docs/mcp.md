@@ -184,7 +184,7 @@ curl.exe -s http://127.0.0.1:47821/mcp -H "Content-Type: application/json" `
 | `vessel_remove_egress_rule` | `rule_id` 及 `instance`/`network` 二选一 | — | 按 ID 移除一条规则 |
 | `vessel_add_port_mapping` | `instance`、`guest_port` | `proto`、`host_ip`、`host_port` | 发布 TCP/UDP 实例端口到宿主机 |
 | `vessel_remove_port_mapping` | `instance`、`port_id` | — | 移除映射，运行中立即关闭监听 |
-| `vessel_add_mount` | `instance`、`host_path`、`guest_path` | `read_only`（默认 `true`） | 映射宿主机绝对目录到 Linux 绝对路径 |
+| `vessel_add_mount` | `instance`、`host_path`、`guest_path` | `read_only`（默认 `true`）、`owner` | 映射宿主机绝对目录到 Linux 绝对路径 |
 | `vessel_remove_mount` | `instance`、`mount_id` | — | 移除映射，不删除任一侧文件 |
 | `vessel_set_registry` | `address` | — | 设置 Docker Hub 拉取/加速地址；空字符串恢复官方 |
 
@@ -217,6 +217,9 @@ curl.exe -s http://127.0.0.1:47821/mcp -H "Content-Type: application/json" `
   同一实例内清理后的 `guest_path` 不能重复。
 - `read_only` 默认 `true`；只有显式 `"read_only":false` 才允许客户机修改或删除宿主目录
   中的文件。无论哪种模式都不删除宿主文件。
+- `owner` 可选，格式 `UID:GID`（也可只填 UID，GID 默认同 UID）；留空是 go-linux 默认
+  1000:1000。需要切换非默认用户并对挂载文件 chmod 的服务可设置，例如 MySQL 的
+  `mysql` 用户通常是 `999:999`。
 - 不自动重启；运行中实例返回 `restart_required:true`，调用 `vessel_restart_instance`
   后客户机才可访问。
 

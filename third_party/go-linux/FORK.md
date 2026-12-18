@@ -66,6 +66,21 @@ Vessel 在 `internal/core/ipam.go` 中为每个内部网络分配独立的 `172.
 - Manifest、blob 与 Bearer token 流程沿用原实现，测试见
   `oci/registry_override_test.go`。
 
+## 5. 挂载可配置文件属主 UID/GID
+
+上游把所有 9P 挂载的文件属主固定报告为 `DefaultOwner = 1000`，并在
+`Tsetattr` 中丢弃 uid/gid 的 `chown` 请求。这对普通编辑器足够，但
+MySQL 等会切换到专用用户、再对数据目录文件执行 `chmod` 的程序会得到
+`EPERM`。
+
+- `mount.go`：`Mount.Owner *MountOwner{UID, GID}`；`nil` 仍使用上游默认
+  1000，保持兼容。`resolvedMount` 将 owner 传给 9P server。
+- `internal/p9/server.go`：`Export` 保存 owner；`Server.AddOwned` 为每个
+  export 设置 UID/GID；`Tgetattr` 回复该 owner，而不是固定常量。
+  `Add` 仍使用默认 1000。`chown` 仍保持“接受但忽略”的上游语义。
+- 测试：`mount_owner_test.go` 验证挂载文件报告 `999:999`，并验证该 UID
+  可以对该文件执行 `chmod 600`。
+
 ## 验证
 
 在本目录运行：

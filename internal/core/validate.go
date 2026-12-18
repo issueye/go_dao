@@ -171,6 +171,9 @@ func ValidateMountSpec(m MountSpec) error {
 	if path.Clean(guest) == "/" {
 		return fmt.Errorf("不能把文件夹映射到 Linux 根目录 /")
 	}
+	if _, _, _, err := ParseMountOwner(m.Owner); err != nil {
+		return fmt.Errorf("%w；留空使用默认 1000:1000，也可填写 999:999 这样的 UID:GID", err)
+	}
 	return nil
 }
 

@@ -94,11 +94,21 @@ func (a *app) submitMount() {
 		return
 	}
 	guest := path.Clean(strings.TrimSpace(f.GuestPath))
+	owner := strings.TrimSpace(f.Owner)
+	if owner != "" {
+		uid, gid, _, err := core.ParseMountOwner(owner)
+		if err != nil {
+			f.Err = err.Error()
+			return
+		}
+		owner = core.FormatMountOwner(uid, gid)
+	}
 	spec := core.MountSpec{
 		ID:        core.NewID("mount"),
 		HostPath:  host,
 		GuestPath: guest,
 		ReadOnly:  f.ReadOnly,
+		Owner:     owner,
 	}
 	if err := core.ValidateMountSpec(spec); err != nil {
 		f.Err = err.Error()

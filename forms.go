@@ -36,6 +36,7 @@ type mountForm struct {
 	HostPath  string
 	GuestPath string
 	ReadOnly  bool
+	Owner     string
 	Err       string
 }
 

@@ -144,6 +144,9 @@ type MountSpec struct {
 	HostPath  string `json:"hostPath"`
 	GuestPath string `json:"guestPath"`
 	ReadOnly  bool   `json:"readOnly,omitempty"`
+	// Owner is the guest-side UID:GID every file of the mount reports.
+	// Empty keeps go-linux's default 1000:1000.
+	Owner string `json:"owner,omitempty"`
 }
 
 // NetworkSpec names a group of instances that can reach each other by name.

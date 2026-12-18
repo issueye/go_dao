@@ -20,11 +20,11 @@ import (
 // Mount is a host file system the guest sees at Path.
 //
 // The guest sees every file as owned by its default user (uid and gid
-// 1000), and its chown is accepted without effect: host and guest ids
-// mean different users. The guest reuses names and attributes it has
-// looked up for up to a second, so a change made on the host shows in
-// the guest within a second; each write of the guest reaches the host
-// before it returns.
+// 1000), unless Owner sets another pair. Its chown is accepted without
+// effect: host and guest ids mean different users. The guest reuses names
+// and attributes it has looked up for up to a second, so a change made on
+// the host shows in the guest within a second; each write of the guest
+// reaches the host before it returns.
 type Mount struct {
 	// Path is the absolute guest path of the mount point. It is made
 	// if it does not exist.
@@ -56,6 +56,17 @@ type Mount struct {
 	FS fs.FS
 	// ReadOnly refuses every change, whatever FS can do.
 	ReadOnly bool
+	// Owner sets the uid and gid every file of the mount shows. Nil uses
+	// the default owner, uid and gid 1000.
+	Owner *MountOwner
+}
+
+// MountOwner is the uid and gid a mounted file system reports for all its
+// files. The guest's chown still has no effect; ownership is fixed for the
+// lifetime of the mount.
+type MountOwner struct {
+	UID uint32
+	GID uint32
 }
 
 // HostDir is a directory of the host for a Mount. Whatever the guest
@@ -89,6 +100,8 @@ type resolvedMount struct {
 	path     string
 	fs       p9.FS
 	readOnly bool
+	uid      uint32
+	gid      uint32
 }
 
 // resolveMounts validates the Config's mounts before anything boots.
@@ -104,7 +117,11 @@ func resolveMounts(mounts []Mount) ([]resolvedMount, error) {
 				return nil, fmt.Errorf("linux: mount path %q: mounted twice", clean)
 			}
 		}
-		r := resolvedMount{path: clean, readOnly: m.ReadOnly}
+		uid, gid := uint32(p9.DefaultOwner), uint32(p9.DefaultOwner)
+		if m.Owner != nil {
+			uid, gid = m.Owner.UID, m.Owner.GID
+		}
+		r := resolvedMount{path: clean, readOnly: m.ReadOnly, uid: uid, gid: gid}
 		switch fsys := m.FS.(type) {
 		case nil:
 			return nil, fmt.Errorf("linux: mount %q: no file system", clean)
@@ -176,7 +193,7 @@ func (vm *Machine) mount(ctx context.Context, stale []string, mounts []resolvedM
 		return fmt.Errorf("linux: %w", err)
 	}
 	for _, m := range mounts {
-		export := server.Add(m.fs, m.readOnly)
+		export := server.AddOwned(m.fs, m.readOnly, m.uid, m.gid)
 		args := []string{mountHelper, "9p", export.Name(), vm.root() + m.path}
 		if m.readOnly {
 			args = append(args, "ro")
