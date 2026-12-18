@@ -501,39 +501,88 @@ Streamable HTTP 的 AI 客户端直接操作当前工作区里的真实 Linux �
 
 ```text
 .
-├── main.go                    # MyGo App 生命周期、窗口、Shell、主题
-├── app.go / actions.go       # 应用状态、异步任务、全部业务动作
-├── views_*.go                # 概览 / 实例 / 终端 / 网络 / 文件夹 / 打包 / 动态 / 设置
-├── dialogs*.go               # 新建、规则、端口、文件夹、网络、删除确认对话框
-├── widgets.go / sidebar.go   # Onevra 组件封装与 Shell 侧栏
-├── tray.go                   # 托盘图标、动态托盘菜单、隐藏到托盘
-├── mcp_service.go            # MCP 监听生命周期、设置保存与端口失败回滚
-├── mcp_backend.go            # 工具后端、UI 线程同步派发与实例/网络/产物视图
-├── mcp_tools.go              # 服务注册与只读工具
-├── mcp_lifecycle.go          # 实例生命周期、实时配置变更与 exec
-├── mcp_config_tools.go       # 网络、防火墙、端口、文件夹映射、注册表工具
-├── mcp_package_tools.go      # 镜像、快照、运行时包、Vesselfile 构建工具
-├── mcp_guide.go              # MCP initialize 说明与 vessel://guide 资源
-├── internal/core/            # 不依赖 UI 的运行时核心
-│   ├── manager.go            # go-linux 实例生命周期、Exec、端口发布、HostDir 挂载
-│   ├── curl.go / assets/     # 向实例注入内置静态 curl（镜像已有则保留）
-│   ├── pty.go                # 持久 PtySession：go-linux Cmd.Terminal + io.ReadWriteCloser / Resize
-│   ├── workload.go           # ENTRYPOINT/CMD 自动执行、输出缓存、终端附着与回放
-│   ├── vesselfile*.go        # Vesselfile 解析、临时构建机、COPY、rootfs → OCI → .img
-│   ├── images.go             # OCI 缓存、拉取、导出
-│   ├── ipam.go               # 内部网络子网与实例固定 IP 的分配、迁移
-│   ├── usage.go              # Guest CPU / 内存 / 根盘使用率每秒采样的解析与追踪
-│   ├── images.go             # OCI 镜像缓存；oci.Pull 注册表地址设置
-│   ├── snapshot.go / pack.go # 快照与 .vesselpack
-│   ├── store.go / validate.go# 持久化与输入验证
-├── internal/mcp/             # 独立、零第三方 SDK 的 MCP 协议层
-│   ├── server.go             # JSON-RPC 2.0、initialize/tools/resources/取消
-│   └── transport.go          # 无状态 Streamable HTTP、Host/Origin/体积校验
-├── docs/mcp.md               # MCP 连接、协议、工具参考、工作流与安全说明
-├── ui_*_test.go              # ui.NewTester 无头 UI 测试 + 预览渲染
-├── mygo.json                 # MyGo 打包配置
-├── build.bat                 # Windows 一键编译脚本
-└── resources/                # 图标、THIRD-PARTY.md、许可证文本
+├── .gitignore                                # 本地开发数据、构建产物与暂存 .img 的忽略规则
+├── README.md                                 # 项目说明（本文件）
+├── main.go                                   # MyGo App 生命周期、单实例锁、工作区 bootstrap 与 Shell 窗口
+├── app.go                                    # app 状态、UI 线程绑定、带 key 去重的后台 job、Toast 与状态保存
+├── actions.go                                # 实例、网络、出站规则、端口、镜像缓存与外观的界面动作
+├── actions_builds.go                         # Vesselfile 构建配方/构建记录对话框与构建任务
+├── actions_mounts.go                         # 文件夹映射对话框、宿主目录选择、编辑与删除
+├── actions_packages.go                       # 快照、运行时包导入导出、镜像导出与 oci 拉取地址
+├── actions_terminal.go                       # PTY 终端会话连接、断开、输入与清屏
+├── forms.go                                  # 对话框/构建进度/探针/终端状态结构与索引辅助
+├── views.go                                  # 页面分发与统一滚动布局
+├── views_overview.go                         # 概览页：运行总览、实例行与实时资源
+├── views_machines.go                         # 实例列表页：搜索、状态筛选与行内操作
+├── views_machine.go                          # 实例详情：概览/网络/文件夹/打包页签与启动命令面板
+├── views_env.go                              # 实例「环境变量」页签与保存校验
+├── views_mounts.go                           # 实例「文件夹」页签与映射行
+├── views_networks.go                         # 网络页：网络列表、详情与总出站规则
+├── views_packages.go                         # 打包页：镜像、快照、运行时包与产物列表
+├── views_builds.go                           # 打包「构建」页签与构建配方卡片
+├── views_terminal.go                         # 「连接终端」页签、快捷命令与连接状态
+├── views_activity.go                         # 动态页与按类型过滤
+├── views_settings.go                         # 设置页：外观、MCP 服务、工作区路径与许可证
+├── dialogs.go                                # 新建实例、规则、端口、网络与删除确认对话框
+├── dialogs_builds.go                         # 新建 Vesselfile 对话框
+├── dialogs_mounts.go                         # 添加/编辑文件夹映射对话框
+├── widgets.go                                # Onevra 组件封装：面板、按钮、徽标、资源条与格式化
+├── sidebar.go                                # Shell 侧栏导航、标题与计数
+├── tray.go                                   # 托盘图标、动态托盘菜单与隐藏到托盘
+├── mcp_service.go                            # MCP 监听生命周期、设置保存与端口失败回滚
+├── mcp_backend.go                            # 工具后端：UI 线程同步派发、参数 Schema 与实例/网络/产物视图
+├── mcp_tools.go                              # MCP 服务装配 + 7 个只读工具
+├── mcp_lifecycle.go                          # 6 个实例生命周期工具（含 vessel_exec）
+├── mcp_config_tools.go                       # 9 个网络、防火墙、端口、文件夹映射与注册表工具
+├── mcp_package_tools.go                      # 6 个镜像、快照、运行时包与 Vesselfile 构建工具
+├── mcp_guide.go                              # MCP initialize 说明与 vessel://guide 资源
+├── internal/core/                            # 不依赖 UI 的运行时核心：18 个实现文件 + 17 个 *_test.go
+│   ├── types.go                              # 工作区状态与实例/网络/规则/端口/映射/产物模型、版本与常量
+│   ├── store.go                              # state.json 读写、损坏备份、默认状态与旧版本迁移、ID 与查找
+│   ├── validate.go                           # 实例/网络名称、别名、MCP 端口、出站规则、端口与映射校验
+│   ├── env.go                                # 实例级 KEY=value 环境变量的解析、校验与格式化
+│   ├── manager.go                            # go-linux 实例生命周期、Exec、端口发布、HostDir 挂载与出站策略合并
+│   ├── images.go                             # OCI 镜像缓存、拉取、导出与 oci.Pull 注册表地址设置
+│   ├── ipam.go                               # 内部网络子网与实例固定 IP 的分配、迁移与租约修复
+│   ├── mount_owner.go                        # 文件夹映射 guest 属主 UID:GID 的解析、校验与格式化
+│   ├── curl.go                               # 向实例注入内置静态 curl（镜像已有则保留）
+│   ├── pty.go                                # 持久 PtySession：go-linux Cmd.Terminal + io.ReadWriteCloser / Resize
+│   ├── workload.go                           # ENTRYPOINT/CMD 自动执行、输出缓存、终端附着与回放
+│   ├── usage.go                              # Guest CPU / 内存 / 根盘使用率每秒采样的解析与追踪
+│   ├── snapshot.go                           # 运行中实例的完整内存快照（.snap）
+│   ├── pack.go                               # .vesselpack 运行时包的生成与导入校验
+│   ├── vesselfile.go                         # Vesselfile 解析：指令、变量展开与错误行号
+│   ├── vesselfile_build.go                   # 一次性构建机执行 RUN/COPY 等步骤并导出新 rootfs
+│   ├── vesselfile_copy.go                    # COPY 源解析与构建上下文边界校验
+│   ├── vesselfile_oci.go                     # 构建结果写回 OCI 镜像并导出 .img
+│   └── assets/curl-linux-arm64               # 内置静态 curl 8.24.0（arm64、musl、OpenSSL）
+├── internal/mcp/                             # 独立、零第三方 SDK 的 MCP 协议层
+│   ├── server.go                             # JSON-RPC 2.0、initialize/tools/resources/取消
+│   ├── server_test.go                        # 协议协商、工具列表、资源、取消与 HTTP 传输测试
+│   └── transport.go                          # 无状态 Streamable HTTP、Host/Origin/体积校验
+├── cmd/                                      # 放进 guest 的测试程序与示例服务
+│   ├── vessel-http-server/                   # 示例 HTTP 服务：由 Vesselfile 构建镜像并自动启动
+│   ├── vessel-http-test/                     # 监听 0.0.0.0:8080 的 HTTP 端口发布测试服务（含 README）
+│   └── vessel-pty-test/                      # PTY/TTY、resize、颜色与 Ctrl+C 交互测试（含 README）
+├── scripts/                                  # 发行前辅助脚本
+│   ├── stage-images.ps1                      # 把导出的 .img 暂存到 resources/images/ 供 mygo 打包
+│   └── make-windows-zip.ps1                  # 重新生成含 images/ 的 Windows zip
+├── docs/                                     # 文档与无头渲染的界面截图
+│   ├── mcp.md                                # MCP 连接、协议、工具参考、工作流与安全说明
+│   ├── design/vesselfile.md                  # Vesselfile v1 设计说明
+│   └── screenshots/                          # README 引用的界面预览图
+├── examples/http-server/                     # 可运行的 Vesselfile HTTP 服务示例（Vesselfile + README）
+├── third_party/go-linux/FORK.md              # 本地 go-linux 兼容分支（挂载 guest 属主等）的改动说明
+├── ui_*_test.go                              # ui.NewTester 无头 UI 测试 + 预览渲染
+├── mcp_service_test.go                       # 真实 loopback 端点上的 28 个 MCP 工具集成测试
+├── tray_test.go                              # 托盘图标与托盘菜单行为测试
+├── mygo.json                                 # MyGo 打包配置
+├── build.bat                                 # Windows 一键编译脚本
+├── go.mod                                    # Go 模块声明、依赖与 go-linux 本地分支 replace
+├── go.sum                                    # 依赖校验和锁定
+├── LICENSE                                   # Vessel 自身源代码的 MIT 许可证
+├── THIRD-PARTY.md                            # 第三方组件声明与 GPL 提示
+└── resources/                                # 图标、THIRD-PARTY.md、许可证文本与 images/ 说明
 ```
 
 ### 运行时分层
