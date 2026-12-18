@@ -20,6 +20,26 @@ func (m *Manager) ociOptions() oci.Options {
 	return oci.Options{CacheDir: m.opts.ImagesDir, Registry: registry}
 }
 
+// openCachedOrPullImage opens a reference from the local image cache first.
+// Pulling is only a fallback when the cache has no usable image: a stopped
+// instance must still start without network after it was pulled once or its
+// image was exported. PullImage remains the explicit refresh path and always
+// asks the registry for the current manifest.
+func (m *Manager) openCachedOrPullImage(ctx context.Context, ref string) (*oci.Image, error) {
+	img, cacheErr := oci.Open(ref, m.ociOptions())
+	if cacheErr == nil {
+		return img, nil
+	}
+	img, pullErr := oci.Pull(ctx, ref, m.ociOptions())
+	if pullErr == nil {
+		return img, nil
+	}
+	if errors.Is(cacheErr, oci.ErrNotCached) {
+		return nil, pullErr
+	}
+	return nil, fmt.Errorf("打开缓存镜像失败: %v；重新拉取失败: %w", cacheErr, pullErr)
+}
+
 // SetRegistry changes the address oci.Pull uses for Docker Hub references.
 // Empty restores the official registry-1.docker.io endpoint. A bare mirror
 // host uses https (http for loopback); full http(s) URLs and path prefixes

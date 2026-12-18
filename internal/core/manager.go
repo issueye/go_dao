@@ -473,7 +473,7 @@ func (m *Manager) openImage(ctx context.Context, spec MachineSpec) (golinux.Imag
 	if ref == "" {
 		return nil, nil, nil
 	}
-	img, err := oci.Pull(ctx, ref, m.ociOptions())
+	img, err := m.openCachedOrPullImage(ctx, ref)
 	if err != nil {
 		return nil, nil, fmt.Errorf("拉取镜像 %s 失败: %w", ref, err)
 	}

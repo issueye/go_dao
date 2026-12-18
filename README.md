@@ -257,8 +257,13 @@ Vessel 运行后在系统通知区域（macOS 为菜单栏）显示 Vessel 图�
   请求 `<地址>/v2/library/alpine/manifests/3.22`；显式指定其他注册表的引用（如
   `ghcr.io/owner/name:tag`）仍然直连原注册表。
 - 保存前会规范化并校验地址，成功后立即应用到当前引擎并持久化到工作区 `state.json` 的
-  `registry` 字段；对「拉取镜像」、Vesselfile 的 `FROM`、启动时自动补拉以及运行时包
+  `registry` 字段；对「拉取镜像」、Vesselfile 的 `FROM`、缓存缺失时的启动补拉以及运行时包
   再次拉取镜像均生效。地址无效时保留原设置并显示错误，不会写入状态。
+
+**启动优先使用本地镜像缓存。** 实例引用的镜像已经在缓存中（或已经导出过 `.img` 产物）时，
+再次启动不会访问注册表；只有缓存缺失或无法打开时才联网拉取。Vesselfile 的 `FROM` 也遵循
+同样的缓存优先规则。显式点击「拉取镜像」仍会询问注册表以刷新 tag。导出 `.img` 本身只是
+写出一份产物文件，不会改写实例的镜像引用，也不需要先重新导入缓存才能启动。
 
 ### PTY 测试程序
 
@@ -385,7 +390,7 @@ CMD ["sh"]
 
 - 支持 `FROM`、`ARG`、`ENV`、`WORKDIR`、`RUN`、`COPY`、`USER`、`EXPOSE`、
   `CMD`、`ENTRYPOINT`。`FROM vessel-base` 是内置 BusyBox 基础系统；其他 FROM
-  引用使用现有 OCI 镜像缓存（自动拉取 `linux/arm64`）。
+  引用优先使用现有 OCI 镜像缓存，缓存缺失时才自动拉取 `linux/arm64`。
 - 构建在一次性 go-linux guest 中执行：无用户宿主挂载、不加入内部网络、不发布端口。
   构建期外网默认关闭，需要在对话框里显式勾选；勾选后构建期允许访问外网。
 - `COPY` 的源路径相对构建上下文目录（留空时是 Vessel 的当前工作目录）；拒绝 `..`、
@@ -657,7 +662,9 @@ $env:VESSEL_WRITE_PREVIEWS="1"; go test -run TestVisualPageTour -count=1 .
   外部镜像、挂载和网络连接不会进入快照。
 - **单网络**：一个实例同一时刻只加入一个内部网络。
 - **镜像来源**：界面只支持从 registry 拉取 OCI 镜像并转换缓存；不提供本地 Docker
-  archive 导入。OCI 镜像必须包含 `linux/arm64` 变体。
+  archive 导入；导出的 `.img` 是用于 go-linux `oci.Read` / 分发的产物，不会自动注册为
+  实例镜像来源。实例启动和 Vesselfile 构建优先使用本地缓存，缓存缺失才联网拉取。
+  OCI 镜像必须包含 `linux/arm64` 变体。
 - **网络语义**：go-linux 的网络栈仅 IPv4、仅出站（Publish 例外）；Windows 宿主上允许的
   ICMP Echo 由宿主代发，其余 ICMP 类型及非 Windows 宿主的 ICMP 代发仍未实现。不提供完整
   Docker API、volume、docker build 等。

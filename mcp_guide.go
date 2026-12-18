@@ -136,7 +136,7 @@ IP、CIDR 或 ` + "`*`" + `，` + "`ports`" + ` 省略表示所有端口。实�
    或继续用 ` + "`vessel_exec`" + ` 验证文件、服务等。
 
 Vesselfile 支持 FROM、ARG、ENV、WORKDIR、RUN、COPY、USER、EXPOSE、CMD、ENTRYPOINT。
-` + "`FROM vessel-base`" + ` 使用内置基础系统；其他 FROM 会从注册表拉取 arm64 镜像。
+` + "`FROM vessel-base`" + ` 使用内置基础系统；其他 FROM 优先使用本地缓存，缓存缺失时才从注册表拉取 arm64 镜像。
 客户机始终是模拟 arm64；内置 go-linux 基础系统不附带包管理器，需要 apk 等工具时请用
 ` + "`FROM alpine:3.22`" + ` 等真实镜像（需要拉取权限）。构建期网络默认关闭，只有 ` + "`allow_network:true`" + `
 时 RUN 才能访问外网；从注册表取基础镜像/拉取始终可能需要宿主网络。

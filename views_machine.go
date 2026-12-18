@@ -620,6 +620,8 @@ func (a *app) machinePackagingTab(c *ui.Context, m *core.MachineSpec, st core.Ru
 		imgPanel := panel(c)
 		imgPanel.Children(func() {
 			sectionHeading(c, "转换镜像", "导出本地缓存中的 OCI 转换镜像，供 go-linux 的 oci.Read 直接读取。", nil)
+			components.Text(c, "导出是写出一份 .img 产物；实例启动会优先使用本地镜像缓存，缓存缺失时才联网拉取。").
+				FontSize(t.Rem(.82)).TextColor(t.TextMuted).Wrap()
 			ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 				exp := a.secondaryButton(c, "导出 "+m.ImageRef+" → .img", lucide.HardDriveDownload())
 				exp.Disabled(a.anyBusy("image-export:") || a.machineBusy(m.ID))

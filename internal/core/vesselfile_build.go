@@ -13,7 +13,6 @@ import (
 
 	golinux "github.com/goccy/go-linux"
 	golinuxnet "github.com/goccy/go-linux/net"
-	"github.com/goccy/go-linux/oci"
 )
 
 // VesselfileBuildOptions controls one Vesselfile build.
@@ -110,7 +109,7 @@ func (m *Manager) BuildVesselfile(ctx context.Context, text string, opts Vesself
 	var baseImage golinux.Image
 	baseConfig := golinux.ImageConfig{WorkingDir: "/"}
 	if plan.Base != VesselfileBase {
-		img, err := oci.Pull(ctx, plan.Base, m.ociOptions())
+		img, err := m.openCachedOrPullImage(ctx, plan.Base)
 		if err != nil {
 			addLog("拉取基础镜像失败: %v", err)
 			return result, fmt.Errorf("拉取基础镜像 %s 失败: %w", plan.Base, err)

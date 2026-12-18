@@ -237,7 +237,8 @@ curl.exe -s http://127.0.0.1:47821/mcp -H "Content-Type: application/json" `
 - **拉取/移除/导出**：`vessel_pull_image` 成功后返回 `pulled` 与最新 `images` 列表，并更新
   桌面镜像缓存。`vessel_remove_image` 不删除已有 `.img` 或运行时包，也不影响运行中实例
   已打开的镜像句柄。`vessel_export_image` 只导出已缓存镜像，不会联网拉取；返回
-  `artifact`（含实际 `path`、`size_bytes`）。
+  `artifact`（含实际 `path`、`size_bytes`）。实例启动优先使用本地缓存，只有缓存缺失时
+  才联网拉取；显式 `vessel_pull_image` 仍会请求注册表刷新引用。
 - **Vesselfile 构建**：`name` 最长 64 字符；同名（不区分大小写）会更新现有配方并产生
   一条新的构建记录，不会覆盖旧镜像文件。`context_dir` 是 COPY 的源根目录，省略时是
   Vessel 进程当前工作目录；`args` 是字符串到字符串的对象；`allow_network` 默认 `false`；

@@ -59,7 +59,7 @@ func (a *app) viewSettings(c *ui.Context) {
 			if a.registryErr != "" {
 				notice(c, "danger", "无法保存 OCI 拉取地址", a.registryErr, nil)
 			}
-			components.Text(c, "支持 host[:port] 或 http(s)://host[:port][/路径前缀]；裸主机默认 HTTPS，localhost / 127.0.0.1 默认 HTTP。只重定向 Docker Hub 引用（alpine:3.22、docker.io/...），显式指定其他注册表的引用（如 ghcr.io/...）仍直连。设置立即对拉取镜像、Vesselfile 的 FROM 和启动时补拉生效。").
+			components.Text(c, "支持 host[:port] 或 http(s)://host[:port][/路径前缀]；裸主机默认 HTTPS，localhost / 127.0.0.1 默认 HTTP。只重定向 Docker Hub 引用（alpine:3.22、docker.io/...），显式指定其他注册表的引用（如 ghcr.io/...）仍直连。设置立即对拉取镜像、Vesselfile 的 FROM 和缓存缺失时的启动补拉生效。").
 				FontSize(t.Rem(.78)).TextColor(t.TextMuted).Wrap()
 		})
 
