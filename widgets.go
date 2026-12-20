@@ -14,8 +14,8 @@ import (
 
 const keyColumnWidth = 104
 
-// panel is the shared section surface: a border, the surface tint and the
-// theme-scaled padding used throughout the workspace.
+// panel is the shared section surface of the paper theme: a card face, one
+// hairline, and the theme-scaled padding used throughout the workspace.
 func panel(c *ui.Context) ui.Element {
 	t := c.Theme()
 	return ui.Column(c).FillWidth().MinWidth(0).
@@ -23,13 +23,18 @@ func panel(c *ui.Context) ui.Element {
 		Background(t.Surface).Border(1, t.Border)
 }
 
+// pageHeading and sectionHeading speak Bowel's editorial hierarchy: a page
+// title is 24 px semibold with tight tracking, a section title is 18 px
+// semibold, and their descriptions are muted body-size prose. Size and
+// whitespace carry the level; weight tops out at 600.
 func pageHeading(c *ui.Context, title, description string, actions func()) {
 	t := c.Theme()
 	ui.Row(c).FillWidth().AlignItems(ui.End).Gap(t.Space(4)).Children(func() {
 		ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(1.25)).Children(func() {
-			components.Text(c, title).FontSize(t.Rem(2)).Bold().LetterSpacing(-0.3)
+			skinDisplay(components.Text(c, title).FontSize(paperPx(t, paperTextPage)).FontWeight(600).
+				LetterSpacing(paperTrackBig).LineHeight(1.2).SingleLine(), t)
 			if description != "" {
-				components.Text(c, description).FontSize(t.Rem(0.94)).TextColor(t.TextMuted).Wrap()
+				components.Text(c, description).FontSize(paperPx(t, paperTextBody)).TextColor(t.TextMuted).Wrap()
 			}
 		})
 		if actions != nil {
@@ -42,9 +47,10 @@ func sectionHeading(c *ui.Context, title, description string, actions func()) {
 	t := c.Theme()
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(3)).Children(func() {
 		ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(0.5)).Children(func() {
-			components.Text(c, title).FontSize(t.Rem(1.1)).FontWeight(650)
+			skinDisplay(components.Text(c, title).FontSize(paperPx(t, paperTextSection)).FontWeight(600).
+				LineHeight(1.2).SingleLine(), t)
 			if description != "" {
-				components.Text(c, description).FontSize(t.Rem(.85)).TextColor(t.TextMuted).Wrap()
+				components.Text(c, description).FontSize(paperPx(t, paperTextBody)).TextColor(t.TextMuted).Wrap()
 			}
 		})
 		if actions != nil {
@@ -53,8 +59,39 @@ func sectionHeading(c *ui.Context, title, description string, actions func()) {
 	})
 }
 
-func (a *app) buttonWithIcon(c *ui.Context, label string, icon *ui.SVG, variant components.ButtonVariant) ui.Element {
-	b := components.Button(c, "", variant)
+// paperButton is the paper skin's button. Bowel keeps controls flat: a
+// primary action is the one lime fill with ink calculated to read on it,
+// every other button is a card-faced hairline or a quiet ink label. Controls
+// answer the pointer only by pressing, never by glowing or lifting. We build
+// it on MyGo's ButtonBase so role, focus, keyboard activation and the
+// disabled state stay the toolkit's.
+func paperButton(c *ui.Context, label string, icon *ui.SVG, variant components.ButtonVariant) ui.Element {
+	t := c.Theme()
+	transparent := ui.Color{}
+	bg, fg, border, pressed := transparent, t.Text, t.Border, t.SurfacePressed
+	weight := 500
+	switch variant {
+	case components.ButtonPrimary:
+		bg, fg, border, pressed, weight = t.Accent, t.AccentText, t.Accent, t.AccentPressed, 600
+	case components.ButtonSecondary:
+		bg = t.Surface
+	case components.ButtonGhost:
+		// Bowel's quiet button is ink2 on either paper, not the tertiary
+		// mute reserved for captions.
+		fg, border, pressed = paperInk2(t), transparent, t.SurfaceHover
+	}
+	b := ui.ButtonBase(c)
+	b.Padding(t.Space(1.5), t.Space(3)).Radius(t.Radius).
+		Background(bg).TextColor(fg).Border(1, border).
+		FontSize(paperPx(t, paperTextBody)).FontWeight(weight)
+	if !b.IsDisabled() && b.Pressed() {
+		b.Background(pressed)
+	}
+	// A glowing pack (phosphor, neon, aurora, mrrobot, christmas) haloes the
+	// lime-like accent fill; console manners keep their primary button flat.
+	if variant == components.ButtonPrimary && skinGlow(t).A > 0 && !activeSkin().Look.Console {
+		b.Shadow(0, 0, 14, 0, t.Accent.Alpha(.5))
+	}
 	b.Label(label)
 	b.Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(c.Theme().Space(1.5)).Children(func() {
@@ -65,6 +102,10 @@ func (a *app) buttonWithIcon(c *ui.Context, label string, icon *ui.SVG, variant 
 		})
 	})
 	return b
+}
+
+func (a *app) buttonWithIcon(c *ui.Context, label string, icon *ui.SVG, variant components.ButtonVariant) ui.Element {
+	return paperButton(c, label, icon, variant)
 }
 
 func (a *app) primaryButton(c *ui.Context, label string, icon *ui.SVG) ui.Element {
@@ -90,9 +131,12 @@ func toneColors(t *ui.Theme, tone string) (fg, bg ui.Color) {
 	case "neutral":
 		fg = t.TextMuted
 	default:
-		fg = t.Accent
+		// Ordinary things are ink and paper. Lime is never sprinkled over
+		// neutral objects as decoration; it belongs to the primary action.
+		fg = t.Text
+		return fg, t.Text.Alpha(0.06)
 	}
-	return fg, fg.Alpha(0.12)
+	return fg, fg.Alpha(0.11)
 }
 
 func (a *app) iconTile(c *ui.Context, icon *ui.SVG, tone string, size float32) ui.Element {
@@ -119,12 +163,17 @@ func (a *app) statCard(c *ui.Context, title, value, caption string, icon *ui.SVG
 		Radius(t.Radius*1.6).Background(t.Surface).Border(1, t.Border)
 	card.Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-			components.Text(c, title).FontSize(t.Rem(.82)).FontWeight(550).TextColor(t.TextMuted).SingleLine()
+			// A small tracked label over a large semibold numeral: the
+			// editorial summary block of Bowel's home page, brought to
+			// Vessel's workspace counters.
+			components.Text(c, title).FontSize(paperPx(t, paperTextLabel)).FontWeight(600).
+				LetterSpacing(paperTrackLabel).TextColor(t.TextMuted).SingleLine()
 			ui.Spacer(c)
 			a.iconTile(c, icon, tone, t.Space(7))
 		})
-		components.Text(c, value).FontSize(t.Rem(1.85)).FontWeight(700).SingleLine()
-		components.Text(c, caption).FontSize(t.Rem(.76)).TextColor(t.TextMuted).Wrap()
+		skinDisplay(components.Text(c, value).FontSize(paperPx(t, paperTextDisplay)).FontWeight(600).
+			LetterSpacing(paperTrackBig).LineHeight(1.15).SingleLine(), t)
+		components.Text(c, caption).FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Wrap()
 	})
 	return card
 }
@@ -148,10 +197,10 @@ func notice(c *ui.Context, tone, title, detail string, action func()) ui.Element
 		components.Icon(c, icon).Size(18, 18).TextColor(fg).Shrink(0)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
 			if detail == "" {
-				components.Text(c, title).FontSize(t.Rem(.88)).FontWeight(550).Wrap().TextColor(t.Text)
+				components.Text(c, title).FontSize(paperPx(t, paperTextBody)).FontWeight(600).Wrap().TextColor(t.Text)
 			} else {
-				components.Text(c, title).FontSize(t.Rem(.88)).FontWeight(600).Wrap().TextColor(t.Text)
-				components.Text(c, detail).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Wrap()
+				components.Text(c, title).FontSize(paperPx(t, paperTextBody)).FontWeight(600).Wrap().TextColor(t.Text)
+				components.Text(c, detail).FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Wrap()
 			}
 		})
 		if action != nil {
@@ -169,8 +218,9 @@ func emptyState(c *ui.Context, icon *ui.SVG, title, description string, actions 
 		fg, bg := toneColors(t, "accent")
 		ui.Box(c).Size(t.Space(14), t.Space(14)).Center().Radius(t.Space(7)).Background(bg).
 			Children(func() { components.Icon(c, icon).Size(t.Space(6), t.Space(6)).TextColor(fg) })
-		components.Text(c, title).FontSize(t.Rem(1.12)).FontWeight(650).TextAlign(ui.Center).Wrap()
-		components.Text(c, description).FontSize(t.Rem(.9)).TextColor(t.TextMuted).
+		components.Text(c, title).FontSize(paperPx(t, paperTextSection)).FontWeight(600).
+			LineHeight(1.2).TextAlign(ui.Center).Wrap()
+		components.Text(c, description).FontSize(paperPx(t, paperTextBody)).TextColor(t.TextMuted).
 			TextAlign(ui.Center).Wrap().MaxWidth(t.Space(120))
 		if actions != nil {
 			ui.Row(c).Gap(t.Space(2)).Children(actions)
@@ -182,10 +232,10 @@ func emptyState(c *ui.Context, icon *ui.SVG, title, description string, actions 
 func keyValueRow(c *ui.Context, label, value string, mono bool) ui.Element {
 	t := c.Theme()
 	return ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(2)).Children(func() {
-		components.Text(c, label).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Width(keyColumnWidth).Shrink(0)
-		v := components.Text(c, value).FontSize(t.Rem(.86)).Grow(1).MinWidth(0).Wrap()
+		components.Text(c, label).FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Width(keyColumnWidth).Shrink(0)
+		v := components.Text(c, value).FontSize(paperPx(t, paperTextBody)).Grow(1).MinWidth(0).Wrap()
 		if mono && value != "" {
-			v.Font("monospace").FontSize(t.Rem(.82))
+			v.Font(paperMono).FontSize(paperPx(t, paperTextMeta))
 		}
 	})
 }
@@ -204,13 +254,13 @@ func (a *app) copyIPButton(c *ui.Context, ip string) ui.Element {
 func (a *app) keyValueIPRow(c *ui.Context, label, ip string) ui.Element {
 	t := c.Theme()
 	return ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-		components.Text(c, label).FontSize(t.Rem(.8)).TextColor(t.TextMuted).Width(keyColumnWidth).Shrink(0)
+		components.Text(c, label).FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Width(keyColumnWidth).Shrink(0)
 		ui.Row(c).AlignItems(ui.Center).Gap(t.Space(.75)).Children(func() {
-			v := components.Text(c, assignedIPText(ip)).Font("monospace").FontSize(t.Rem(.82))
+			v := components.Text(c, assignedIPText(ip)).Font(paperMono).FontSize(paperPx(t, paperTextMeta))
 			if ip == "" {
 				v.TextColor(t.TextMuted)
 			} else {
-				v.TextColor(t.Text).FontWeight(550)
+				v.TextColor(t.Text).FontWeight(500)
 				a.copyIPButton(c, ip)
 			}
 		})
@@ -220,8 +270,8 @@ func (a *app) keyValueIPRow(c *ui.Context, label, ip string) ui.Element {
 func bullet(c *ui.Context, text string) ui.Element {
 	t := c.Theme()
 	return ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(2)).Children(func() {
-		ui.Box(c).Size(5, 5).Margin(t.Space(1.7), 0, 0, 0).Shrink(0).Radius(3).Background(t.Accent)
-		components.Text(c, text).FontSize(t.Rem(.86)).TextColor(t.TextMuted).Grow(1).Wrap()
+		ui.Box(c).Size(5, 5).Margin(t.Space(1.7), 0, 0, 0).Shrink(0).Radius(3).Background(t.TextMuted)
+		components.Text(c, text).FontSize(paperPx(t, paperTextBody)).TextColor(t.TextMuted).Grow(1).Wrap()
 	})
 }
 
@@ -273,16 +323,10 @@ func artifactIcon(kind string) *ui.SVG {
 	}
 }
 
-func artifactTone(kind string) string {
-	switch kind {
-	case core.KindSnapshot:
-		return "warning"
-	case core.KindRuntime:
-		return "success"
-	default:
-		return "accent"
-	}
-}
+// artifactTone is quiet on purpose. What an artifact is (image, snapshot or
+// runtime pack) is said by its label and icon; it is not a warning or a
+// healthy state, so the paper skin does not spend signal colour on it.
+func artifactTone(string) string { return "neutral" }
 
 func artifactKindLabel(kind string) string {
 	switch kind {
@@ -308,6 +352,26 @@ func formatBytes(n int64) string {
 	}
 }
 
+// usagePair reads two byte counts that share a unit as one compact quantity,
+// e.g. "21.9/241.2 MB · 9%". The resource strip packs three meters into the
+// width of a panel, so it prints the unit once instead of twice; when the
+// two counts have different units it falls back to the full form.
+func usagePair(used, total int64, percent float64) string {
+	u, t := formatBytes(used), formatBytes(total)
+	ui, ut := u, ""
+	if i := strings.LastIndexByte(u, ' '); i >= 0 {
+		ui, ut = u[:i], u[i+1:]
+	}
+	ti, tt := t, ""
+	if i := strings.LastIndexByte(t, ' '); i >= 0 {
+		ti, tt = t[:i], t[i+1:]
+	}
+	if ut != "" && ut == tt {
+		return fmt.Sprintf("%s/%s %s · %.0f%%", ui, ti, tt, percent)
+	}
+	return fmt.Sprintf("%s / %s · %.0f%%", u, t, percent)
+}
+
 // usageStrip shows the three live guest resource meters. It is used by both
 // the overview and instance list rows for running instances.
 func usageStrip(c *ui.Context, usage *core.InstanceUsage) ui.Element {
@@ -319,11 +383,9 @@ func usageStrip(c *ui.Context, usage *core.InstanceUsage) ui.Element {
 		memPct = usage.MemoryPercent / 100
 		diskPct = usage.DiskPercent / 100
 		cpu = fmt.Sprintf("%.1f%%", usage.CPUPercent)
-		memory = fmt.Sprintf("%s / %s · %.0f%%",
-			formatBytes(int64(usage.MemoryUsedBytes)), formatBytes(int64(usage.MemoryTotalBytes)), usage.MemoryPercent)
+		memory = usagePair(int64(usage.MemoryUsedBytes), int64(usage.MemoryTotalBytes), usage.MemoryPercent)
 		if usage.DiskTotalBytes > 0 {
-			disk = fmt.Sprintf("%s / %s · %.0f%%",
-				formatBytes(int64(usage.DiskUsedBytes)), formatBytes(int64(usage.DiskTotalBytes)), usage.DiskPercent)
+			disk = usagePair(int64(usage.DiskUsedBytes), int64(usage.DiskTotalBytes), usage.DiskPercent)
 		} else {
 			disk = "不可用"
 		}
@@ -332,11 +394,14 @@ func usageStrip(c *ui.Context, usage *core.InstanceUsage) ui.Element {
 		col := ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(.65)).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 				components.Icon(c, icon).Size(13, 13).TextColor(t.TextMuted).Shrink(0)
-				components.Text(c, label).FontSize(t.Rem(.72)).FontWeight(550).TextColor(t.TextMuted).Shrink(0)
-				ui.Spacer(c)
-				components.Text(c, value).Font("monospace").FontSize(t.Rem(.71)).FontWeight(600).
-					TextColor(t.Text).SingleLine()
+				components.Text(c, label).FontSize(paperPx(t, paperTextLabel)).FontWeight(600).
+					LetterSpacing(paperTrackLabel).TextColor(t.TextMuted).Shrink(0)
 			})
+			// The reading sits on its own line under the label. Stacked, all
+			// three meters stay legible at the narrowest workspace width,
+			// where an inline value would ellipsize the memory or disk figure.
+			components.Text(c, value).Font(paperMono).FontSize(paperPx(t, paperTextMeta)).FontWeight(500).
+				TextColor(t.Text).SingleLine()
 			bar := components.Progress(c, fraction).Label(label + " 使用率")
 			if usage == nil {
 				bar.Label(label + " 正在采样")
@@ -344,7 +409,7 @@ func usageStrip(c *ui.Context, usage *core.InstanceUsage) ui.Element {
 		})
 		return col
 	}
-	return ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(3.5)).Padding(t.Space(1.5), t.Space(2)).
+	return ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(3.5)).Padding(t.Space(2), t.Space(2.5)).
 		Radius(t.Radius).Background(t.Surface).Border(1, t.Border).Children(func() {
 		metric("CPU", cpu, lucide.Cpu(), cpuPct)
 		metric("内存", memory, lucide.MemoryStick(), memPct)

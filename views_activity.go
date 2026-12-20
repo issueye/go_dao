@@ -20,7 +20,7 @@ func (a *app) viewActivity(c *ui.Context) {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2.5)).Children(func() {
 			components.Tabs(c, &a.activityFilter, components.TabsSegmented, "全部", "实例", "网络", "打包")
 			ui.Spacer(c)
-			components.Text(c, fmt.Sprintf("%d 条记录", len(items))).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+			components.Text(c, fmt.Sprintf("%d 条记录", len(items))).FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted)
 		})
 
 		if len(items) == 0 {
@@ -35,7 +35,7 @@ func (a *app) viewActivity(c *ui.Context) {
 		p := panel(c)
 		p.Children(func() {
 			sectionHeading(c, "操作记录", "最新记录显示在最上方；最多保留 300 条。", func() {
-				clear := components.Button(c, "清空动态", components.ButtonGhost)
+				clear := paperButton(c, "清空动态", nil, components.ButtonGhost)
 				if clear.Clicked() {
 					a.state.Activity = nil
 					a.saveState()
@@ -51,7 +51,7 @@ func (a *app) viewActivity(c *ui.Context) {
 			}
 			if len(items) > limit {
 				components.Text(c, fmt.Sprintf("仅显示最近 %d 条，共 %d 条记录。", limit, len(items))).
-					FontSize(t.Rem(.78)).TextColor(t.TextMuted)
+					FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted)
 			}
 		})
 	})
@@ -91,12 +91,12 @@ func (a *app) activityRow(c *ui.Context, e core.Activity, compact bool) {
 	row.Children(func() {
 		a.iconTile(c, activityIcon(e.Kind), activityTone(e.Level), 30)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-			components.Text(c, e.Message).FontSize(t.Rem(0.84)).FontWeight(560).Wrap()
+			components.Text(c, e.Message).FontSize(paperPx(t, paperTextBody)).FontWeight(600).Wrap()
 			if e.Detail != "" {
-				components.Text(c, trimmed(e.Detail, 220)).FontSize(t.Rem(.74)).TextColor(t.TextMuted).Wrap()
+				components.Text(c, trimmed(e.Detail, 220)).FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Wrap()
 			}
 		})
-		components.Text(c, formatRelative(e.Time)).FontSize(t.Rem(.72)).TextColor(t.TextMuted).Shrink(0)
+		components.Text(c, formatRelative(e.Time)).FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Shrink(0)
 	})
 }
 

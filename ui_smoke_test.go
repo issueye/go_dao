@@ -10,7 +10,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
-	"github.com/oneo-me/onevra/source/theme"
 
 	"vessel/internal/core"
 )
@@ -34,7 +33,7 @@ func newTestApp(t *testing.T, st core.State) *app {
 
 func testView(a *app) func(*ui.Context) {
 	return func(c *ui.Context) {
-		theme.Apply(c)
+		a.applyTheme(c)
 		a.content(c)
 		components.Toasts(c, components.ToastOptions{Placement: components.ToastBottomEnd})
 	}
@@ -45,7 +44,7 @@ func testView(a *app) func(*ui.Context) {
 // window adds its floating title bar around the same two builders.
 func fullTestView(a *app) func(*ui.Context) {
 	return func(c *ui.Context) {
-		theme.Apply(c)
+		a.applyTheme(c)
 		t := c.Theme()
 		ui.Row(c).Fill().Background(t.Background).Children(func() {
 			ui.Column(c).Width(244).Shrink(0).FillHeight().Background(t.Surface).Children(func() {

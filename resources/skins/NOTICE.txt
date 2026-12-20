@@ -1,0 +1,17 @@
+Bowel built-in skin packs
+=========================
+
+The files under resources/skins/<id>/skin.json are unmodified copies of the
+built-in skin packs published in the Bowel repository:
+
+    https://github.com/21stware/bowel  (skins/<id>/skin.json)
+
+Copyright (c) 2026 Bowel / Oboo Cheng. Each of these skin packs declares the
+MIT license in its own "license" field; the copies here are redistributed
+under that declared license. They are data only (palettes, face choices,
+rounding, glow and optional decorative parameters). Bowel's application
+code is under a different license and is not copied into Vessel.
+
+Vessel reads the packs' visual tokens for its own interface. Bowel's painted
+texture/layer renderer is not included; the procedural grounds in
+skin_art.go are Vessel's own approximation of each pack's atmosphere.

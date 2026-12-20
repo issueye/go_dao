@@ -55,7 +55,7 @@ func (a *app) buildDialog(c *ui.Context) {
 
 		formField(c, "Vesselfile", "支持 FROM、ARG、ENV、WORKDIR、RUN、COPY、USER、EXPOSE、CMD、ENTRYPOINT。每行一条指令。", func() {
 			area := ui.TextArea(c, &f.Vesselfile)
-			area.Label("Vesselfile").Font("monospace").FontSize(t.Rem(.79)).
+			area.Label("Vesselfile").Font(paperMono).FontSize(paperPx(t, paperTextLabel)).
 				FillWidth().Height(150).Placeholder("FROM vessel-base\nRUN echo hello > /hello.txt")
 		})
 
@@ -78,13 +78,13 @@ func (a *app) buildDialog(c *ui.Context) {
 		}
 		ui.Divider(c)
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-			components.Text(c, "保存后可随时重新构建；每次构建都会产生一个新结果。").FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+			components.Text(c, "保存后可随时重新构建；每次构建都会产生一个新结果。").FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted)
 			ui.Spacer(c)
-			cancel := components.Button(c, "取消", components.ButtonSecondary)
+			cancel := paperButton(c, "取消", nil, components.ButtonSecondary)
 			if cancel.Clicked() {
 				a.closeBuildDialog()
 			}
-			save := components.Button(c, "保存", components.ButtonSecondary)
+			save := paperButton(c, "保存", nil, components.ButtonSecondary)
 			if save.Clicked() {
 				a.submitBuild(false)
 			}

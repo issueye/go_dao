@@ -20,9 +20,9 @@ func (a *app) packagesBuildsTab(c *ui.Context) {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2.5)).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(1)).Children(func() {
 				components.Text(c, "v1：FROM、ARG、ENV、WORKDIR、RUN、COPY、USER、EXPOSE、CMD、ENTRYPOINT。").
-					FontSize(t.Rem(.82)).TextColor(t.TextMuted).Wrap()
+					FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Wrap()
 				components.Text(c, "构建机无宿主挂载、无内部网络；外网默认关闭。CMD/ENTRYPOINT 会在用此镜像启动实例时自动执行。").
-					FontSize(t.Rem(.78)).TextColor(t.TextMuted).Wrap()
+					FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap()
 			})
 			newButton := a.primaryButton(c, "新建 Vesselfile", lucide.Plus())
 			if newButton.Clicked() {
@@ -77,17 +77,17 @@ func (a *app) buildRecipeCard(c *ui.Context, r *core.BuildRecipe, action, action
 		ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(2.5)).Children(func() {
 			a.iconTile(c, lucide.Hammer(), "accent", 38)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(.8)).Children(func() {
-				components.Text(c, r.Name).FontSize(t.Rem(1.05)).FontWeight(650).SingleLine()
+				components.Text(c, r.Name).FontSize(paperPx(t, paperTextRow)).FontWeight(600).SingleLine()
 				base := "?"
 				steps := 0
 				if planErr == nil {
 					base, steps = plan.Base, len(plan.Instructions)
 				}
 				components.Text(c, fmt.Sprintf("FROM %s · %d 条指令 · 上下文 %s", base, steps,
-					displayContext(r.ContextDir))).Font("monospace").FontSize(t.Rem(.77)).
+					displayContext(r.ContextDir))).Font(paperMono).FontSize(paperPx(t, paperTextLabel)).
 					TextColor(t.TextMuted).SingleLine()
 				if record == nil {
-					components.Text(c, "尚未构建").FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+					components.Text(c, "尚未构建").FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted)
 				} else {
 					status := "失败"
 					detail := formatTimestamp(record.FinishedAt)
@@ -96,12 +96,12 @@ func (a *app) buildRecipeCard(c *ui.Context, r *core.BuildRecipe, action, action
 						detail += " · " + formatBytes(record.ImageSize)
 					}
 					components.Text(c, "上次构建："+status+" · "+detail).
-						FontSize(t.Rem(.8)).TextColor(t.TextMuted).SingleLine()
+						FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).SingleLine()
 				}
 			})
 			if busy {
 				components.Spinner(c, components.SpinnerRing).Size(16, 16).Label("正在构建 Vesselfile")
-				components.Text(c, "构建中").FontSize(t.Rem(.76)).TextColor(t.Accent)
+				components.Text(c, "构建中").FontSize(paperPx(t, paperTextLabel)).TextColor(t.Accent)
 			} else {
 				build := a.secondaryButton(c, "开始构建", lucide.Play())
 				if build.Clicked() {
@@ -126,7 +126,7 @@ func (a *app) buildRecipeCard(c *ui.Context, r *core.BuildRecipe, action, action
 				components.Progress(c, -1).Label(progress.Message)
 				if progress.Total > 0 {
 					components.Text(c, fmt.Sprintf("步骤 %d/%d", progress.Step, progress.Total)).
-						FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+						FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted)
 				}
 				if len(progress.Lines) > 0 {
 					start := 0
@@ -134,7 +134,7 @@ func (a *app) buildRecipeCard(c *ui.Context, r *core.BuildRecipe, action, action
 						start = len(progress.Lines) - 8
 					}
 					components.Text(c, strings.Join(progress.Lines[start:], "\n")).
-						Font("monospace").FontSize(t.Rem(.72)).TextColor(t.TextMuted).Wrap()
+						Font(paperMono).FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap()
 				}
 			}
 		}
@@ -152,19 +152,19 @@ func (a *app) buildRecipeCard(c *ui.Context, r *core.BuildRecipe, action, action
 				if a.buildLogFor == record.ID {
 					logLabel = "收起日志"
 				}
-				logButton := components.Button(c, logLabel, components.ButtonGhost).FontSize(t.Rem(.78))
+				logButton := paperButton(c, logLabel, nil, components.ButtonGhost).FontSize(paperPx(t, paperTextLabel))
 				logButton.Padding(t.Space(1), t.Space(2))
 				if logButton.Clicked() {
 					*action, *actionID = "log", record.ID
 				}
 				if record.Status == "failed" && record.Error != "" {
-					components.Text(c, record.Error).FontSize(t.Rem(.78)).TextColor(t.Danger).Grow(1).Wrap()
+					components.Text(c, record.Error).FontSize(paperPx(t, paperTextLabel)).TextColor(t.Danger).Grow(1).Wrap()
 				}
 			})
 			if record.Status == "success" && record.ImageDigest != "" {
 				components.Text(c, fmt.Sprintf("image.img · %s · %s", formatBytes(record.ImageSize),
 					shortenHash(record.ImageDigest, 19))).
-					Font("monospace").FontSize(t.Rem(.72)).TextColor(t.TextMuted).SingleLine()
+					Font(paperMono).FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).SingleLine()
 			}
 			if a.buildLogFor == record.ID {
 				logText := record.Log
@@ -176,14 +176,14 @@ func (a *app) buildRecipeCard(c *ui.Context, r *core.BuildRecipe, action, action
 				}
 				ui.Column(c).FillWidth().MinWidth(0).Padding(t.Space(2)).Radius(t.Radius).
 					Background(t.Surface).Border(1, t.Border).Children(func() {
-					components.Text(c, logText).Font("monospace").FontSize(t.Rem(.72)).
+					components.Text(c, logText).Font(paperMono).FontSize(paperPx(t, paperTextLabel)).
 						TextColor(t.TextMuted).Selectable().Wrap()
 				})
 			}
 		}
 		if planErr != nil {
 			components.Text(c, "Vesselfile 解析错误："+planErr.Error()).
-				FontSize(t.Rem(.78)).TextColor(t.Danger).Wrap()
+				FontSize(paperPx(t, paperTextLabel)).TextColor(t.Danger).Wrap()
 		}
 		if len(r.Args) > 0 {
 			keys := make([]string, 0, len(r.Args))
@@ -191,11 +191,11 @@ func (a *app) buildRecipeCard(c *ui.Context, r *core.BuildRecipe, action, action
 				keys = append(keys, k)
 			}
 			components.Text(c, fmt.Sprintf("构建参数：%d 个", len(keys))).
-				FontSize(t.Rem(.72)).TextColor(t.TextMuted)
+				FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted)
 		}
 		if r.AllowNetwork {
 			components.Text(c, "构建时外网：已允许").
-				FontSize(t.Rem(.72)).TextColor(t.TextMuted)
+				FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted)
 		}
 	})
 	return r.ID

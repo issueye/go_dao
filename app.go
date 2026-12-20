@@ -12,13 +12,14 @@ import (
 )
 
 const (
-	pageOverview = "overview"
-	pageMachines = "machines"
-	pageMachine  = "machine"
-	pageNetworks = "networks"
-	pagePackages = "packages"
-	pageActivity = "activity"
-	pageSettings = "settings"
+	pageOverview   = "overview"
+	pageMachines   = "machines"
+	pageMachine    = "machine"
+	pageNetworks   = "networks"
+	pagePackages   = "packages"
+	pageActivity   = "activity"
+	pageAppearance = "appearance"
+	pageSettings   = "settings"
 )
 
 const (
@@ -198,7 +199,18 @@ func (a *app) refresh() {
 
 func (a *app) content(c *ui.Context) {
 	a.flushToasts(c)
-	a.buildPage(c)
+	def := activeSkin()
+	t := c.Theme()
+	if skinAtmospheric(def.ID) {
+		// The workspace sits on the active skin's painted ground; widgets,
+		// cards and dialogs are drawn over it as usual.
+		pal := def.pal(t.Dark)
+		ui.Box(c).Fill().Draw(func(pt *ui.Painter, r ui.Rect) {
+			paintSkinAtmosphere(pt, r, def, pal, false)
+		}).Children(func() { a.buildPage(c) })
+	} else {
+		a.buildPage(c)
+	}
 	a.buildDialogs(c)
 	a.flushToasts(c)
 }

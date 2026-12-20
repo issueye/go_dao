@@ -8,7 +8,6 @@ import (
 	"github.com/oneo-me/onevra/source/components"
 	"github.com/oneo-me/onevra/source/icons/lucide"
 	"github.com/oneo-me/onevra/source/shells/sidebar"
-	"github.com/oneo-me/onevra/source/theme"
 )
 
 func (a *app) sidebarView(c *ui.Context) {
@@ -16,15 +15,17 @@ func (a *app) sidebarView(c *ui.Context) {
 	header := sidebar.HeaderHeight(c)
 	ui.Column(c).FillWidth().FillHeight().Padding(header+2, t.Space(3), t.Space(3), t.Space(3)).Gap(t.Space(3)).
 		Children(func() {
-			// A small brand block. The logo is drawn with the theme's
-			// accent; no external image asset is required to start.
+			// The brand block keeps Bowel's bright lime mark in both
+			// appearances, with an ink glyph on it; the deeper olive-lime of
+			// the light palette is reserved for controls on paper.
 			ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2.5)).Padding(t.Space(1), t.Space(1)).Children(func() {
-				ui.Box(c).Size(34, 34).Shrink(0).Center().Radius(10).Background(t.Accent).Children(func() {
-					components.Icon(c, lucide.Ship()).Size(19, 19).TextColor(t.AccentText)
+				ui.Box(c).Size(34, 34).Shrink(0).Center().Radius(10).Background(paperBrandLime).Children(func() {
+					components.Icon(c, lucide.Ship()).Size(19, 19).TextColor(ui.Hex("#151413"))
 				})
 				ui.Column(c).Gap(0).Children(func() {
-					components.Text(c, "Vessel").FontSize(t.Rem(1.3)).FontWeight(750).LetterSpacing(-0.2)
-					components.Text(c, "LINUX RUNTIME STUDIO").FontSize(t.Rem(.57)).FontWeight(650).
+					components.Text(c, "Vessel").FontSize(paperPx(t, paperTextTitle)).FontWeight(600).
+						LetterSpacing(-0.3).LineHeight(1.15)
+					components.Text(c, "LINUX RUNTIME STUDIO").FontSize(paperPx(t, paperTextLabel)).FontWeight(600).
 						LetterSpacing(1.15).TextColor(t.TextMuted).SingleLine()
 				})
 			})
@@ -50,6 +51,9 @@ func (a *app) sidebarView(c *ui.Context) {
 					})
 				})
 				components.SidebarSection(c, "系统", func() {
+					a.sidebarNavItem(c, "外观", lucide.Palette(), a.page == pageAppearance, "", func() {
+						a.openPage(pageAppearance)
+					})
 					a.sidebarNavItem(c, "设置", lucide.Settings(), a.page == pageSettings, "", func() {
 						a.openPage(pageSettings)
 					})
@@ -73,7 +77,9 @@ func (a *app) sidebarNavItem(c *ui.Context, label string, icon *ui.SVG, selected
 		func(c *ui.Context, size float32) {
 			tone := t.TextMuted
 			if selected {
-				tone = t.Accent
+				// Bowel marks the chosen row with a neutral tint and ink
+				// iconography, never with the lime accent.
+				tone = t.Text
 			}
 			components.Icon(c, icon).Size(size, size).TextColor(tone)
 		},
@@ -81,7 +87,7 @@ func (a *app) sidebarNavItem(c *ui.Context, label string, icon *ui.SVG, selected
 			if trailing == "" {
 				return
 			}
-			components.Text(c, trailing).FontSize(t.Rem(.78)).FontWeight(550).
+			components.Text(c, trailing).FontSize(paperPx(t, paperTextMeta)).FontWeight(500).
 				TextColor(t.TextMuted).Padding(0, t.Space(1))
 		})
 	if item.Clicked() {
@@ -96,28 +102,28 @@ func (a *app) sidebarFooter(c *ui.Context) {
 	box.Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 			a.dot(c, t.Success, 8)
-			components.Text(c, "go-linux 引擎").FontSize(t.Rem(.8)).FontWeight(600)
+			components.Text(c, "go-linux 引擎").FontSize(paperPx(t, paperTextMeta)).FontWeight(600)
 			ui.Spacer(c)
-			components.Text(c, "本地").FontSize(t.Rem(.7)).TextColor(t.TextMuted)
+			components.Text(c, "本地").FontSize(paperPx(t, paperTextLabel)).FontWeight(500).TextColor(t.TextMuted)
 		})
 		components.Text(c, fmt.Sprintf("进程内真实内核 · %s/%s", runtime.GOOS, runtime.GOARCH)).
-			FontSize(t.Rem(.68)).TextColor(t.TextMuted).Wrap()
-		components.Text(c, "无需 root · 无需守护进程").FontSize(t.Rem(.68)).TextColor(t.TextMuted).Wrap()
+			FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap()
+		components.Text(c, "无需 root · 无需守护进程").FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap()
 	})
 }
 
 func (a *app) contentTitle(c *ui.Context) {
 	t := c.Theme()
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-		components.Icon(c, a.currentPageIcon()).Size(15, 15).TextColor(t.TextMuted).Shrink(0)
-		components.Text(c, a.crumbText()).FontSize(t.Rem(.84)).FontWeight(550).TextColor(t.TextMuted).SingleLine()
+		components.Icon(c, a.currentPageIcon()).Size(16, 16).TextColor(t.TextMuted).Shrink(0)
+		components.Text(c, a.crumbText()).FontSize(paperPx(t, paperTextMeta)).FontWeight(500).TextColor(t.TextMuted).SingleLine()
 		ui.Spacer(c)
 		if n := a.runningCount(); n > 0 {
 			a.dot(c, t.Success, 7)
-			components.Text(c, fmt.Sprintf("%d 个实例运行中", n)).FontSize(t.Rem(.76)).TextColor(t.TextMuted).SingleLine()
+			components.Text(c, fmt.Sprintf("%d 个实例运行中", n)).FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).SingleLine()
 		} else {
 			a.dot(c, t.Success, 7)
-			components.Text(c, "引擎就绪").FontSize(t.Rem(.76)).TextColor(t.TextMuted).SingleLine()
+			components.Text(c, "引擎就绪").FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).SingleLine()
 		}
 	})
 }
@@ -139,6 +145,8 @@ func (a *app) crumbText() string {
 		return "打包"
 	case pageActivity:
 		return "动态"
+	case pageAppearance:
+		return "外观"
 	case pageSettings:
 		return "设置"
 	}
@@ -157,11 +165,10 @@ func (a *app) currentPageIcon() *ui.SVG {
 		return lucide.Package()
 	case pageActivity:
 		return lucide.Activity()
+	case pageAppearance:
+		return lucide.Palette()
 	case pageSettings:
 		return lucide.Settings()
 	}
 	return lucide.Ship()
 }
-
-// themeForFrame lets the tester and shell share Onevra's palette logic.
-func themeForFrame(c *ui.Context) *ui.Theme { return theme.Onevra(c) }

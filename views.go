@@ -20,6 +20,8 @@ func (a *app) buildPage(c *ui.Context) {
 		a.viewPackages(c)
 	case pageActivity:
 		a.viewActivity(c)
+	case pageAppearance:
+		a.viewAppearance(c)
 	case pageSettings:
 		a.viewSettings(c)
 	default:

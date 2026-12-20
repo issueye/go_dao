@@ -28,9 +28,9 @@ func (a *app) viewOverview(c *ui.Context) {
 			a.statCard(c, "全部实例", fmt.Sprintf("%d", len(a.state.Machines)), "已保存在本地工作区",
 				lucide.Container(), "accent")
 			a.statCard(c, "内部网络", fmt.Sprintf("%d", len(a.state.Networks)), "按实例名称互访",
-				lucide.Network(), "warning")
+				lucide.Network(), "accent")
 			a.statCard(c, "打包产物", fmt.Sprintf("%d", len(a.state.Artifacts)), "镜像 · 快照 · 运行时包",
-				lucide.Package(), "neutral")
+				lucide.Package(), "accent")
 		})
 
 		if len(a.state.Machines) == 0 {
@@ -56,14 +56,14 @@ func (a *app) overviewWelcome(c *ui.Context) {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(3)).Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 					a.dot(c, t.Accent, 7)
-					components.Text(c, "LOCAL-FIRST LINUX RUNTIME").FontSize(t.Rem(.7)).FontWeight(650).
-						LetterSpacing(1.2).TextColor(t.Accent)
+					components.Text(c, "LOCAL-FIRST LINUX RUNTIME").FontSize(paperPx(t, paperTextLabel)).FontWeight(600).
+						LetterSpacing(paperTrackKicker).TextColor(t.Accent)
 				})
-				components.Text(c, "在一台桌面应用里，\n运行真正的 Linux。").FontSize(t.Rem(2.15)).
-					FontWeight(700).LetterSpacing(-0.5).LineHeight(1.18).Wrap()
+				skinDisplay(components.Text(c, "在一台桌面应用里，\n运行真正的 Linux。").FontSize(paperPx(t, paperTextDisplay)).
+					FontWeight(600).LetterSpacing(paperTrackBig).LineHeight(1.2).Wrap(), t)
 				components.Text(c, "Vessel 用 go-linux 在本地进程中启动内嵌的真实 Linux 内核。"+
 					"无需 root、Docker 或虚拟机，就能创建实例、连接终端、管理网络并打包带走。").
-					FontSize(t.Rem(.95)).TextColor(t.TextMuted).Wrap()
+					FontSize(paperPx(t, paperTextBody)).TextColor(t.TextMuted).Wrap()
 				ui.Row(c).Gap(t.Space(2)).Wrap().Children(func() {
 					create := a.primaryButton(c, "创建第一台 Linux", lucide.Plus())
 					if create.Clicked() {
@@ -88,8 +88,8 @@ func (a *app) runtimeSpec(c *ui.Context) ui.Element {
 		ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2.25)).Children(func() {
 			a.iconTile(c, lucide.Cpu(), "accent", 34)
 			ui.Column(c).Gap(0).Children(func() {
-				components.Text(c, "go-linux").FontSize(t.Rem(1)).FontWeight(650)
-				components.Text(c, "Linux in a Go process").FontSize(t.Rem(.7)).TextColor(t.TextMuted).SingleLine()
+				components.Text(c, "go-linux").FontSize(paperPx(t, paperTextRow)).FontWeight(600)
+				components.Text(c, "Linux in a Go process").FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).SingleLine()
 			})
 		})
 		ui.Divider(c)
@@ -99,7 +99,7 @@ func (a *app) runtimeSpec(c *ui.Context) ui.Element {
 		ui.Divider(c)
 		ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
 			a.dot(c, t.Success, 6)
-			components.Text(c, "开箱即用 · 单文件可携带").FontSize(t.Rem(.74)).TextColor(t.TextMuted).SingleLine()
+			components.Text(c, "开箱即用 · 单文件可携带").FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).SingleLine()
 		})
 	})
 	return card
@@ -108,8 +108,8 @@ func (a *app) runtimeSpec(c *ui.Context) ui.Element {
 func runtimeFact(c *ui.Context, label, value string) ui.Element {
 	t := c.Theme()
 	return ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-		components.Text(c, label).FontSize(t.Rem(.75)).TextColor(t.TextMuted).Width(56).Shrink(0)
-		components.Text(c, value).FontSize(t.Rem(.82)).FontWeight(550).Grow(1).MinWidth(0).SingleLine()
+		components.Text(c, label).FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Width(56).Shrink(0)
+		components.Text(c, value).FontSize(paperPx(t, paperTextBody)).FontWeight(500).Grow(1).MinWidth(0).SingleLine()
 	})
 }
 
@@ -129,12 +129,13 @@ func (a *app) overviewCapabilities(c *ui.Context) {
 				Radius(t.Radius*1.5).Background(t.Surface).Border(1, t.Border)
 			card.Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Children(func() {
-					components.Text(c, it.step).FontSize(t.Rem(.74)).FontWeight(650).LetterSpacing(1).TextColor(t.Accent)
+					components.Text(c, it.step).FontSize(paperPx(t, paperTextLabel)).FontWeight(600).
+						LetterSpacing(paperTrackKicker).TextColor(t.Accent)
 					ui.Spacer(c)
-					components.Icon(c, it.icon).Size(19, 19).TextColor(t.TextMuted)
+					components.Icon(c, it.icon).Size(18, 18).TextColor(t.TextMuted)
 				})
-				components.Text(c, it.title).FontSize(t.Rem(1)).FontWeight(650)
-				components.Text(c, it.description).FontSize(t.Rem(.82)).TextColor(t.TextMuted).Wrap()
+				components.Text(c, it.title).FontSize(paperPx(t, paperTextRow)).FontWeight(600)
+				components.Text(c, it.description).FontSize(paperPx(t, paperTextBody)).TextColor(t.TextMuted).Wrap()
 			})
 		}
 	})
@@ -146,7 +147,7 @@ func (a *app) overviewInstances(c *ui.Context) {
 	p := panel(c)
 	p.Children(func() {
 		sectionHeading(c, "实例", fmt.Sprintf("%d 个实例 · %d 个正在运行", len(a.state.Machines), running), func() {
-			viewAll := components.Button(c, "查看全部", components.ButtonGhost).Label("查看全部实例")
+			viewAll := paperButton(c, "查看全部", nil, components.ButtonGhost).Label("查看全部实例")
 			if viewAll.Clicked() {
 				a.openPage(pageMachines)
 			}
@@ -162,7 +163,7 @@ func (a *app) overviewInstances(c *ui.Context) {
 		}
 		if len(a.state.Machines) > shown {
 			components.Text(c, fmt.Sprintf("还有 %d 个实例，在「实例」页查看全部。", len(a.state.Machines)-shown)).
-				FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+				FontSize(paperPx(t, paperTextBody)).TextColor(t.TextMuted)
 		}
 	})
 }
@@ -173,7 +174,7 @@ func (a *app) overviewInstanceRow(c *ui.Context, m core.MachineSpec) {
 	running := st.Running
 	tone := "neutral"
 	if running {
-		tone = "accent"
+		tone = "success"
 	}
 	row := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(3)).Padding(t.Space(3.25)).
 		Radius(t.Radius*1.4).Background(t.Background).Border(1, t.Border).Key("overview-machine-" + m.ID)
@@ -181,7 +182,7 @@ func (a *app) overviewInstanceRow(c *ui.Context, m core.MachineSpec) {
 		a.iconTile(c, lucide.Container(), tone, 38)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(1.25)).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1.75)).Wrap().Children(func() {
-				components.Text(c, m.Name).FontSize(t.Rem(1.02)).FontWeight(650).SingleLine()
+				components.Text(c, m.Name).FontSize(paperPx(t, paperTextRow)).FontWeight(600).SingleLine()
 				a.statusBadge(c, running)
 				if m.IPAddress != "" {
 					a.overviewIPBadge(c, m.IPAddress)
@@ -236,24 +237,25 @@ func (a *app) overviewIPBadge(c *ui.Context, ip string) ui.Element {
 	t := c.Theme()
 	return ui.Row(c).AlignItems(ui.Center).Gap(t.Space(.5)).Padding(t.Space(.25), t.Space(.5), t.Space(.25), t.Space(1.25)).
 		Radius(t.Radius).Background(t.Surface).Border(1, t.Border).Children(func() {
-		components.Text(c, "IP").FontSize(t.Rem(.64)).FontWeight(700).LetterSpacing(.4).TextColor(t.TextMuted)
-		components.Text(c, ip).Font("monospace").FontSize(t.Rem(.78)).FontWeight(600).TextColor(t.Text)
+		components.Text(c, "IP").FontSize(paperPx(t, paperTextLabel)).FontWeight(600).LetterSpacing(paperTrackLabel).TextColor(t.TextMuted)
+		components.Text(c, ip).Font(paperMono).FontSize(paperPx(t, paperTextMeta)).FontWeight(500).TextColor(t.Text)
 		a.copyIPButton(c, ip)
 	})
 }
 
 func (a *app) overviewActivityPanel(c *ui.Context) {
+	t := c.Theme()
 	p := panel(c)
 	p.Children(func() {
 		sectionHeading(c, "最近动态", "工作区里最近发生的事。", func() {
-			b := components.Button(c, "全部动态", components.ButtonGhost)
+			b := paperButton(c, "全部动态", nil, components.ButtonGhost)
 			if b.Clicked() {
 				a.openPage(pageActivity)
 			}
 		})
 		if len(a.state.Activity) == 0 {
 			components.Text(c, "还没有动态。创建实例或修改网络后，记录会出现在这里。").
-				FontSize(c.Theme().Rem(.84)).TextColor(c.Theme().TextMuted).Wrap()
+				FontSize(paperPx(t, paperTextBody)).TextColor(t.TextMuted).Wrap()
 			return
 		}
 		n := min(5, len(a.state.Activity))
@@ -277,7 +279,7 @@ func (a *app) overviewRuntimePanel(c *ui.Context) {
 			bullet(c, "每台实例拥有独立内核、进程和文件系统。")
 			if a.runningCount() > 0 {
 				best := a.fastestBoot()
-				components.Text(c, "最近启动 "+best).FontSize(t.Rem(.74)).TextColor(t.TextMuted)
+				components.Text(c, "最近启动 "+best).FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted)
 			}
 		})
 	})

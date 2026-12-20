@@ -48,8 +48,8 @@ func (a *app) viewMachines(c *ui.Context) {
 			box.AlignItems(ui.Center).Gap(t.Space(2)).Padding(t.Space(8))
 			box.Children(func() {
 				components.Text(c, "没有符合筛选条件的实例").FontWeight(600)
-				components.Text(c, "试试其他关键词，或清除筛选查看全部。").FontSize(t.Rem(.84)).TextColor(t.TextMuted)
-				clear := components.Button(c, "清除筛选", components.ButtonOutline)
+				components.Text(c, "试试其他关键词，或清除筛选查看全部。").FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted)
+				clear := paperButton(c, "清除筛选", nil, components.ButtonOutline)
 				if clear.Clicked() {
 					a.machineQuery = ""
 					a.machineFilter = 0
@@ -66,9 +66,9 @@ func (a *app) viewMachines(c *ui.Context) {
 		listPanel.Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(3)).Padding(t.Space(1.5), t.Space(3)).Children(func() {
 				ui.Box(c).Width(38).Shrink(0)
-				components.Text(c, fmt.Sprintf("实例 · %d", len(list))).FontSize(t.Rem(.78)).FontWeight(650).
+				components.Text(c, fmt.Sprintf("实例 · %d", len(list))).FontSize(paperPx(t, paperTextLabel)).FontWeight(600).
 					TextColor(t.TextMuted).Grow(1)
-				components.Text(c, "实时资源 · 操作").FontSize(t.Rem(.78)).FontWeight(650).TextColor(t.TextMuted)
+				components.Text(c, "实时资源 · 操作").FontSize(paperPx(t, paperTextLabel)).FontWeight(600).TextColor(t.TextMuted)
 			})
 			ui.Divider(c)
 			for i := range list {
@@ -118,7 +118,7 @@ func (a *app) machineListRow(c *ui.Context, m core.MachineSpec) {
 		a.iconTile(c, lucide.Container(), tone, 40)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(1.25)).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1.75)).Wrap().Children(func() {
-				components.Text(c, m.Name).FontSize(t.Rem(1.04)).FontWeight(650).SingleLine()
+				components.Text(c, m.Name).FontSize(paperPx(t, paperTextRow)).FontWeight(600).SingleLine()
 				a.statusBadge(c, running)
 				if m.IPAddress != "" {
 					a.overviewIPBadge(c, m.IPAddress)
@@ -139,7 +139,7 @@ func (a *app) machineListRow(c *ui.Context, m core.MachineSpec) {
 				}
 				machineMeta(c, lucide.Plug(), ports)
 				machineMeta(c, lucide.Cpu(), jitLabel(m.JIT))
-				components.Text(c, "创建于 "+formatRelative(m.CreatedAt)).FontSize(t.Rem(.74)).TextColor(t.TextMuted).SingleLine()
+				components.Text(c, "创建于 "+formatRelative(m.CreatedAt)).FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).SingleLine()
 			})
 			if running {
 				usageStrip(c, st.Usage)
@@ -175,7 +175,7 @@ func machineMeta(c *ui.Context, icon *ui.SVG, text string) ui.Element {
 	t := c.Theme()
 	return ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
 		components.Icon(c, icon).Size(15, 15).TextColor(t.TextMuted).Shrink(0)
-		components.Text(c, text).FontSize(t.Rem(.78)).TextColor(t.TextMuted).SingleLine()
+		components.Text(c, text).FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).SingleLine()
 	})
 }
 
@@ -183,7 +183,7 @@ func (a *app) machineIPMeta(c *ui.Context, ip string) ui.Element {
 	t := c.Theme()
 	return ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 		components.Icon(c, lucide.Globe()).Size(15, 15).TextColor(t.TextMuted).Shrink(0)
-		components.Text(c, ip).Font("monospace").FontSize(t.Rem(.78)).FontWeight(550).TextColor(t.TextMuted).SingleLine()
+		components.Text(c, ip).Font(paperMono).FontSize(paperPx(t, paperTextLabel)).FontWeight(500).TextColor(t.TextMuted).SingleLine()
 		a.copyIPButton(c, ip)
 	})
 }

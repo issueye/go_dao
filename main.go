@@ -10,7 +10,6 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/oneo-me/onevra/source/components"
 	"github.com/oneo-me/onevra/source/shells/sidebar"
-	"github.com/oneo-me/onevra/source/theme"
 
 	"vessel/internal/core"
 )
@@ -87,7 +86,7 @@ func bootstrap() (*app, error) {
 	}
 	a := newApp(st, store, mgr)
 	a.setTheme = func(value string) { mygo.Theme.SetSource(mygo.ThemeSource(value)) }
-	mygo.Theme.SetSource(mygo.ThemeSource(a.state.Appearance))
+	mygo.Theme.SetSource(mygo.ThemeSource(a.effectiveAppearance()))
 	if loadErr != nil {
 		a.loadErr = loadErr.Error()
 		a.toast(components.ToastError, "工作区读取失败", loadErr.Error())
@@ -107,7 +106,7 @@ func bootstrap() (*app, error) {
 		LeftMinWidth:       212,
 		LeftMaxWidth:       310,
 		StateKey:           "vessel-main-window",
-		Theme:              theme.Onevra,
+		Theme:              a.themeForFrame,
 		Left:               a.sidebarView,
 		Content:            a.content,
 		ContentTitle:       a.contentTitle,

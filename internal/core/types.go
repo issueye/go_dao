@@ -21,6 +21,10 @@ const (
 	// another local service.
 	DefaultMCPPort = 47821
 
+	// DefaultSkin is Bowel's default "paper" (纸墨) skin, the workspace's
+	// appearance until another built-in skin is chosen.
+	DefaultSkin = "paper"
+
 	StateVersion = 5
 
 	KindImage    = "image"
@@ -34,6 +38,11 @@ const (
 type State struct {
 	Version    int    `json:"version"`
 	Appearance string `json:"appearance"`
+	// Skin is the built-in appearance pack the interface is drawn in
+	// (Bowel's paper, broadsheet, phosphor, ...). Empty or unknown ids
+	// normalize to paper. A single-palette skin decides its own light/dark
+	// appearance; Appearance remains the preference for two-palette skins.
+	Skin string `json:"skin"`
 	// Registry is the optional Docker Hub pull/mirror address passed to
 	// oci.Pull. Empty uses the official registry-1.docker.io endpoint.
 	Registry     string        `json:"registry,omitempty"`

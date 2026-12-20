@@ -27,6 +27,10 @@ license texts under `resources/licenses/`:
 | Onevra | MIT | `resources/licenses/onevra-LICENSE.txt` and `onevra-components-MyGo-LICENSE.txt` |
 | MyGo terminal plugin / libghostty-vt (Ghostty) | MIT | https://github.com/egoist/mygo · https://github.com/ghostty-org/ghostty |
 | Lucide icons | ISC / MIT | `resources/licenses/lucide-LICENSE.txt` |
+| Raise Sans 界面字体（取自 Bowel 的随附字体） | SIL OFL 1.1 | `resources/fonts/RaiseSans.ttf` · 版权与许可证见 `resources/fonts/Raise Sans License.txt` |
+| IBM Plex Mono 等宽字体（Regular / Medium / SemiBold / Bold） | SIL OFL 1.1 | `resources/fonts/IBMPlexMono-*.ttf` · 版权与许可证见 `resources/fonts/IBM Plex Mono License.txt` |
+| Jost 展示字体（Medium / SemiBold / Bold，供 The Machine 等皮肤的大字使用） | SIL OFL 1.1 | `resources/fonts/Jost-*.ttf` · 版权与许可证见 `resources/fonts/Jost License.txt` |
+| Bowel 内置皮肤数据（17 套 `skin.json` 的配色与外观参数，非 Bowel 程序代码） | MIT（各皮肤包文件内声明） | `resources/skins/` · 原件来自 https://github.com/21stware/bowel 的 `skins/`，版权与许可见 `resources/skins/NOTICE.txt` |
 | curl 8.24.0 (stunnel/static-curl, aarch64 musl) | curl MIT；OpenSSL、nghttp2、ngtcp2、nghttp3、c-ares、zstd、brotli、libssh2、libidn2、libunistring、libpsl、zlib-ng、CA bundle 等各自许可证 | `resources/licenses/curl/` · https://github.com/stunnel/static-curl/releases/tag/8.24.0 |
 
 `third_party/go-linux/` is a source fork of the upstream commit named in

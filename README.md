@@ -25,6 +25,7 @@ Vessel 是一个使用 **Go + MyGo + Onevra** 构建的本地 Linux 运行时管
 | **打包** | 拉取并转换 `linux/arm64` OCI 镜像；用 Vesselfile（类 Dockerfile 文本配方）构建新镜像；导出 `.img` 转换镜像；为运行中的实例创建 `.snap` 完整内存快照；生成可导入的 `.vesselpack` 运行时包（配置 + 可选镜像）。 |
 | **MCP 服务** | 内置本地 Model Context Protocol 服务（默认 `http://127.0.0.1:47821/mcp`，Streamable HTTP，仅回环）。AI 客户端可通过 28 个工具查看实例与实时资源、创建/启停/删除 Linux、执行命令、管理网络与出站防火墙、发布端口、映射文件夹、拉取/导出镜像、用 Vesselfile 构建并从构建启动，以及生成快照和运行时包。设置页可启停、改端口并查看状态。详见 [MCP 服务文档](docs/mcp.md)。 |
 | **工作区** | 实例、网络、动态、产物与外观设置自动持久化到本地 `state.json`；重启应用后可以再次启动已保存的实例。 |
+| **皮肤与外观** | 完整的皮肤库：「系统 → 外观」以四列卡片陈列 Bowel 的全部 **17 套内置皮肤**（纸墨、报刊、荧光屏、霓虹、蓝图、樱、山水、青瓷、敦煌、暮色、极光、黑曜、孔版、黑客军团、The Machine、Samaritan、圣诞）。每张卡片是用目标皮肤自己的色板、字体、圆角与背景氛围画出的 Vessel 实时缩影；点选后整个工作区、对话框与终端配色立即切换，选择保存到 `state.json`。十套同时有浅色/深色纸面，七套固定深色；高对比度与文字缩放自动跟随系统。见[皮肤功能说明](docs/design/bowel-skins.md)与[纸墨主题分析](docs/design/bowel-paper-theme.md)。 |
 | **其他** | 系统托盘图标与动态菜单、关闭窗口最小化到托盘、单实例运行、活动记录、产物在文件夹中显示、浅色/深色/跟随系统、可调整宽度的网络列表、错误内联反馈与 Toast、复制路径与 IP 等。 |
 
 ### 界面截图
@@ -441,7 +442,22 @@ go-linux 构建版本绑定（当前固定为 `v0.1.2-0.20261214005452-3d98a3e2f
 
 ### 6. 设置
 
-- 外观：跟随系统 / 浅色 / 深色（Onevra 暖色主题；设置随工作区保存）。
+- **皮肤库**：侧栏「系统 → 外观」或设置页的「浏览皮肤」进入外观页。十七套 Bowel 内置
+  皮肤按图库顺序排成四列卡片；预览里的三颗小胶囊、「Vessel」大字与十四根路由色均衡条
+  都由该皮肤自己的 `paper/card/ink/route/glow` 与展示字体现场绘制。选中卡片有强调色描边，
+  固定深色的皮肤标有「仅深色」。点一下即可切换整个界面：配色、正文与展示字体、圆角
+  系数、强调色与计算出的按钮墨色、大字/主按钮的辉光、背景氛围与终端配色都会跟随。
+  ![皮肤库：纸墨为当前皮肤](docs/screenshots/25-appearance-gallery.png)
+- **纸墨（默认）**：暖白纸与暖石墨两套纸面、墨色文字、半透明细线，以及只留给主操作、
+  打开的开关、进度与焦点的青柠强调色（浅色纸面收敛为较深的橄榄青柠并配深色文字，
+  深色石墨上是明亮青柠配深橄榄文字）。报刊、樱、山水等有两套纸面；荧光屏、霓虹、暮色、
+  极光、黑曜、黑客军团与 The Machine 固定为深色。终端在任何皮肤下都保持深色，并取当前
+  皮肤的深色调色板。高对比度与文字缩放自动跟随系统。
+- **明暗偏好**：设置页与外观页都可在「跟随系统 / 浅色 / 深色」间选择。固定深色的皮肤
+  会忽略显示偏好但记住选择，切回报刊、纸墨等双外观皮肤时恢复。皮肤与偏好都保存在当前
+  工作区。功能说明、十七套对照表与全部预览见
+  [docs/design/bowel-skins.md](docs/design/bowel-skins.md)；纸墨的令牌与设计原则见
+  [docs/design/bowel-paper-theme.md](docs/design/bowel-paper-theme.md)。
 - MCP 服务：查看运行状态与 Streamable HTTP 端点、启用/停用、修改端口（默认 `47821`）、复制客户端地址；详见下文。
 - 查看工作区、镜像缓存、产物目录，一键复制路径或打开目录。
 - 查看运行时组件版本、GPL 提示与第三方许可证。
@@ -504,6 +520,11 @@ Streamable HTTP 的 AI 客户端直接操作当前工作区里的真实 Linux �
 ├── .gitignore                                # 本地开发数据、构建产物与暂存 .img 的忽略规则
 ├── README.md                                 # 项目说明（本文件）
 ├── main.go                                   # MyGo App 生命周期、单实例锁、工作区 bootstrap 与 Shell 窗口
+├── fonts.go                                  # 内嵌并注册 Raise Sans、IBM Plex Mono 与 Jost（SIL OFL 1.1）
+├── theme_paper.go                            # 纸墨参考令牌、通用字号/字重/圆角与默认主题入口
+├── theme_skins.go                            # 17 套皮肤注册表：解析内嵌皮肤包、取墨算法、skinTheme 映射、大字光晕
+├── theme_active.go                           # 当前皮肤安装、固定深色的原生外观同步与 setSkin
+├── skin_art.go                               # 各皮肤的静态程序化背景氛围（同时用于卡片预览）
 ├── app.go                                    # app 状态、UI 线程绑定、带 key 去重的后台 job、Toast 与状态保存
 ├── actions.go                                # 实例、网络、出站规则、端口、镜像缓存与外观的界面动作
 ├── actions_builds.go                         # Vesselfile 构建配方/构建记录对话框与构建任务
@@ -523,10 +544,11 @@ Streamable HTTP 的 AI 客户端直接操作当前工作区里的真实 Linux �
 ├── views_terminal.go                         # 「连接终端」页签、快捷命令与连接状态
 ├── views_activity.go                         # 动态页与按类型过滤
 ├── views_settings.go                         # 设置页：外观、MCP 服务、工作区路径与许可证
+├── views_skins.go                            # 外观页：皮肤库卡片墙、实时缩影与明暗偏好面板
 ├── dialogs.go                                # 新建实例、规则、端口、网络与删除确认对话框
 ├── dialogs_builds.go                         # 新建 Vesselfile 对话框
 ├── dialogs_mounts.go                         # 添加/编辑文件夹映射对话框
-├── widgets.go                                # Onevra 组件封装：面板、按钮、徽标、资源条与格式化
+├── widgets.go                                # 跟随皮肤的自绘部件与 Onevra 封装：面板、标题、按钮、图标底、资源条与格式化
 ├── sidebar.go                                # Shell 侧栏导航、标题与计数
 ├── tray.go                                   # 托盘图标、动态托盘菜单与隐藏到托盘
 ├── mcp_service.go                            # MCP 监听生命周期、设置保存与端口失败回滚
@@ -570,7 +592,9 @@ Streamable HTTP 的 AI 客户端直接操作当前工作区里的真实 Linux �
 ├── docs/                                     # 文档与无头渲染的界面截图
 │   ├── mcp.md                                # MCP 连接、协议、工具参考、工作流与安全说明
 │   ├── design/vesselfile.md                  # Vesselfile v1 设计说明
-│   └── screenshots/                          # README 引用的界面预览图
+│   ├── design/bowel-paper-theme.md           # Bowel 默认主题分析及其在 Vessel 的落地对照
+│   ├── design/bowel-skins.md                 # 皮肤功能：17 套皮肤、解析规则、背景氛围、切换与持久化
+│   └── screenshots/                          # 界面预览；skins/ 为 17 套皮肤应用到工作区的图鉴
 ├── examples/http-server/                     # 可运行的 Vesselfile HTTP 服务示例（Vesselfile + README）
 ├── third_party/go-linux/FORK.md              # 本地 go-linux 兼容分支（挂载 guest 属主等）的改动说明
 ├── ui_*_test.go                              # ui.NewTester 无头 UI 测试 + 预览渲染
@@ -582,7 +606,7 @@ Streamable HTTP 的 AI 客户端直接操作当前工作区里的真实 Linux �
 ├── go.sum                                    # 依赖校验和锁定
 ├── LICENSE                                   # Vessel 自身源代码的 MIT 许可证
 ├── THIRD-PARTY.md                            # 第三方组件声明与 GPL 提示
-└── resources/                                # 图标、THIRD-PARTY.md、许可证文本与 images/ 说明
+└── resources/                                # 图标、第三方声明、许可证、fonts/ 三族字体、skins/ 17 套 MIT 皮肤数据与 images/ 说明
 ```
 
 ### 运行时分层

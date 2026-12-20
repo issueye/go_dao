@@ -34,16 +34,16 @@ func (a *app) machineMountsTab(c *ui.Context, m *core.MachineSpec, st core.Runti
 				}
 			})
 		components.Text(c, "映射只在实例运行时存在。Linux 内路径是绝对路径（例如 /work）；添加、修改或移除后需要重启实例。").
-			FontSize(t.Rem(.84)).TextColor(t.TextMuted).Wrap()
+			FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Wrap()
 
 		if len(m.Mounts) == 0 {
 			empty := ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).
 				Padding(t.Space(6)).Radius(t.Radius).Background(t.Background).Border(1, t.Border)
 			empty.Children(func() {
 				a.iconTile(c, lucide.FolderOpen(), "accent", 44)
-				components.Text(c, "还没有文件夹映射").FontSize(t.Rem(.95)).FontWeight(600)
+				components.Text(c, "还没有文件夹映射").FontSize(paperPx(t, paperTextRow)).FontWeight(600)
 				components.Text(c, "点击「添加文件夹映射」，选择一个宿主机目录并指定它在 Linux 中的绝对路径。未映射的宿主文件对实例不可见。").
-					FontSize(t.Rem(.82)).TextColor(t.TextMuted).TextAlign(ui.Center).
+					FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).TextAlign(ui.Center).
 					MaxWidth(t.Space(110)).Wrap()
 			})
 		} else {
@@ -52,7 +52,7 @@ func (a *app) machineMountsTab(c *ui.Context, m *core.MachineSpec, st core.Runti
 				a.mountRow(c, m, mt)
 			}
 			components.Text(c, fmt.Sprintf("共 %d 个映射。在终端里运行 `ls %s` 查看内容。", len(mounts), mounts[0].GuestPath)).
-				FontSize(t.Rem(.78)).TextColor(t.TextMuted).Wrap()
+				FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap()
 		}
 
 		ui.Divider(c)
@@ -82,7 +82,7 @@ func (a *app) mountRow(c *ui.Context, m *core.MachineSpec, mt core.MountSpec) {
 		a.iconTile(c, lucide.FolderOpen(), tone, 36)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(.8)).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-				components.Text(c, mt.GuestPath).Font("monospace").FontSize(t.Rem(.92)).
+				components.Text(c, mt.GuestPath).Font(paperMono).FontSize(paperPx(t, paperTextRow)).
 					FontWeight(600).SingleLine()
 				components.Badge(c, badge, components.BadgeOptions{Tone: badgeTone})
 			})
@@ -90,7 +90,7 @@ func (a *app) mountRow(c *ui.Context, m *core.MachineSpec, mt core.MountSpec) {
 			if mt.Owner != "" {
 				hostLine += "  ·  guest 属主 " + mt.Owner
 			}
-			components.Text(c, hostLine).Font("monospace").FontSize(t.Rem(.76)).
+			components.Text(c, hostLine).Font(paperMono).FontSize(paperPx(t, paperTextLabel)).
 				TextColor(t.TextMuted).SingleLine().Ellipsis("…")
 		})
 		open := components.IconButton(c, lucide.FolderOpen(), "打开宿主文件夹", components.IconButtonPlain)

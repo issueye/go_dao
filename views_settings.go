@@ -20,15 +20,27 @@ func (a *app) viewSettings(c *ui.Context) {
 
 		appearance := panel(c)
 		appearance.Children(func() {
-			sectionHeading(c, "外观", "Onevra 的暖色主题会随系统浅色 / 深色设置切换；高对比度与文字缩放自动跟随系统。", nil)
+			sectionHeading(c, "外观", "当前皮肤："+skinByID(a.currentSkinID()).name()+"。内置 Bowel 的十七套皮肤，覆盖纸墨、报刊、荧光屏、霓虹等；每套皮肤决定整个界面的配色、字体、圆角与质感。", func() {
+				lib := a.secondaryButton(c, "浏览皮肤", lucide.SwatchBook())
+				if lib.Clicked() {
+					a.openPage(pageAppearance)
+				}
+			})
 			idx := appearanceIndex(a.state.Appearance)
 			before := idx
 			components.Tabs(c, &idx, components.TabsSegmented, "跟随系统", "浅色", "深色")
 			if idx != before {
 				a.setAppearance([]string{"system", "light", "dark"}[idx])
 			}
-			components.Text(c, "外观偏好会立即生效，并保存到当前工作区。").
-				FontSize(t.Rem(.8)).TextColor(t.TextMuted).Wrap()
+			note := "浅色与深色偏好对同时提供两套纸面的皮肤生效；固定深色的皮肤（如霓虹、暮色、极光）始终按自己的深色纸面绘制。外观偏好会立即生效，并保存到当前工作区。"
+			switch skinByID(a.currentSkinID()).fixed() {
+			case "dark":
+				note = "当前皮肤「" + skinByID(a.currentSkinID()).name() + "」是固定深色，始终按深色纸面绘制；这里的偏好会被记住，切回纸墨等双外观皮肤后生效。"
+			case "light":
+				note = "当前皮肤「" + skinByID(a.currentSkinID()).name() + "」是固定浅色，始终按浅色纸面绘制；这里的偏好会被记住，切回双外观皮肤后生效。"
+			}
+			components.Text(c, note).
+				FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Wrap()
 		})
 
 		registry := panel(c)
@@ -49,7 +61,7 @@ func (a *app) viewSettings(c *ui.Context) {
 			})
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Wrap().Children(func() {
 				components.Text(c, "当前生效："+registryAddressLabel(a.engine.Registry())).
-					Font("monospace").FontSize(t.Rem(.78)).TextColor(t.TextMuted).Grow(1).MinWidth(0).Wrap()
+					Font(paperMono).FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Grow(1).MinWidth(0).Wrap()
 				reset := a.secondaryButton(c, "恢复官方地址", lucide.RotateCcw())
 				reset.Disabled(strings.TrimSpace(a.state.Registry) == "")
 				if reset.Clicked() {
@@ -60,7 +72,7 @@ func (a *app) viewSettings(c *ui.Context) {
 				notice(c, "danger", "无法保存 OCI 拉取地址", a.registryErr, nil)
 			}
 			components.Text(c, "支持 host[:port] 或 http(s)://host[:port][/路径前缀]；裸主机默认 HTTPS，localhost / 127.0.0.1 默认 HTTP。只重定向 Docker Hub 引用（alpine:3.22、docker.io/...），显式指定其他注册表的引用（如 ghcr.io/...）仍直连。设置立即对拉取镜像、Vesselfile 的 FROM 和缓存缺失时的启动补拉生效。").
-				FontSize(t.Rem(.78)).TextColor(t.TextMuted).Wrap()
+				FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap()
 		})
 
 		mcpStatus := a.mcpStatus()
@@ -101,7 +113,7 @@ func (a *app) viewSettings(c *ui.Context) {
 			})
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Wrap().Children(func() {
 				components.Text(c, "Streamable HTTP 端点："+mcpEndpoint).
-					Font("monospace").FontSize(t.Rem(.8)).FontWeight(550).TextColor(t.TextMuted).Grow(1).MinWidth(0).Wrap()
+					Font(paperMono).FontSize(paperPx(t, paperTextMeta)).FontWeight(500).TextColor(t.TextMuted).Grow(1).MinWidth(0).Wrap()
 				copyEndpoint := a.secondaryButton(c, "复制 MCP 地址", lucide.Copy())
 				if copyEndpoint.Clicked() {
 					c.WriteClipboard(mcpEndpoint)
@@ -116,16 +128,16 @@ func (a *app) viewSettings(c *ui.Context) {
 			}
 			if mcpStatus.Running {
 				components.Text(c, "服务运行中 · 仅监听本机回环 127.0.0.1 · 无内置身份认证，请勿把端口转发给不可信来源。").
-					FontSize(t.Rem(.78)).TextColor(t.TextMuted).Wrap()
+					FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap()
 			} else if !a.state.MCP.Enabled {
 				components.Text(c, "服务已停用。修改开关或端口后点击「保存 MCP 设置」立即生效，并持久化到工作区。").
-					FontSize(t.Rem(.78)).TextColor(t.TextMuted).Wrap()
+					FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap()
 			} else if mcpStatus.Error == "" {
 				components.Text(c, "服务尚未启动。点击「保存 MCP 设置」重试启动。").
-					FontSize(t.Rem(.78)).TextColor(t.TextMuted).Wrap()
+					FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap()
 			}
 			components.Text(c, "在 MCP 客户端中填写上面的端点即可连接；服务只在 Vessel 运行时可用，关闭窗口隐藏到托盘时会继续提供服务。修改端口后需让客户端同步更新地址。详细工具说明见仓库 docs/mcp.md；模型也可读取资源 vessel://guide。").
-				FontSize(t.Rem(.78)).TextColor(t.TextMuted).Wrap()
+				FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap()
 		})
 
 		paths := panel(c)
@@ -139,7 +151,7 @@ func (a *app) viewSettings(c *ui.Context) {
 				if open.Clicked() {
 					a.openLocalPath(a.engine.Options().ArtifactsDir)
 				}
-				stateFile := components.Button(c, "查看状态文件", components.ButtonGhost)
+				stateFile := paperButton(c, "查看状态文件", nil, components.ButtonGhost)
 				if stateFile.Clicked() {
 					a.openLocalPath(a.store.Path)
 				}
@@ -159,7 +171,7 @@ func (a *app) viewSettings(c *ui.Context) {
 			})
 			ui.Divider(c)
 			components.Text(c, "客户机始终是模拟的 arm64 处理器，因此镜像必须包含 linux/arm64 变体。").
-				FontSize(t.Rem(.84)).TextColor(t.TextMuted).Wrap()
+				FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Wrap()
 		})
 
 		gpl := panel(c)
@@ -168,11 +180,11 @@ func (a *app) viewSettings(c *ui.Context) {
 			notice(c, "warning", "go-linux 内嵌的 Linux 内核与 BusyBox 使用 GPL-2.0-only",
 				"使用 Vessel 不分发二进制时通常没有额外义务；向他人分发构建产物前，请先满足 GPL-2.0 的源码提供等要求，并完成法务确认。", nil)
 			ui.Row(c).Gap(t.Space(2)).Children(func() {
-				repo := components.Button(c, "查看 go-linux 源码", components.ButtonOutline)
+				repo := paperButton(c, "查看 go-linux 源码", nil, components.ButtonOutline)
 				if repo.Clicked() {
 					a.openURL("https://github.com/goccy/go-linux")
 				}
-				license := components.Button(c, "查看许可证说明", components.ButtonGhost)
+				license := paperButton(c, "查看许可证说明", nil, components.ButtonGhost)
 				if license.Clicked() {
 					a.openThirdPartyNotice()
 				}
@@ -197,8 +209,8 @@ func (a *app) settingsPathRow(c *ui.Context, label, path string) {
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Padding(t.Space(2.25), t.Space(3)).
 		Radius(t.Radius).Background(t.Background).Border(1, t.Border).Children(func() {
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-			components.Text(c, label).FontSize(t.Rem(.76)).FontWeight(600)
-			components.Text(c, path).Font("monospace").FontSize(t.Rem(.74)).TextColor(t.TextMuted).Wrap()
+			components.Text(c, label).FontSize(paperPx(t, paperTextLabel)).FontWeight(600)
+			components.Text(c, path).Font(paperMono).FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap()
 		})
 		copyButton := components.IconButton(c, lucide.Copy(), "复制"+label+"路径", components.IconButtonPlain)
 		if copyButton.Clicked() {

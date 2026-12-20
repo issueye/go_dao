@@ -34,21 +34,21 @@ func (a *app) viewMachine(c *ui.Context) {
 			if back.Clicked() {
 				a.openPage(pageMachines)
 			}
-			components.Text(c, "实例").FontSize(t.Rem(.82)).TextColor(t.TextMuted)
-			components.Text(c, "/").FontSize(t.Rem(.82)).TextColor(t.TextMuted)
-			components.Text(c, m.Name).FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+			components.Text(c, "实例").FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted)
+			components.Text(c, "/").FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted)
+			components.Text(c, m.Name).FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted)
 		})
 
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(3)).Children(func() {
 			a.iconTile(c, lucide.Container(), "accent", 48)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(1)).Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-					components.Text(c, m.Name).FontSize(t.Rem(1.85)).FontWeight(700).SingleLine()
+					skinDisplay(components.Text(c, m.Name).FontSize(paperPx(t, paperTextPage)).FontWeight(600).SingleLine(), t)
 					a.statusBadge(c, running)
 				})
 				components.Text(c, fmt.Sprintf("%s · %s · 创建于 %s", m.ImageText(),
 					a.networkDisplay(m.NetworkID), formatTimestamp(m.CreatedAt))).
-					FontSize(t.Rem(.82)).TextColor(t.TextMuted).SingleLine()
+					FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).SingleLine()
 			})
 
 			if busy {
@@ -160,9 +160,9 @@ func (a *app) machineStartupPanel(c *ui.Context, st core.RuntimeStatus) {
 				}
 			}
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-				components.Text(c, "输出").FontSize(t.Rem(.78)).FontWeight(600).TextColor(t.TextMuted)
+				components.Text(c, "输出").FontSize(paperPx(t, paperTextLabel)).FontWeight(600).TextColor(t.TextMuted)
 				ui.Spacer(c)
-				copyOutput := components.Button(c, "复制输出", components.ButtonGhost).FontSize(t.Rem(.74))
+				copyOutput := paperButton(c, "复制输出", nil, components.ButtonGhost).FontSize(paperPx(t, paperTextLabel))
 				copyOutput.Disabled(outputText == "")
 				if copyOutput.Clicked() {
 					c.WriteClipboard(outputText)
@@ -172,7 +172,7 @@ func (a *app) machineStartupPanel(c *ui.Context, st core.RuntimeStatus) {
 			out := ui.Column(c).FillWidth().Padding(t.Space(2.5)).Radius(t.Radius).
 				Background(t.Background).Border(1, t.Border)
 			out.Children(func() {
-				components.Text(c, preview).Font("monospace").FontSize(t.Rem(.78)).TextColor(t.Text).Selectable().Wrap()
+				components.Text(c, preview).Font(paperMono).FontSize(paperPx(t, paperTextLabel)).TextColor(t.Text).Selectable().Wrap()
 			})
 		})
 	})
@@ -218,16 +218,16 @@ func (a *app) machineStatusPanel(c *ui.Context, m *core.MachineSpec, st core.Run
 			if st.Running {
 				a.iconTile(c, lucide.CirclePlay(), "success", 44)
 				ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(.8)).Children(func() {
-					components.Text(c, "已运行 "+formatUptime(time.Since(st.BootedAt))).FontSize(t.Rem(1.15)).FontWeight(650)
+					components.Text(c, "已运行 "+formatUptime(time.Since(st.BootedAt))).FontSize(paperPx(t, paperTextSection)).FontWeight(600)
 					components.Text(c, fmt.Sprintf("启动耗时 %s · 启动于 %s", formatBoot(st.BootDuration), formatTimestamp(st.BootedAt))).
-						FontSize(t.Rem(.8)).TextColor(t.TextMuted).Wrap()
+						FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Wrap()
 				})
 			} else {
 				a.iconTile(c, lucide.CircleStop(), "neutral", 44)
 				ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(.8)).Children(func() {
-					components.Text(c, "实例已停止").FontSize(t.Rem(1.15)).FontWeight(650)
+					components.Text(c, "实例已停止").FontSize(paperPx(t, paperTextSection)).FontWeight(600)
 					components.Text(c, "配置仍然保留；启动后会创建新的内核、进程和内存文件系统。").
-						FontSize(t.Rem(.8)).TextColor(t.TextMuted).Wrap()
+						FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Wrap()
 				})
 			}
 		})
@@ -272,7 +272,7 @@ func (a *app) machineNetworkSummary(c *ui.Context, m *core.MachineSpec, st core.
 	p := panel(c)
 	p.Children(func() {
 		sectionHeading(c, "网络与端口", "", func() {
-			b := components.Button(c, "管理", components.ButtonGhost)
+			b := paperButton(c, "管理", nil, components.ButtonGhost)
 			if b.Clicked() {
 				a.machineTab = machineTabNetwork
 			}
@@ -284,12 +284,12 @@ func (a *app) machineNetworkSummary(c *ui.Context, m *core.MachineSpec, st core.
 		for i, ps := range m.Ports {
 			if i >= 4 {
 				components.Text(c, fmt.Sprintf("还有 %d 个映射，在「网络」页查看。", len(m.Ports)-4)).
-					FontSize(t.Rem(.78)).TextColor(t.TextMuted)
+					FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted)
 				break
 			}
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 				components.Badge(c, strings.ToUpper(ps.Proto), components.BadgeOptions{Tone: components.BadgeNeutral})
-				components.Text(c, portMappingText(st, ps)).Font("monospace").FontSize(t.Rem(.8)).
+				components.Text(c, portMappingText(st, ps)).Font(paperMono).FontSize(paperPx(t, paperTextMeta)).
 					TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine()
 			})
 		}
@@ -306,7 +306,7 @@ func (a *app) machineProbePanel(c *ui.Context, m *core.MachineSpec, st core.Runt
 		sectionHeading(c, "Linux 用户空间", "", nil)
 		if !st.Running {
 			components.Text(c, "启动实例后，Vessel 会自动读取发行版、内核与架构。").
-				FontSize(t.Rem(.84)).TextColor(t.TextMuted).Wrap()
+				FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Wrap()
 			return
 		}
 		if msg := a.probeErrs[m.ID]; msg != "" {
@@ -324,7 +324,7 @@ func (a *app) machineProbePanel(c *ui.Context, m *core.MachineSpec, st core.Runt
 		}
 		ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 			components.Spinner(c, components.SpinnerRing).Size(16, 16).Label("正在读取系统信息")
-			components.Text(c, "正在读取系统信息…").FontSize(t.Rem(.84)).TextColor(t.TextMuted)
+			components.Text(c, "正在读取系统信息…").FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted)
 		})
 	})
 }
@@ -368,12 +368,12 @@ func (a *app) machineQuickActions(c *ui.Context, m *core.MachineSpec, st core.Ru
 			}
 			if !st.Running {
 				components.Text(c, "内存快照仅支持运行中的实例。").
-					FontSize(t.Rem(.74)).TextColor(t.TextMuted).Wrap()
+					FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap()
 			}
 			if a.anyBusy("snap:"+m.ID) || a.anyBusy("pack:"+m.ID) || a.anyBusy("image-export:") {
 				ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
 					components.Spinner(c, components.SpinnerRing).Size(14, 14).Label("正在打包")
-					components.Text(c, "正在写入产物…").FontSize(t.Rem(.76)).TextColor(t.TextMuted)
+					components.Text(c, "正在写入产物…").FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted)
 				})
 			}
 		})
@@ -398,7 +398,7 @@ func (a *app) machineNetworkTab(c *ui.Context, m *core.MachineSpec, st core.Runt
 		sectionHeading(c, "内部网络", "同一网络中的每个实例分配一个固定 IP，可用实例名、别名或 IP 加端口互访。成员关系修改后重启生效。", nil)
 		ui.Row(c).FillWidth().AlignItems(ui.End).Gap(t.Space(4)).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(1)).Children(func() {
-				components.Text(c, "网络").FontSize(t.Rem(.78)).FontWeight(600)
+				components.Text(c, "网络").FontSize(paperPx(t, paperTextLabel)).FontWeight(600)
 				old := m.NetworkID
 				sel := components.Select(c, &m.NetworkID)
 				sel.Trigger.Label("内部网络").FillWidth()
@@ -419,29 +419,29 @@ func (a *app) machineNetworkTab(c *ui.Context, m *core.MachineSpec, st core.Runt
 				}
 			})
 			ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(1)).Children(func() {
-				components.Text(c, "网络主机名").FontSize(t.Rem(.78)).FontWeight(600)
-				components.Text(c, m.Name).Font("monospace").FontSize(t.Rem(.9)).FontWeight(550)
-				components.Text(c, "其他成员可用它访问此实例").FontSize(t.Rem(.72)).TextColor(t.TextMuted)
+				components.Text(c, "网络主机名").FontSize(paperPx(t, paperTextLabel)).FontWeight(600)
+				components.Text(c, m.Name).Font(paperMono).FontSize(paperPx(t, paperTextBody)).FontWeight(500)
+				components.Text(c, "其他成员可用它访问此实例").FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted)
 			})
 			ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(1)).Children(func() {
-				components.Text(c, "网络 IP 地址").FontSize(t.Rem(.78)).FontWeight(600)
+				components.Text(c, "网络 IP 地址").FontSize(paperPx(t, paperTextLabel)).FontWeight(600)
 				ui.Row(c).AlignItems(ui.Center).Gap(t.Space(.75)).Children(func() {
-					components.Text(c, assignedIPText(m.IPAddress)).Font("monospace").FontSize(t.Rem(.9)).FontWeight(550)
+					components.Text(c, assignedIPText(m.IPAddress)).Font(paperMono).FontSize(paperPx(t, paperTextBody)).FontWeight(500)
 					if m.IPAddress != "" {
 						a.copyIPButton(c, m.IPAddress)
 					}
 				})
-				components.Text(c, "同网络成员可通过此 IP 访问").FontSize(t.Rem(.72)).TextColor(t.TextMuted)
+				components.Text(c, "同网络成员可通过此 IP 访问").FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted)
 			})
 		})
 		ui.Divider(c)
 		ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(2)).Children(func() {
-			components.Text(c, "网络别名").FontSize(t.Rem(.8)).TextColor(t.TextMuted).Width(keyColumnWidth).Shrink(0)
+			components.Text(c, "网络别名").FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Width(keyColumnWidth).Shrink(0)
 			aliasText := "—"
 			if len(m.Aliases) > 0 {
 				aliasText = strings.Join(m.Aliases, ", ")
 			}
-			components.Text(c, aliasText).FontSize(t.Rem(.86)).Grow(1).Wrap()
+			components.Text(c, aliasText).FontSize(paperPx(t, paperTextBody)).Grow(1).Wrap()
 		})
 	})
 
@@ -463,16 +463,16 @@ func (a *app) machineEgressPanel(c *ui.Context, m *core.MachineSpec, st core.Run
 		network := a.state.FindNetwork(m.NetworkID)
 		if network != nil && len(network.Egress) > 0 {
 			components.Text(c, fmt.Sprintf("网络总规则 · %s", network.Name)).
-				FontSize(t.Rem(.8)).FontWeight(650).TextColor(t.TextMuted)
+				FontSize(paperPx(t, paperTextMeta)).FontWeight(600).TextColor(t.TextMuted)
 			for _, r := range network.Egress {
 				a.egressRuleRow(c, r, nil)
 			}
 			ui.Divider(c)
 			components.Text(c, fmt.Sprintf("实例规则 · %d", len(m.Egress))).
-				FontSize(t.Rem(.8)).FontWeight(650).TextColor(t.TextMuted)
+				FontSize(paperPx(t, paperTextMeta)).FontWeight(600).TextColor(t.TextMuted)
 			if len(m.Egress) == 0 {
 				components.Text(c, "本实例没有额外规则；网络总规则继续生效，修改网络总规则需前往「网络」页。").
-					FontSize(t.Rem(.8)).TextColor(t.TextMuted).Wrap()
+					FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Wrap()
 				return
 			}
 		}
@@ -480,9 +480,9 @@ func (a *app) machineEgressPanel(c *ui.Context, m *core.MachineSpec, st core.Run
 			empty := ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(4)).
 				Radius(t.Radius).Background(t.Background).Border(1, t.Border)
 			empty.Children(func() {
-				components.Text(c, "没有出站规则").FontSize(t.Rem(.9)).FontWeight(600)
+				components.Text(c, "没有出站规则").FontSize(paperPx(t, paperTextBody)).FontWeight(600)
 				components.Text(c, "实例只能访问同一内部网络中的成员；所有外部目的地址都会被拒绝。").
-					FontSize(t.Rem(.8)).TextColor(t.TextMuted).Wrap()
+					FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Wrap()
 			})
 			return
 		}
@@ -507,12 +507,12 @@ func (a *app) egressRuleRow(c *ui.Context, r core.EgressRule, onDelete func()) {
 	row.Children(func() {
 		components.Badge(c, label, components.BadgeOptions{Tone: tone})
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-			components.Text(c, r.Host).Font("monospace").FontSize(t.Rem(.88)).FontWeight(600).SingleLine()
+			components.Text(c, r.Host).Font(paperMono).FontSize(paperPx(t, paperTextBody)).FontWeight(600).SingleLine()
 			detail := "端口 " + core.FormatPorts(r.Ports)
 			if r.AllowPrivate && r.Effect == "allow" {
 				detail += " · 允许私网地址"
 			}
-			components.Text(c, detail).FontSize(t.Rem(.76)).TextColor(t.TextMuted).SingleLine()
+			components.Text(c, detail).FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).SingleLine()
 		})
 		if onDelete != nil {
 			del := components.IconButton(c, lucide.Trash(), "删除此规则", components.IconButtonPlain)
@@ -537,9 +537,9 @@ func (a *app) machinePortsPanel(c *ui.Context, m *core.MachineSpec, st core.Runt
 			empty := ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(4)).
 				Radius(t.Radius).Background(t.Background).Border(1, t.Border)
 			empty.Children(func() {
-				components.Text(c, "还没有端口映射").FontSize(t.Rem(.9)).FontWeight(600)
+				components.Text(c, "还没有端口映射").FontSize(paperPx(t, paperTextBody)).FontWeight(600)
 				components.Text(c, "添加后，宿主机 127.0.0.1 上的端口会转发到实例内部；实例停止时监听会关闭。").
-					FontSize(t.Rem(.8)).TextColor(t.TextMuted).Wrap()
+					FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Wrap()
 			})
 			return
 		}
@@ -550,13 +550,13 @@ func (a *app) machinePortsPanel(c *ui.Context, m *core.MachineSpec, st core.Runt
 			row.Children(func() {
 				components.Badge(c, strings.ToUpper(ps.Proto), components.BadgeOptions{Tone: components.BadgeNeutral})
 				ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-					components.Text(c, portMappingText(st, ps)).Font("monospace").FontSize(t.Rem(.85)).
-						FontWeight(550).SingleLine()
+					components.Text(c, portMappingText(st, ps)).Font(paperMono).FontSize(paperPx(t, paperTextMeta)).
+						FontWeight(500).SingleLine()
 					hint := "启动实例后生效"
 					if _, ok := publishedPort(st, ps.ID); ok {
 						hint = "正在发布到宿主机"
 					}
-					components.Text(c, hint).FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+					components.Text(c, hint).FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted)
 				})
 				edit := components.IconButton(c, lucide.Pencil(), "编辑端口映射", components.IconButtonPlain)
 				if edit.Clicked() {
@@ -578,7 +578,7 @@ func (a *app) machinePackagingTab(c *ui.Context, m *core.MachineSpec, st core.Ru
 	snapPanel.Children(func() {
 		sectionHeading(c, "内存快照", "保存运行中实例的完整内存、进程与文件状态。", nil)
 		components.Text(c, "快照是一个 .snap 文件，只能在相同构建版本的 go-linux 上读取；它包含完整的客户机内存。").
-			FontSize(t.Rem(.84)).TextColor(t.TextMuted).Wrap()
+			FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Wrap()
 		ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 			snap := a.secondaryButton(c, "创建 .snap 快照", lucide.Camera())
 			snap.Disabled(!st.Running || a.busy("snap:"+m.ID) || a.machineBusy(m.ID))
@@ -587,10 +587,10 @@ func (a *app) machinePackagingTab(c *ui.Context, m *core.MachineSpec, st core.Ru
 			}
 			if a.busy("snap:" + m.ID) {
 				components.Spinner(c, components.SpinnerRing).Size(16, 16).Label("正在创建快照")
-				components.Text(c, "正在创建快照…").FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				components.Text(c, "正在创建快照…").FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted)
 			}
 			if !st.Running {
-				components.Text(c, "快照只支持运行中的实例").FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				components.Text(c, "快照只支持运行中的实例").FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted)
 			}
 		})
 	})
@@ -611,7 +611,7 @@ func (a *app) machinePackagingTab(c *ui.Context, m *core.MachineSpec, st core.Ru
 			}
 			if a.busy("pack:" + m.ID) {
 				components.Spinner(c, components.SpinnerRing).Size(16, 16).Label("正在生成运行时包")
-				components.Text(c, "正在生成运行时包…").FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				components.Text(c, "正在生成运行时包…").FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted)
 			}
 		})
 	})
@@ -621,7 +621,7 @@ func (a *app) machinePackagingTab(c *ui.Context, m *core.MachineSpec, st core.Ru
 		imgPanel.Children(func() {
 			sectionHeading(c, "转换镜像", "导出本地缓存中的 OCI 转换镜像，供 go-linux 的 oci.Read 直接读取。", nil)
 			components.Text(c, "导出是写出一份 .img 产物；实例启动会优先使用本地镜像缓存，缓存缺失时才联网拉取。").
-				FontSize(t.Rem(.82)).TextColor(t.TextMuted).Wrap()
+				FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Wrap()
 			ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 				exp := a.secondaryButton(c, "导出 "+m.ImageRef+" → .img", lucide.HardDriveDownload())
 				exp.Disabled(a.anyBusy("image-export:") || a.machineBusy(m.ID))
@@ -630,7 +630,7 @@ func (a *app) machinePackagingTab(c *ui.Context, m *core.MachineSpec, st core.Ru
 				}
 				if a.anyBusy("image-export:") {
 					components.Spinner(c, components.SpinnerRing).Size(16, 16).Label("正在导出镜像")
-					components.Text(c, "正在导出镜像…").FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+					components.Text(c, "正在导出镜像…").FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted)
 				}
 			})
 		})
@@ -645,7 +645,7 @@ func (a *app) machinePackagingTab(c *ui.Context, m *core.MachineSpec, st core.Ru
 				continue
 			}
 			if n >= 6 {
-				components.Text(c, "更多产物请前往「打包」页查看。").FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+				components.Text(c, "更多产物请前往「打包」页查看。").FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted)
 				break
 			}
 			a.artifactRow(c, a.state.Artifacts[i], true)
@@ -653,7 +653,7 @@ func (a *app) machinePackagingTab(c *ui.Context, m *core.MachineSpec, st core.Ru
 		}
 		if n == 0 {
 			components.Text(c, "这个实例还没有打包产物。创建快照或运行时包后会出现在这里。").
-				FontSize(t.Rem(.84)).TextColor(t.TextMuted).Wrap()
+				FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Wrap()
 		}
 	})
 }

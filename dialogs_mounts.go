@@ -31,7 +31,7 @@ func (a *app) mountDialog(c *ui.Context) {
 				input := components.TextBox(c, &f.HostPath, components.TextBoxOptions{LeadingIcon: lucide.FolderOpen()}).
 					Label("宿主机文件夹").Placeholder("例如 C:\\Users\\you\\project 或 /home/you/project").AutoFocus()
 				input.Grow(1).MinWidth(0)
-				browse := components.Button(c, "浏览…", components.ButtonOutline)
+				browse := paperButton(c, "浏览…", nil, components.ButtonOutline)
 				if browse.Clicked() {
 					a.browseMountHostFolder()
 				}
@@ -54,7 +54,7 @@ func (a *app) mountDialog(c *ui.Context) {
 			hintColor = t.Warning
 		}
 		components.Text(c, "开启时 Linux 只能读取这个文件夹。关闭后 Linux 可以写入、修改或删除其中的文件，且改动会直接写到宿主机。").
-			FontSize(t.Rem(.78)).TextColor(hintColor).Wrap()
+			FontSize(paperPx(t, paperTextLabel)).TextColor(hintColor).Wrap()
 
 		if f.Err != "" {
 			notice(c, "danger", errorTitle, f.Err, nil)
@@ -62,9 +62,9 @@ func (a *app) mountDialog(c *ui.Context) {
 		ui.Divider(c)
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 			components.Text(c, "添加、修改或移除映射后需要重启实例才会生效。").
-				FontSize(t.Rem(.74)).TextColor(t.TextMuted)
+				FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted)
 			ui.Spacer(c)
-			cancel := components.Button(c, "取消", components.ButtonSecondary)
+			cancel := paperButton(c, "取消", nil, components.ButtonSecondary)
 			if cancel.Clicked() {
 				a.mountOpen = false
 				a.mountEditID = ""

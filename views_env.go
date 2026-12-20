@@ -38,7 +38,7 @@ func (a *app) machineEnvTab(c *ui.Context, m *core.MachineSpec, st core.RuntimeS
 			bullet(c, "不需要变量时清空文本保存即可；镜像的 ENV 不受影响。")
 		})
 		area := ui.TextArea(c, &a.envDraft)
-		area.Label("实例环境变量").Font("monospace").FontSize(t.Rem(.82)).
+		area.Label("实例环境变量").Font(paperMono).FontSize(paperPx(t, paperTextMeta)).
 			FillWidth().Height(180).Placeholder("例如：\nAPP_ENV=production\nPORT=8080")
 		if a.envErr != "" {
 			notice(c, "danger", "无法保存环境变量", a.envErr, nil)
@@ -46,8 +46,8 @@ func (a *app) machineEnvTab(c *ui.Context, m *core.MachineSpec, st core.RuntimeS
 		ui.Divider(c)
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Wrap().Children(func() {
 			components.Text(c, fmt.Sprintf("当前已保存 %d 个实例变量", len(m.Env))).
-				FontSize(t.Rem(.78)).TextColor(t.TextMuted).Grow(1).MinWidth(0).Wrap()
-			reset := components.Button(c, "恢复草稿", components.ButtonGhost).FontSize(t.Rem(.78))
+				FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Grow(1).MinWidth(0).Wrap()
+			reset := paperButton(c, "恢复草稿", nil, components.ButtonGhost).FontSize(paperPx(t, paperTextLabel))
 			if reset.Clicked() {
 				a.envDraft = core.FormatEnvLines(m.Env)
 				a.envErr = ""

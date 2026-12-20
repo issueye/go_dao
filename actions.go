@@ -925,9 +925,7 @@ func (a *app) setAppearance(value string) {
 	}
 	a.state.Appearance = value
 	a.saveState()
-	if a.setTheme != nil {
-		a.setTheme(value)
-	}
+	a.syncNativeAppearance()
 	a.refresh()
 }
 

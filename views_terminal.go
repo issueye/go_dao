@@ -9,31 +9,50 @@ import (
 	"vessel/internal/core"
 )
 
-var (
-	termBg     = ui.Hex("#171512")
-	termText   = ui.Hex("#eee8dd")
-	termMuted  = ui.Hex("#a49b8d")
-	termAccent = ui.Hex("#ffac7f")
-	termGreen  = ui.Hex("#7bd3a8")
-)
+// vesselTerminalColors is the console's palette for a skin. The console
+// stays dark on every skin, as a terminal should, so it always draws from
+// the pack's dark palette: its paper as ground, its ink as text, its accent
+// as cursor (falling back to its signal colour when the accent is too dark
+// to read on its own paper, as with 报刊's vermilion), and its state hues.
+type vesselTerminalColors struct {
+	bg, text, muted     ui.Color
+	accent              ui.Color
+	green, signal, warn ui.Color
+}
+
+func currentTerminalColors() vesselTerminalColors {
+	def := activeSkin()
+	p := def.pal(true)
+	accent := skinAccentOf(def, p)
+	if skinContrast(accent, p.paper) < 3 {
+		accent = p.signal
+	}
+	return vesselTerminalColors{
+		bg: p.paper, text: p.ink, muted: p.mute, accent: accent,
+		green: p.good, signal: p.signal, warn: p.warn,
+	}
+}
 
 var terminalQuickCommands = []string{"uname -a", "cat /etc/os-release", "ip addr", "df -h"}
 
-// vesselTerminalTheme keeps the console dark in both the light and the dark
-// app theme, with the same warm ink palette as the rest of Vessel.
+// vesselTerminalTheme keeps the console dark under the active skin. 纸墨
+// gives graphite, warm ink and lime; neon gives deep purple and magenta;
+// phosphor gives a green tube and so on.
 func vesselTerminalTheme() *terminal.Theme {
+	tc := currentTerminalColors()
 	th := terminal.DarkTheme()
-	th.Foreground = termText
-	th.Background = termBg
-	th.Cursor = termAccent
-	th.CursorText = ui.Hex("#1b1714")
-	th.Selection = termAccent.Alpha(.28)
-	th.SelectionText = termText
+	th.Foreground = tc.text
+	th.Background = tc.bg
+	th.Cursor = tc.accent
+	th.CursorText = skinInkOn(tc.accent, tc.text)
+	th.Selection = tc.accent.Alpha(.25)
+	th.SelectionText = tc.text
 	return th
 }
 
 func (a *app) machineTerminalTab(c *ui.Context, m *core.MachineSpec, st core.RuntimeStatus) {
 	t := c.Theme()
+	tc := currentTerminalColors()
 	outer := ui.Column(c).Grow(1).MinHeight(0).FillWidth().Padding(t.Space(1), 0, t.Space(4), 0)
 	outer.Children(func() {
 		if !st.Running {
@@ -41,9 +60,9 @@ func (a *app) machineTerminalTab(c *ui.Context, m *core.MachineSpec, st core.Run
 			box.Grow(1).MinHeight(0).AlignItems(ui.Center).Justify(ui.Center)
 			box.Children(func() {
 				a.iconTile(c, lucide.PowerOff(), "neutral", 58)
-				components.Text(c, "实例未运行").FontSize(t.Rem(1.25)).FontWeight(650)
+				components.Text(c, "实例未运行").FontSize(paperPx(t, paperTextSection)).FontWeight(600)
 				components.Text(c, "启动 Linux 实例后，就可以在这里连接 PTY 终端。").
-					FontSize(t.Rem(.9)).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(t.Space(95)).Wrap()
+					FontSize(paperPx(t, paperTextBody)).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(t.Space(95)).Wrap()
 				start := a.primaryButton(c, "启动实例", lucide.Play())
 				start.Disabled(a.machineBusy(m.ID))
 				if start.Clicked() {
@@ -64,7 +83,7 @@ func (a *app) machineTerminalTab(c *ui.Context, m *core.MachineSpec, st core.Run
 		}
 
 		box := ui.Column(c).FillWidth().Grow(1).MinHeight(0).Clip().
-			Radius(t.Radius*1.6).Border(1, t.Border).Background(termBg)
+			Radius(t.Radius*1.6).Border(1, t.Border).Background(tc.bg)
 		term := ts.term
 		box.Children(func() {
 			a.terminalHeader(c, m, ts)
@@ -89,9 +108,9 @@ func (a *app) terminalConnectingPanel(c *ui.Context, m *core.MachineSpec) {
 	box.Grow(1).MinHeight(0).AlignItems(ui.Center).Justify(ui.Center).Gap(t.Space(3))
 	box.Children(func() {
 		components.Spinner(c, components.SpinnerRing).Size(t.Space(8), t.Space(8)).Label("正在连接 PTY 终端")
-		components.Text(c, "正在连接 PTY 终端…").FontSize(t.Rem(1.15)).FontWeight(650)
+		components.Text(c, "正在连接 PTY 终端…").FontSize(paperPx(t, paperTextSection)).FontWeight(600)
 		components.Text(c, "正在准备终端输出并加载 PTY 屏幕模拟器。").
-			FontSize(t.Rem(.86)).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(t.Space(100)).Wrap()
+			FontSize(paperPx(t, paperTextBody)).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(t.Space(100)).Wrap()
 	})
 }
 
@@ -101,9 +120,9 @@ func (a *app) terminalDisconnectedPanel(c *ui.Context, m *core.MachineSpec, ts *
 	box.Grow(1).MinHeight(0).AlignItems(ui.Center).Justify(ui.Center).Gap(t.Space(3))
 	box.Children(func() {
 		a.iconTile(c, lucide.SquareTerminal(), "accent", 58)
-		components.Text(c, "连接 Linux PTY 终端").FontSize(t.Rem(1.25)).FontWeight(650)
+		components.Text(c, "连接 Linux PTY 终端").FontSize(paperPx(t, paperTextSection)).FontWeight(600)
 		components.Text(c, "连接后是一个真正的终端会话：PTY、交互式程序、方向键、Ctrl+C、窗口尺寸变化和全屏程序都能使用。").
-			FontSize(t.Rem(.88)).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(t.Space(105)).Wrap()
+			FontSize(paperPx(t, paperTextBody)).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(t.Space(105)).Wrap()
 		if ts.connectErr != "" {
 			notice(c, "warning", "上次终端会话不可用", trimmed(ts.connectErr, 300), nil)
 		}
@@ -121,11 +140,12 @@ func (a *app) terminalDisconnectedPanel(c *ui.Context, m *core.MachineSpec, ts *
 
 func (a *app) terminalHeader(c *ui.Context, m *core.MachineSpec, ts *terminalState) {
 	t := c.Theme()
+	tc := currentTerminalColors()
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Padding(t.Space(2), t.Space(3.5)).
-		Background(ui.RGBA(255, 255, 255, 0.035)).Children(func() {
-		terminalDot(c, ui.Hex("#d86b5d"))
-		terminalDot(c, ui.Hex("#d8ab61"))
-		terminalDot(c, ui.Hex("#6bb58c"))
+		Background(tc.text.Alpha(.04)).Children(func() {
+		terminalDot(c, tc.signal)
+		terminalDot(c, tc.warn)
+		terminalDot(c, tc.green)
 		ui.Spacer(c)
 		title := m.Name + "  ·  PTY /bin/sh"
 		stateText := "PTY 会话已连接"
@@ -133,17 +153,17 @@ func (a *app) terminalHeader(c *ui.Context, m *core.MachineSpec, ts *terminalSta
 			title = m.Name + "  ·  启动命令 ENTRYPOINT / CMD"
 			stateText = "启动命令运行中"
 		}
-		components.Text(c, title).Font("monospace").FontSize(t.Rem(.78)).
-			FontWeight(550).TextColor(termText).SingleLine()
-		terminalDot(c, termGreen)
-		components.Text(c, stateText).FontSize(t.Rem(.72)).TextColor(termMuted)
+		components.Text(c, title).Font(paperMono).FontSize(paperPx(t, paperTextMeta)).
+			FontWeight(500).TextColor(tc.text).SingleLine()
+		terminalDot(c, tc.green)
+		components.Text(c, stateText).FontSize(paperPx(t, paperTextMeta)).TextColor(tc.muted)
 		disconnect := components.IconButton(c, lucide.Unplug(), "断开会话", components.IconButtonCompact)
-		disconnect.TextColor(termMuted)
+		disconnect.TextColor(tc.muted)
 		if disconnect.Clicked() {
 			a.disconnectTerminalSession(m.ID)
 		}
 		clear := components.IconButton(c, lucide.Eraser(), "清空终端", components.IconButtonCompact)
-		clear.TextColor(termMuted)
+		clear.TextColor(tc.muted)
 		if clear.Clicked() {
 			a.clearTerminal(m.ID)
 			ts.viewHandle.Focus(c)
@@ -154,20 +174,21 @@ func (a *app) terminalHeader(c *ui.Context, m *core.MachineSpec, ts *terminalSta
 
 func (a *app) terminalQuickBar(c *ui.Context, m *core.MachineSpec, ts *terminalState) {
 	t := c.Theme()
+	tc := currentTerminalColors()
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Wrap().
 		Padding(t.Space(1.4), t.Space(4), t.Space(1.2), t.Space(4)).
-		Background(termBg).Children(func() {
-		components.Text(c, "快捷命令").FontSize(t.Rem(.7)).TextColor(termMuted).Shrink(0)
+		Background(tc.bg).Children(func() {
+		components.Text(c, "快捷命令").FontSize(paperPx(t, paperTextLabel)).TextColor(tc.muted).Shrink(0)
 		for _, cmd := range terminalQuickCommands {
 			b := ui.ButtonBase(c).Key("quick-"+cmd).Label(cmd).
 				Padding(t.Space(.8), t.Space(1.8)).Radius(t.Radius).
-				TextColor(termMuted).Background(ui.RGBA(255, 255, 255, 0.055)).
-				Border(1, ui.RGBA(255, 255, 255, 0.09))
+				TextColor(tc.muted).Background(tc.text.Alpha(.055)).
+				Border(1, tc.text.Alpha(.09))
 			if b.Hovered() {
-				b.Background(ui.RGBA(255, 255, 255, 0.11)).TextColor(termText)
+				b.Background(tc.text.Alpha(.10)).TextColor(tc.text)
 			}
 			b.Children(func() {
-				components.Text(c, cmd).Font("monospace").FontSize(t.Rem(.74)).SingleLine()
+				components.Text(c, cmd).Font(paperMono).FontSize(paperPx(t, paperTextLabel)).FontWeight(500).SingleLine()
 			})
 			if b.Clicked() {
 				a.sendTerminalInput(m.ID, cmd)

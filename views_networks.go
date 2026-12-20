@@ -36,7 +36,7 @@ func (a *app) networkListPane(c *ui.Context) {
 	t := c.Theme()
 	components.ScrollView(c, components.ScrollViewOptions{}).Fill().Children(func() {
 		ui.Column(c).FillWidth().Padding(t.Space(1), t.Space(1), t.Space(4), t.Space(1.5)).Gap(t.Space(2)).Children(func() {
-			components.Text(c, "网络列表").FontSize(t.Rem(.74)).FontWeight(600).TextColor(t.TextMuted).
+			components.Text(c, "网络列表").FontSize(paperPx(t, paperTextLabel)).FontWeight(600).TextColor(t.TextMuted).
 				Padding(t.Space(1), t.Space(2))
 			networks := append([]core.NetworkSpec(nil), a.state.Networks...)
 			for _, n := range networks {
@@ -47,7 +47,10 @@ func (a *app) networkListPane(c *ui.Context) {
 					AlignItems(ui.Center).Justify(ui.Start)
 				bg, border := t.Surface, t.Border
 				if selected {
-					bg, border = t.Accent.Alpha(.10), t.Accent.Alpha(.45)
+					// Bowel marks the chosen row with a neutral ink tint and
+					// a slightly firmer hairline; lime stays on the primary
+					// action, open switches and focus.
+					bg, border = t.Text.Alpha(.07), t.Text.Alpha(.18)
 				} else if b.Hovered() {
 					bg = t.SurfaceHover
 				}
@@ -56,7 +59,7 @@ func (a *app) networkListPane(c *ui.Context) {
 					a.iconTile(c, lucide.Network(), "accent", 34)
 					ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
 						ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
-							components.Text(c, n.Name).Font("monospace").FontSize(t.Rem(.88)).FontWeight(600).SingleLine()
+							components.Text(c, n.Name).Font(paperMono).FontSize(paperPx(t, paperTextBody)).FontWeight(600).SingleLine()
 							if n.ID == core.DefaultNetworkID {
 								components.Badge(c, "默认", components.BadgeOptions{Tone: components.BadgeNeutral})
 							}
@@ -65,9 +68,9 @@ func (a *app) networkListPane(c *ui.Context) {
 						if strings.TrimSpace(desc) == "" {
 							desc = "内部网络"
 						}
-						components.Text(c, desc).FontSize(t.Rem(.72)).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
+						components.Text(c, desc).FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
 					})
-					components.Text(c, fmt.Sprintf("%d", count)).FontSize(t.Rem(.76)).FontWeight(600).
+					components.Text(c, fmt.Sprintf("%d", count)).FontSize(paperPx(t, paperTextLabel)).FontWeight(600).
 						TextColor(t.TextMuted).Padding(t.Space(.5), t.Space(1.5))
 				})
 				if b.Clicked() {
@@ -77,7 +80,7 @@ func (a *app) networkListPane(c *ui.Context) {
 			}
 			ui.Divider(c)
 			components.Text(c, "内部网络只在 Vessel 进程内可达，不会自动暴露到宿主机。").
-				FontSize(t.Rem(.72)).TextColor(t.TextMuted).Wrap().Padding(t.Space(1), t.Space(2))
+				FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap().Padding(t.Space(1), t.Space(2))
 		})
 	})
 }
@@ -92,7 +95,7 @@ func (a *app) networkDetailPane(c *ui.Context) {
 				empty.AlignItems(ui.Center).Padding(t.Space(8))
 				empty.Children(func() {
 					components.Text(c, "选择一个网络").FontWeight(600)
-					components.Text(c, "在左侧选择网络，或新建一个内部网络。").FontSize(t.Rem(.84)).TextColor(t.TextMuted)
+					components.Text(c, "在左侧选择网络，或新建一个内部网络。").FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted)
 				})
 				return
 			}
@@ -101,9 +104,9 @@ func (a *app) networkDetailPane(c *ui.Context) {
 				a.iconTile(c, lucide.Network(), "accent", 46)
 				ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(1)).Children(func() {
 					ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-						components.Text(c, n.Name).Font("monospace").FontSize(t.Rem(1.6)).FontWeight(700).SingleLine()
+						components.Text(c, n.Name).Font(paperMono).FontSize(paperPx(t, paperTextTitle)).FontWeight(600).SingleLine()
 						if n.ID == core.DefaultNetworkID {
-							components.Badge(c, "默认网络", components.BadgeOptions{Tone: components.BadgeAccent})
+							components.Badge(c, "默认网络", components.BadgeOptions{Tone: components.BadgeNeutral})
 						} else {
 							components.Badge(c, fmt.Sprintf("%d 个成员", count), components.BadgeOptions{Tone: components.BadgeNeutral})
 						}
@@ -112,12 +115,12 @@ func (a *app) networkDetailPane(c *ui.Context) {
 					if strings.TrimSpace(desc) == "" {
 						desc = "内部网络"
 					}
-					components.Text(c, desc).FontSize(t.Rem(.86)).TextColor(t.TextMuted).Wrap()
+					components.Text(c, desc).FontSize(paperPx(t, paperTextBody)).TextColor(t.TextMuted).Wrap()
 					subnet := n.Subnet
 					if subnet == "" {
 						subnet = "未分配子网"
 					}
-					components.Text(c, "子网 "+subnet).Font("monospace").FontSize(t.Rem(.78)).TextColor(t.TextMuted)
+					components.Text(c, "子网 "+subnet).Font(paperMono).FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted)
 				})
 				if n.ID != core.DefaultNetworkID {
 					del := components.IconButton(c, lucide.Trash(), "删除网络", components.IconButtonPlain)
@@ -129,7 +132,7 @@ func (a *app) networkDetailPane(c *ui.Context) {
 			})
 			if n.ID != core.DefaultNetworkID && count > 0 {
 				components.Text(c, "有成员时不能删除网络。请先把成员移到其他网络，或删除这些实例。").
-					FontSize(t.Rem(.76)).TextColor(t.TextMuted).Wrap()
+					FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap()
 			}
 
 			notice(c, "accent", "固定 IP · 按名称互访",
@@ -148,9 +151,9 @@ func (a *app) networkDetailPane(c *ui.Context) {
 					empty := ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).
 						Padding(t.Space(6)).Radius(t.Radius).Background(t.Background).Border(1, t.Border)
 					empty.Children(func() {
-						components.Text(c, "还没有成员").FontSize(t.Rem(.95)).FontWeight(600)
+						components.Text(c, "还没有成员").FontSize(paperPx(t, paperTextRow)).FontWeight(600)
 						components.Text(c, "新建 Linux 时选择这个网络，或打开已有实例并在「网络」页将它切换到这里。").
-							FontSize(t.Rem(.82)).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(t.Space(100)).Wrap()
+							FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(t.Space(100)).Wrap()
 					})
 					return
 				}
@@ -162,9 +165,9 @@ func (a *app) networkDetailPane(c *ui.Context) {
 			a.networkEgressPanel(c, n)
 
 			ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(1), t.Space(1)).Children(func() {
-				components.Text(c, "出站防火墙分两层。").FontSize(t.Rem(.78)).FontWeight(600).TextColor(t.TextMuted)
+				components.Text(c, "出站防火墙分两层。").FontSize(paperPx(t, paperTextLabel)).FontWeight(600).TextColor(t.TextMuted)
 				components.Text(c, "上方的总规则作用于本网络全部实例；实例「网络」页中的规则只作用于该实例。两层合并判定：任何拒绝规则优先，否则命中任一允许规则即可访问；仅端口留空的规则覆盖 ICMP ping。").
-					FontSize(t.Rem(.76)).TextColor(t.TextMuted).Wrap()
+					FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap()
 			})
 		})
 	})
@@ -185,9 +188,9 @@ func (a *app) networkEgressPanel(c *ui.Context, n *core.NetworkSpec) {
 			empty := ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(4)).
 				Radius(t.Radius).Background(t.Background).Border(1, t.Border)
 			empty.Children(func() {
-				components.Text(c, "还没有网络总规则").FontSize(t.Rem(.9)).FontWeight(600)
+				components.Text(c, "还没有网络总规则").FontSize(paperPx(t, paperTextBody)).FontWeight(600)
 				components.Text(c, "成员仍按各自的实例规则出站；添加总允许后整个网络的实例都获得该出口，添加总拒绝可统一封禁目标。").
-					FontSize(t.Rem(.8)).TextColor(t.TextMuted).Wrap()
+					FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Wrap()
 			})
 			return
 		}
@@ -211,10 +214,10 @@ func (a *app) networkEgressPanel(c *ui.Context, n *core.NetworkSpec) {
 				fmt.Sprintf("网络内有 %d 个运行中的实例需要重启才能应用新规则；请到对应实例的「网络」页点击「立即重启」。", pending), nil)
 		} else if running > 0 {
 			components.Text(c, fmt.Sprintf("网络内有 %d 个运行中的实例正在按当前总规则运行；后续修改总规则后需要重启成员才能生效。", running)).
-				FontSize(t.Rem(.76)).TextColor(t.TextMuted).Wrap()
+				FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap()
 		} else {
 			components.Text(c, "网络内当前没有运行中的实例；规则会在成员启动时生效。").
-				FontSize(t.Rem(.76)).TextColor(t.TextMuted).Wrap()
+				FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap()
 		}
 	})
 }
@@ -238,18 +241,18 @@ func (a *app) networkMemberRow(c *ui.Context, m core.MachineSpec) {
 		a.iconTile(c, lucide.Container(), "accent", 33)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
-				components.Text(c, m.Name).FontSize(t.Rem(.9)).FontWeight(600).SingleLine()
+				components.Text(c, m.Name).FontSize(paperPx(t, paperTextBody)).FontWeight(600).SingleLine()
 				a.statusBadge(c, running)
 			})
 			ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1)).Children(func() {
 				if m.IPAddress != "" {
-					components.Text(c, "IP "+m.IPAddress).Font("monospace").FontSize(t.Rem(.75)).
-						FontWeight(550).TextColor(t.Text).SingleLine()
+					components.Text(c, "IP "+m.IPAddress).Font(paperMono).FontSize(paperPx(t, paperTextLabel)).
+						FontWeight(500).TextColor(t.Text).SingleLine()
 					a.copyIPButton(c, m.IPAddress)
-					components.Text(c, "·").FontSize(t.Rem(.73)).TextColor(t.TextMuted)
+					components.Text(c, "·").FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted)
 				}
 				components.Text(c, "出口："+core.EgressSummary(a.effectiveEgress(&m))).
-					FontSize(t.Rem(.73)).TextColor(t.TextMuted).SingleLine()
+					FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).SingleLine()
 			})
 		})
 		if a.machineBusy(m.ID) {
@@ -265,7 +268,7 @@ func (a *app) networkMemberRow(c *ui.Context, m core.MachineSpec) {
 				a.startMachine(m.ID)
 			}
 		}
-		manage := components.Button(c, "管理", components.ButtonGhost)
+		manage := paperButton(c, "管理", nil, components.ButtonGhost)
 		if manage.Clicked() {
 			a.openMachine(m.ID, machineTabNetwork)
 		}

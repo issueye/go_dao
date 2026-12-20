@@ -53,8 +53,8 @@ func (a *app) packagesImagesTab(c *ui.Context) {
 		})
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Wrap().Children(func() {
 			components.Text(c, "当前 oci.Pull 地址："+registryAddressLabel(a.engine.Registry())).
-				Font("monospace").FontSize(t.Rem(.77)).FontWeight(550).TextColor(t.TextMuted).Grow(1).MinWidth(0).Wrap()
-			change := components.Button(c, "修改拉取地址", components.ButtonGhost)
+				Font(paperMono).FontSize(paperPx(t, paperTextLabel)).FontWeight(500).TextColor(t.TextMuted).Grow(1).MinWidth(0).Wrap()
+			change := paperButton(c, "修改拉取地址", nil, components.ButtonGhost)
 			if change.Clicked() {
 				a.openPage(pageSettings)
 			}
@@ -62,7 +62,7 @@ func (a *app) packagesImagesTab(c *ui.Context) {
 		if a.busy("images-pull") {
 			ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 				components.Spinner(c, components.SpinnerRing).Size(16, 16).Label("正在拉取镜像")
-				components.Text(c, "正在下载、校验并转换镜像，请稍候…").FontSize(t.Rem(.84)).TextColor(t.TextMuted)
+				components.Text(c, "正在下载、校验并转换镜像，请稍候…").FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted)
 			})
 			components.Progress(c, -1).Label("正在拉取 OCI 镜像")
 		}
@@ -70,7 +70,7 @@ func (a *app) packagesImagesTab(c *ui.Context) {
 			notice(c, "danger", "镜像操作失败", a.imagesErr, nil)
 		}
 		components.Text(c, "只接受带 linux/arm64 变体的 OCI 镜像；常见示例：alpine:3.22、redis:7-alpine、nginx:1.29-alpine。").
-			FontSize(t.Rem(.77)).TextColor(t.TextMuted).Wrap()
+			FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap()
 	})
 
 	cache := panel(c)
@@ -87,16 +87,16 @@ func (a *app) packagesImagesTab(c *ui.Context) {
 			if a.busy("images-load") {
 				ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 					components.Spinner(c, components.SpinnerRing).Size(16, 16).Label("正在读取镜像缓存")
-					components.Text(c, "正在读取本地镜像缓存…").FontSize(t.Rem(.84)).TextColor(t.TextMuted)
+					components.Text(c, "正在读取本地镜像缓存…").FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted)
 				})
 			} else {
 				empty := ui.Column(c).FillWidth().Gap(t.Space(1.5)).Padding(t.Space(4)).
 					Radius(t.Radius).Background(t.Background).Border(1, t.Border)
 				empty.Children(func() {
-					components.Text(c, "还没有本地镜像").FontSize(t.Rem(.9)).FontWeight(600)
+					components.Text(c, "还没有本地镜像").FontSize(paperPx(t, paperTextBody)).FontWeight(600)
 					components.Text(c, "拉取 alpine:3.22 试试，或者直接使用内置基础系统创建 Linux。").
-						FontSize(t.Rem(.82)).TextColor(t.TextMuted).Wrap()
-					fill := components.Button(c, "填入 alpine:3.22", components.ButtonGhost)
+						FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Wrap()
+					fill := paperButton(c, "填入 alpine:3.22", nil, components.ButtonGhost)
 					if fill.Clicked() {
 						a.pullRef = "alpine:3.22"
 						a.refresh()
@@ -119,10 +119,10 @@ func (a *app) imageCacheRow(c *ui.Context, info core.ImageInfo) {
 	row.Children(func() {
 		a.iconTile(c, lucide.Images(), "accent", 36)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-			components.Text(c, info.DisplayName()).Font("monospace").FontSize(t.Rem(.88)).FontWeight(600).SingleLine()
+			components.Text(c, info.DisplayName()).Font(paperMono).FontSize(paperPx(t, paperTextBody)).FontWeight(600).SingleLine()
 			components.Text(c, fmt.Sprintf("ID %s · %s · %s", shortenHash(info.ID, 12),
 				formatBytes(info.Size), formatTimestamp(info.Converted))).
-				FontSize(t.Rem(.75)).TextColor(t.TextMuted).SingleLine()
+				FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).SingleLine()
 		})
 		exporting := a.busy("image-export:" + info.ID)
 		if exporting {
@@ -197,7 +197,7 @@ func (a *app) packagesSnapshotsTab(c *ui.Context) {
 		})
 		ui.Row(c).FillWidth().AlignItems(ui.End).Gap(t.Space(3)).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(1)).Children(func() {
-				components.Text(c, "选择运行中的实例").FontSize(t.Rem(.78)).FontWeight(600)
+				components.Text(c, "选择运行中的实例").FontSize(paperPx(t, paperTextLabel)).FontWeight(600)
 				sel := components.Select(c, &current)
 				sel.Trigger.Label("快照实例").FillWidth()
 				sel.Trigger.Children(func() {
@@ -226,7 +226,7 @@ func (a *app) packagesSnapshotsTab(c *ui.Context) {
 		if a.busy("snap:" + current) {
 			ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 				components.Spinner(c, components.SpinnerRing).Size(16, 16).Label("正在创建内存快照")
-				components.Text(c, "正在暂停任务并保存内存页…").FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+				components.Text(c, "正在暂停任务并保存内存页…").FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted)
 			})
 		}
 	})
@@ -268,7 +268,7 @@ func (a *app) packagesRuntimeTab(c *ui.Context) {
 			})
 			ui.Row(c).FillWidth().AlignItems(ui.End).Gap(t.Space(3)).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(1)).Children(func() {
-					components.Text(c, "选择要打包的实例").FontSize(t.Rem(.78)).FontWeight(600)
+					components.Text(c, "选择要打包的实例").FontSize(paperPx(t, paperTextLabel)).FontWeight(600)
 					sel := components.Select(c, &current)
 					sel.Trigger.Label("运行时包实例").FillWidth()
 					sel.Trigger.Children(func() {
@@ -297,7 +297,7 @@ func (a *app) packagesRuntimeTab(c *ui.Context) {
 			if a.busy("pack:" + current) {
 				ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 					components.Spinner(c, components.SpinnerRing).Size(16, 16).Label("正在生成运行时包")
-					components.Text(c, "正在写入清单与镜像…").FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+					components.Text(c, "正在写入清单与镜像…").FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted)
 				})
 			}
 		})
@@ -315,11 +315,11 @@ func (a *app) packagesRuntimeTab(c *ui.Context) {
 			components.Badge(c, "vessel.runtime/v1", components.BadgeOptions{Tone: components.BadgeNeutral})
 			if a.busy("pack-import") {
 				components.Spinner(c, components.SpinnerRing).Size(16, 16).Label("正在导入运行时包")
-				components.Text(c, "正在校验并导入…").FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+				components.Text(c, "正在校验并导入…").FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted)
 			}
 		})
 		components.Text(c, "导入后会创建一条新的实例记录，不会自动启动；请在实例详情中检查配置并启动它。").
-			FontSize(t.Rem(.78)).TextColor(t.TextMuted).Wrap()
+			FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap()
 	})
 }
 
@@ -336,14 +336,14 @@ func (a *app) packagesArtifacts(c *ui.Context) {
 	p.Children(func() {
 		sectionHeading(c, fmt.Sprintf("打包产物 · %d", len(a.state.Artifacts)),
 			"文件保存在本机的工作区 artifacts 目录；可在这里在文件管理器中显示。", func() {
-				open := components.Button(c, "打开产物目录", components.ButtonGhost)
+				open := paperButton(c, "打开产物目录", nil, components.ButtonGhost)
 				if open.Clicked() {
 					a.openLocalPath(a.engine.Options().ArtifactsDir)
 				}
 			})
 		if len(a.state.Artifacts) == 0 {
 			components.Text(c, "还没有打包产物。导出镜像、创建快照或生成运行时包后，会出现在这里。").
-				FontSize(t.Rem(.84)).TextColor(t.TextMuted).Wrap()
+				FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Wrap()
 			return
 		}
 		arts := append([]core.Artifact(nil), a.state.Artifacts...)
@@ -356,7 +356,7 @@ func (a *app) packagesArtifacts(c *ui.Context) {
 		}
 		if len(arts) > limit {
 			components.Text(c, fmt.Sprintf("还有 %d 个更早的产物保存在 artifacts 目录中。", len(arts)-limit)).
-				FontSize(t.Rem(.78)).TextColor(t.TextMuted)
+				FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted)
 		}
 	})
 }
@@ -373,7 +373,7 @@ func (a *app) artifactRow(c *ui.Context, art core.Artifact, compact bool) {
 	row.Children(func() {
 		a.iconTile(c, artifactIcon(art.Kind), artifactTone(art.Kind), 36)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-			components.Text(c, art.Name).Font("monospace").FontSize(t.Rem(.86)).FontWeight(600).
+			components.Text(c, art.Name).Font(paperMono).FontSize(paperPx(t, paperTextBody)).FontWeight(600).
 				SingleLine().Ellipsis("…")
 			ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
 				components.Badge(c, artifactKindLabel(art.Kind), components.BadgeOptions{Tone: artifactBadgeTone(art.Kind)})
@@ -384,7 +384,7 @@ func (a *app) artifactRow(c *ui.Context, art core.Artifact, compact bool) {
 				if art.Note != "" {
 					meta += " · " + art.Note
 				}
-				components.Text(c, meta).FontSize(t.Rem(.74)).TextColor(t.TextMuted).
+				components.Text(c, meta).FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).
 					Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 			})
 		})
@@ -395,13 +395,7 @@ func (a *app) artifactRow(c *ui.Context, art core.Artifact, compact bool) {
 	})
 }
 
-func artifactBadgeTone(kind string) components.BadgeTone {
-	switch kind {
-	case core.KindSnapshot:
-		return components.BadgeWarning
-	case core.KindRuntime:
-		return components.BadgeSuccess
-	default:
-		return components.BadgeAccent
-	}
+func artifactBadgeTone(string) components.BadgeTone {
+	// Kind is written on the badge itself; colour is reserved for states.
+	return components.BadgeNeutral
 }

@@ -18,6 +18,7 @@ func DefaultState() State {
 	return State{
 		Version:    StateVersion,
 		Appearance: "system",
+		Skin:       DefaultSkin,
 		MCP:        MCPSettings{Enabled: true, Port: DefaultMCPPort},
 		Networks: []NetworkSpec{{
 			ID:          DefaultNetworkID,
@@ -48,6 +49,9 @@ func NormalizeState(s *State) {
 	case "system", "light", "dark":
 	default:
 		s.Appearance = "system"
+	}
+	if !KnownSkin(s.Skin) {
+		s.Skin = DefaultSkin
 	}
 	s.Registry = strings.TrimSpace(s.Registry)
 	hasDefault := false

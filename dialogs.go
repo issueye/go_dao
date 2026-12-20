@@ -22,10 +22,10 @@ func (a *app) buildDialogs(c *ui.Context) {
 func formField(c *ui.Context, label, hint string, body func()) {
 	t := c.Theme()
 	ui.Column(c).FillWidth().MinWidth(0).Gap(t.Space(1)).Children(func() {
-		components.Text(c, label).FontSize(t.Rem(.8)).FontWeight(600)
+		components.Text(c, label).FontSize(paperPx(t, paperTextMeta)).FontWeight(600)
 		body()
 		if hint != "" {
-			components.Text(c, hint).FontSize(t.Rem(.73)).TextColor(t.TextMuted).Wrap()
+			components.Text(c, hint).FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap()
 		}
 	})
 }
@@ -34,9 +34,9 @@ func dialogHeader(c *ui.Context, title, subtitle string, busy bool, close func()
 	t := c.Theme()
 	ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(3)).Children(func() {
 		ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(1)).Children(func() {
-			components.Text(c, title).FontSize(t.Rem(1.35)).FontWeight(700)
+			skinDisplay(components.Text(c, title).FontSize(paperPx(t, paperTextSection)).FontWeight(600), t)
 			if subtitle != "" {
-				components.Text(c, subtitle).FontSize(t.Rem(.82)).TextColor(t.TextMuted).Wrap()
+				components.Text(c, subtitle).FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Wrap()
 			}
 		})
 		closeButton := components.IconButton(c, lucide.X(), "关闭对话框", components.IconButtonPlain)
@@ -76,8 +76,8 @@ func (a *app) createDialog(c *ui.Context) {
 				}
 				formField(c, "镜像来源", "由 Vesselfile 构建生成的镜像，不需要再填写 OCI 镜像引用。", func() {
 					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-						components.Text(c, "构建结果："+name).FontSize(t.Rem(.86)).FontWeight(600).Grow(1).MinWidth(0).SingleLine()
-						clear := components.Button(c, "改用 OCI 镜像", components.ButtonGhost).FontSize(t.Rem(.78))
+						components.Text(c, "构建结果："+name).FontSize(paperPx(t, paperTextBody)).FontWeight(600).Grow(1).MinWidth(0).SingleLine()
+						clear := paperButton(c, "改用 OCI 镜像", nil, components.ButtonGhost).FontSize(paperPx(t, paperTextLabel))
 						if clear.Clicked() {
 							f.BuildID = ""
 							f.ImageRef = ""
@@ -90,13 +90,13 @@ func (a *app) createDialog(c *ui.Context) {
 				components.TextBox(c, &f.ImageRef, components.TextBoxOptions{LeadingIcon: lucide.CloudDownload()}).
 					Label("OCI 镜像引用").Placeholder("例如 alpine:3.22")
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1)).Wrap().Children(func() {
-					components.Text(c, "常用").FontSize(t.Rem(.72)).TextColor(t.TextMuted).Shrink(0)
+					components.Text(c, "常用").FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Shrink(0)
 					for _, preset := range imagePresets {
 						label := preset
 						if label == "" {
 							label = "基础系统"
 						}
-						b := components.Button(c, label, components.ButtonGhost).FontSize(t.Rem(.78))
+						b := paperButton(c, label, nil, components.ButtonGhost).FontSize(paperPx(t, paperTextLabel))
 						b.Padding(t.Space(1), t.Space(2))
 						if b.Clicked() {
 							f.ImageRef = preset
@@ -179,12 +179,12 @@ func (a *app) createDialog(c *ui.Context) {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 			if busy {
 				components.Spinner(c, components.SpinnerRing).Size(16, 16).Label("正在启动 Linux")
-				components.Text(c, "正在准备镜像并启动 Linux…").FontSize(t.Rem(.82)).TextColor(t.TextMuted)
+				components.Text(c, "正在准备镜像并启动 Linux…").FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted)
 			} else {
-				components.Text(c, "创建后立即启动；稍后可在实例的「网络」页修改出站规则和端口。").FontSize(t.Rem(.74)).TextColor(t.TextMuted)
+				components.Text(c, "创建后立即启动；稍后可在实例的「网络」页修改出站规则和端口。").FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted)
 			}
 			ui.Spacer(c)
-			cancel := components.Button(c, "取消", components.ButtonSecondary)
+			cancel := paperButton(c, "取消", nil, components.ButtonSecondary)
 			cancel.Disabled(busy)
 			if cancel.Clicked() {
 				a.closeCreateDialog()
@@ -254,7 +254,7 @@ func (a *app) ruleDialog(c *ui.Context) {
 			components.Checkbox(c, &f.AllowPrivate, "允许访问私网地址（loopback、RFC1918 等）")
 		} else {
 			components.Text(c, "拒绝规则优先于允许规则，且不需要端口才能阻止名称解析。").
-				FontSize(t.Rem(.78)).TextColor(t.TextMuted).Wrap()
+				FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap()
 		}
 		if f.Err != "" {
 			notice(c, "danger", "无法添加规则", f.Err, nil)
@@ -262,7 +262,7 @@ func (a *app) ruleDialog(c *ui.Context) {
 		ui.Divider(c)
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 			ui.Spacer(c)
-			cancel := components.Button(c, "取消", components.ButtonSecondary)
+			cancel := paperButton(c, "取消", nil, components.ButtonSecondary)
 			if cancel.Clicked() {
 				a.ruleOpen = false
 			}
@@ -331,14 +331,14 @@ func (a *app) portDialog(c *ui.Context) {
 			})
 		})
 		components.Text(c, "宿主端口填 0 会自动选择一个空闲端口。实例端口对应 Linux 内部监听的端口（默认 127.0.0.1）。").
-			FontSize(t.Rem(.77)).TextColor(t.TextMuted).Wrap()
+			FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap()
 		if f.Err != "" {
 			notice(c, "danger", errorTitle, f.Err, nil)
 		}
 		ui.Divider(c)
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 			ui.Spacer(c)
-			cancel := components.Button(c, "取消", components.ButtonSecondary)
+			cancel := paperButton(c, "取消", nil, components.ButtonSecondary)
 			if cancel.Clicked() {
 				a.portOpen = false
 				a.portEditID = ""
@@ -378,7 +378,7 @@ func (a *app) networkDialog(c *ui.Context) {
 		ui.Divider(c)
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 			ui.Spacer(c)
-			cancel := components.Button(c, "取消", components.ButtonSecondary)
+			cancel := paperButton(c, "取消", nil, components.ButtonSecondary)
 			if cancel.Clicked() {
 				a.networkOpen = false
 			}
