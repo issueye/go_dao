@@ -34,7 +34,7 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          files="$(gofmt -l main.go cmd internal)"
+          files="$(gofmt -l cmd internal)"
           if [ -n "$files" ]; then
             echo "These files need gofmt:"
             echo "$files"
@@ -77,7 +77,7 @@ jobs:
           GOARCH: ${{ matrix.goarch }}
         run: |
           mkdir -p dist/ci
-          go build -trimpath -ldflags="-s -w" -o "${{ matrix.output }}" .
+          go build -trimpath -ldflags="-s -w" -o "${{ matrix.output }}" ./cmd/vessel
 
   vuln:
     name: Vulnerability scan

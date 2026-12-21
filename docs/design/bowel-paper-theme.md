@@ -107,7 +107,7 @@ Vessel 界面需要的中文与拉丁文；等宽处使用 IBM Plex Mono 的常�
 Jost（同一许可证），详见[皮肤文档](bowel-skins.md)。
 
 Vessel 之前依赖系统字体。这里把两族字体随程序嵌入（`fonts.go` 的 `go:embed` 加
-`ui.RegisterFont`），所以 `go run .`、打包版和无头预览的排版完全一致，不依赖开发机
+`ui.RegisterFont`），所以 `go run ./cmd/vessel`、打包版和无头预览的排版完全一致，不依赖开发机
 碰巧装了什么字体。`Theme.Font` 指向 `Raise Sans, PingFang SC, system-ui`；所有地址、
 端口、镜像名、路径、环境变量、构建配方、Vesselfile 编辑框与终端标题都显式使用
 `IBM Plex Mono, SF Mono, Menlo, monospace`。终端模拟器自身的屏幕输出仍由终端插件渲染。

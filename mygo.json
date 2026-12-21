@@ -6,6 +6,7 @@
   "copyright": "Copyright (c) 2026 Vessel contributors",
   "license": "MIT",
   "out": "dist",
+  "main": "./cmd/vessel",
   "linux": {
     "webview": false
   }

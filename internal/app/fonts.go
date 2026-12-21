@@ -1,7 +1,7 @@
 package app
 
 // The editorial faces Bowel's "paper" theme is set in. They ship inside the
-// binary so headless previews, a `go run .` checkout and a packaged Vessel
+// binary so headless previews, a `go run ./cmd/vessel` checkout and a packaged Vessel
 // all draw the same typography. Both families are under the SIL Open Font
 // License 1.1; their licenses travel beside them in internal/app/resources/fonts.
 

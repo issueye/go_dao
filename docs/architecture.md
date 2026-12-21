@@ -6,7 +6,7 @@
 ## 分层
 
 ```text
-main.go                         进程入口，只负责启动 internal/app
+cmd/vessel/main.go              进程入口，只负责启动 internal/app
         │
         ▼
 internal/app                    桌面应用层
@@ -36,7 +36,7 @@ third_party/go-linux           本地兼容分支（见其 FORK.md）
 
 ## 依赖规则
 
-1. `main.go` 只依赖 `internal/app`，不承载业务逻辑。
+1. `cmd/vessel/main.go` 只依赖 `internal/app`，不承载业务逻辑。
 2. `internal/app` 可以依赖 `internal/core`、`internal/mcp`、MyGo 和 Onevra。
 3. `internal/core` 不依赖桌面 UI、MyGo 或 Onevra。它只描述和操作运行时，
    因此可以被 UI、MCP 后端以及未来的 CLI 或守护进程复用。

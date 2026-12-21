@@ -12,10 +12,10 @@ endif
 .PHONY: fmt fmt-check vet mygo-vet test check bench bench-runtime tidy run build build-linux build-windows package-windows package-linux clean
 
 fmt:
-	gofmt -w main.go cmd internal
+	gofmt -w cmd internal
 
 fmt-check:
-	@files="$$(gofmt -l main.go cmd internal)"; \
+	@files="$$(gofmt -l cmd internal)"; \
 	if [ -n "$$files" ]; then \
 		echo "These files need gofmt:"; \
 		echo "$$files"; \
@@ -43,19 +43,19 @@ tidy:
 	$(GO) mod tidy
 
 run:
-	$(GO) run .
+	$(GO) run ./cmd/vessel
 
 build:
 	mkdir -p dist
-	$(GO) build -trimpath -ldflags="$(LDFLAGS)" -o dist/vessel$(EXE) .
+	$(GO) build -trimpath -ldflags="$(LDFLAGS)" -o dist/vessel$(EXE) ./cmd/vessel
 
 build-linux:
 	mkdir -p dist
-	GOOS=linux GOARCH=amd64 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o dist/vessel-linux-amd64 .
+	GOOS=linux GOARCH=amd64 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o dist/vessel-linux-amd64 ./cmd/vessel
 
 build-windows:
 	mkdir -p dist
-	GOOS=windows GOARCH=amd64 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o dist/vessel-windows-amd64.exe .
+	GOOS=windows GOARCH=amd64 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o dist/vessel-windows-amd64.exe ./cmd/vessel
 
 package-windows:
 	MYGO_LDFLAGS="-X vessel/internal/core.AppVersion=$(VERSION)" $(GO) tool mygo build -platform windows/amd64 -skip-installer -version $(VERSION)

@@ -59,7 +59,7 @@ Vessel 是一个使用 **Go + MyGo + Onevra** 构建的本地 Linux 运行时管
 ### 直接运行
 
 ```powershell
-go run .
+go run ./cmd/vessel
 ```
 
 首次运行会在系统用户数据目录下创建 `Vessel/workspace/`。开发或演示时可以把工作区放到
@@ -67,7 +67,7 @@ go run .
 
 ```powershell
 $env:VESSEL_DATA_DIR = "$PWD\.vessel-dev"
-go run .
+go run ./cmd/vessel
 ```
 
 工作区布局：
@@ -88,7 +88,7 @@ go tool mygo build -platform windows/amd64 -skip-installer
 
 # 任意宿主交叉编译纯 Go 可执行文件
 $env:GOOS="linux"; $env:GOARCH="amd64"; $env:CGO_ENABLED="0"
-go build -trimpath -ldflags="-s -w" -o dist/vessel-linux-amd64 .
+go build -trimpath -ldflags="-s -w" -o dist/vessel-linux-amd64 ./cmd/vessel
 
 # Linux 应用包（需要 GTK 等桌面运行库的 Linux 宿主；可交叉构建）
 go tool mygo build -platform linux/amd64
@@ -530,7 +530,6 @@ Streamable HTTP 的 AI 客户端直接操作当前工作区里的真实 Linux �
 
 ```text
 .
-├── main.go                    # 进程入口，只启动 internal/app
 ├── internal/
 │   ├── app/                   # 桌面应用层：UI、动作、主题、托盘与 MCP 业务后端
 │   │   ├── run.go             # MyGo 生命周期、单实例锁、工作区 bootstrap 与 Shell 窗口
@@ -554,7 +553,11 @@ Streamable HTTP 的 AI 客户端直接操作当前工作区里的真实 Linux �
 │   │   ├── workload.go        # ENTRYPOINT/CMD 自动执行与输出回放
 │   │   └── *_test.go          # 核心、网络、挂载、构建与真实实例集成测试
 │   └── mcp/                   # 独立 MCP 协议层：JSON-RPC 与 Streamable HTTP
-├── cmd/                       # 放进 guest 的测试程序与示例服务
+├── cmd/                       # 可执行命令与放进 guest 的测试程序
+│   ├── vessel/                # 桌面应用入口，只调用 internal/app.Run
+│   ├── vessel-http-server/    # 示例 HTTP 服务，由 Vesselfile 构建镜像并自动启动
+│   ├── vessel-http-test/      # 监听 0.0.0.0:8080 的 HTTP 端口发布测试服务
+│   └── vessel-pty-test/       # PTY/TTY、resize、颜色与 Ctrl+C 交互测试
 ├── examples/http-server/      # 可运行的 Vesselfile HTTP 服务示例
 ├── docs/                      # 架构、MCP、设计文档与界面截图
 ├── scripts/                   # Windows 发行辅助脚本
