@@ -9,6 +9,8 @@ import (
 	"github.com/oneo-me/onevra/source/icons/lucide"
 
 	"vessel/internal/core"
+
+	"vessel/internal/formatx"
 )
 
 func (a *app) viewOverview(c *ui.Context) {
@@ -299,5 +301,5 @@ func (a *app) fastestBoot() string {
 	if best == 0 {
 		return "—"
 	}
-	return formatBoot(best)
+	return formatx.Boot(best)
 }

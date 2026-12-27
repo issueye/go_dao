@@ -11,6 +11,8 @@ import (
 	"github.com/oneo-me/onevra/source/components"
 
 	"vessel/internal/core"
+
+	"vessel/internal/formatx"
 )
 
 func cloneMachineSpec(m core.MachineSpec) core.MachineSpec {
@@ -159,9 +161,9 @@ func (a *app) submitCreate() {
 		return a.engine.Start(ctx, workSpec)
 	}, func(v any, err error) {
 		if err != nil {
-			a.createForm.Err = shortErr(err, 600)
+			a.createForm.Err = formatx.ShortErr(err, 600)
 			a.record("machine", "error", "启动 "+spec.Name+" 失败", err.Error())
-			a.toast(components.ToastError, "启动失败", shortErr(err, 180))
+			a.toast(components.ToastError, "启动失败", formatx.ShortErr(err, 180))
 			return
 		}
 		a.createOpen = false
@@ -221,7 +223,7 @@ func (a *app) startMachine(id string) {
 	}, func(v any, err error) {
 		if err != nil {
 			a.record("machine", "error", "启动 "+spec.Name+" 失败", err.Error())
-			a.toast(components.ToastError, "启动失败", shortErr(err, 180))
+			a.toast(components.ToastError, "启动失败", formatx.ShortErr(err, 180))
 			return
 		}
 		delete(a.dirty, id)
@@ -252,7 +254,7 @@ func (a *app) stopMachine(id string) {
 	}, func(v any, err error) {
 		if err != nil {
 			a.record("machine", "error", "停止 "+name+" 失败", err.Error())
-			a.toast(components.ToastError, "停止失败", shortErr(err, 180))
+			a.toast(components.ToastError, "停止失败", formatx.ShortErr(err, 180))
 			return
 		}
 		delete(a.probes, id)
@@ -283,7 +285,7 @@ func (a *app) restartMachine(id string) {
 	}, func(v any, err error) {
 		if err != nil {
 			a.record("machine", "error", "重启 "+spec.Name+" 失败", err.Error())
-			a.toast(components.ToastError, "重启失败", shortErr(err, 180))
+			a.toast(components.ToastError, "重启失败", formatx.ShortErr(err, 180))
 			return
 		}
 		delete(a.dirty, id)
@@ -320,7 +322,7 @@ func (a *app) deleteMachine(id string) {
 	}, func(v any, err error) {
 		if err != nil {
 			a.record("machine", "error", "删除 "+name+" 失败", err.Error())
-			a.toast(components.ToastError, "删除失败", shortErr(err, 180))
+			a.toast(components.ToastError, "删除失败", formatx.ShortErr(err, 180))
 			return
 		}
 		a.removeMachineRecord(id)
@@ -525,7 +527,7 @@ func (a *app) removeNetworkRule(networkID, ruleID string) {
 	n.Egress = append(n.Egress[:idx], n.Egress[idx+1:]...)
 	if err := a.engine.ConfigureNetworkEgress(n.ID, n.Egress); err != nil {
 		n.Egress = old
-		a.toast(components.ToastError, "移除网络总规则失败", shortErr(err, 180))
+		a.toast(components.ToastError, "移除网络总规则失败", formatx.ShortErr(err, 180))
 		return
 	}
 	running := a.markNetworkEgressDirty(n.ID)
@@ -628,17 +630,17 @@ func (a *app) submitPort() {
 		if a.engine.Running(m.ID) {
 			if err := a.engine.UnpublishPort(m.ID, old.ID); err != nil {
 				if _, reErr := a.engine.PublishPort(m.ID, old); reErr != nil {
-					f.Err = fmt.Sprintf("关闭旧端口监听失败: %s；恢复原端口也失败: %s", shortErr(err, 200), shortErr(reErr, 200))
+					f.Err = fmt.Sprintf("关闭旧端口监听失败: %s；恢复原端口也失败: %s", formatx.ShortErr(err, 200), formatx.ShortErr(reErr, 200))
 					a.dirty[m.ID] = true
 				} else {
-					f.Err = "关闭旧端口监听失败: " + shortErr(err, 300)
+					f.Err = "关闭旧端口监听失败: " + formatx.ShortErr(err, 300)
 				}
 				return
 			}
 			if _, err := a.engine.PublishPort(m.ID, ps); err != nil {
-				f.Err = shortErr(err, 400)
+				f.Err = formatx.ShortErr(err, 400)
 				if _, reErr := a.engine.PublishPort(m.ID, old); reErr != nil {
-					f.Err += "；恢复原端口也失败: " + shortErr(reErr, 200)
+					f.Err += "；恢复原端口也失败: " + formatx.ShortErr(reErr, 200)
 					a.dirty[m.ID] = true
 				}
 				return
@@ -658,7 +660,7 @@ func (a *app) submitPort() {
 	}
 	if a.engine.Running(m.ID) {
 		if _, err := a.engine.PublishPort(m.ID, ps); err != nil {
-			f.Err = shortErr(err, 400)
+			f.Err = formatx.ShortErr(err, 400)
 			return
 		}
 	}
@@ -686,7 +688,7 @@ func (a *app) removePort(machineID, portID string) {
 	}
 	if a.engine.Running(m.ID) {
 		if err := a.engine.UnpublishPort(m.ID, portID); err != nil {
-			a.toast(components.ToastError, "移除端口失败", shortErr(err, 180))
+			a.toast(components.ToastError, "移除端口失败", formatx.ShortErr(err, 180))
 			return
 		}
 	}
@@ -702,7 +704,7 @@ func (a *app) setMachineNetwork(machineID, oldID string) {
 	}
 	if err := core.AssignMachineAddress(&a.state, m); err != nil {
 		m.NetworkID = oldID
-		a.toast(components.ToastError, "无法切换内部网络", shortErr(err, 180))
+		a.toast(components.ToastError, "无法切换内部网络", formatx.ShortErr(err, 180))
 		a.refresh()
 		return
 	}
@@ -829,7 +831,7 @@ func (a *app) ensureProbe(id string) {
 	}, func(v any, err error) {
 		if err != nil {
 			if a.engine.Running(id) {
-				a.probeErrs[id] = shortErr(err, 240)
+				a.probeErrs[id] = formatx.ShortErr(err, 240)
 			}
 			return
 		}
@@ -881,7 +883,7 @@ func (a *app) reloadImages() {
 		return a.engine.Images()
 	}, func(v any, err error) {
 		if err != nil {
-			a.imagesErr = shortErr(err, 500)
+			a.imagesErr = formatx.ShortErr(err, 500)
 			return
 		}
 		if imgs, ok := v.([]core.ImageInfo); ok {
@@ -907,8 +909,8 @@ func (a *app) pullImage() {
 		return nil, a.engine.PullImage(ctx, ref)
 	}, func(v any, err error) {
 		if err != nil {
-			a.imagesErr = shortErr(err, 600)
-			a.toast(components.ToastError, "拉取镜像失败", shortErr(err, 180))
+			a.imagesErr = formatx.ShortErr(err, 600)
+			a.toast(components.ToastError, "拉取镜像失败", formatx.ShortErr(err, 180))
 			return
 		}
 		a.pullRef = ""
@@ -923,7 +925,7 @@ func (a *app) removeImage(info core.ImageInfo) {
 		return
 	}
 	if err := a.engine.RemoveImage(info.ID); err != nil {
-		a.toast(components.ToastError, "移除镜像失败", shortErr(err, 200))
+		a.toast(components.ToastError, "移除镜像失败", formatx.ShortErr(err, 200))
 		return
 	}
 	a.record("image", "info", "已从缓存移除镜像 "+info.DisplayName(), "")
@@ -962,8 +964,8 @@ func (a *app) importImage() {
 		return a.engine.ImportImage(path, ref)
 	}, func(v any, err error) {
 		if err != nil {
-			a.imagesErr = shortErr(err, 600)
-			a.toast(components.ToastError, "导入镜像失败", shortErr(err, 180))
+			a.imagesErr = formatx.ShortErr(err, 600)
+			a.toast(components.ToastError, "导入镜像失败", formatx.ShortErr(err, 180))
 			return
 		}
 		info, _ := v.(core.ImageInfo)
@@ -981,7 +983,7 @@ func (a *app) setAutostart(enabled bool) {
 		err = core.SetAutostart(enabled, exe)
 	}
 	if err != nil {
-		a.toast(components.ToastError, "设置开机自启失败", shortErr(err, 180))
+		a.toast(components.ToastError, "设置开机自启失败", formatx.ShortErr(err, 180))
 		a.refresh()
 		return
 	}

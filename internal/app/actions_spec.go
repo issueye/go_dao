@@ -9,6 +9,8 @@ import (
 	"github.com/oneo-me/onevra/source/components"
 
 	"vessel/internal/core"
+
+	"vessel/internal/formatx"
 )
 
 // applySpecText parses and upserts a vessel.yaml document, persists
@@ -43,7 +45,7 @@ func (a *app) applySpecText(text string) (core.SpecApplyResult, error) {
 func (a *app) applySpecFromUI() {
 	if _, err := a.applySpecText(a.specDraft); err != nil {
 		a.specErr = err.Error()
-		a.toast(components.ToastError, "应用规格失败", shortErr(err, 180))
+		a.toast(components.ToastError, "应用规格失败", formatx.ShortErr(err, 180))
 		a.refresh()
 		return
 	}

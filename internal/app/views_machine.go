@@ -13,6 +13,8 @@ import (
 	"github.com/oneo-me/onevra/source/shells/sidebar"
 
 	"vessel/internal/core"
+
+	"vessel/internal/formatx"
 )
 
 func (a *app) viewMachine(c *ui.Context) {
@@ -47,7 +49,7 @@ func (a *app) viewMachine(c *ui.Context) {
 					a.statusBadge(c, running)
 				})
 				components.Text(c, fmt.Sprintf("%s · %s · 创建于 %s", m.ImageText(),
-					a.networkDisplay(m.NetworkID), formatTimestamp(m.CreatedAt))).
+					a.networkDisplay(m.NetworkID), formatx.Timestamp(m.CreatedAt))).
 					FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).SingleLine()
 			})
 
@@ -220,8 +222,8 @@ func (a *app) machineStatusPanel(c *ui.Context, m *core.MachineSpec, st core.Run
 			if st.Running {
 				a.iconTile(c, lucide.CirclePlay(), "success", 44)
 				ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(.8)).Children(func() {
-					components.Text(c, "已运行 "+formatUptime(time.Since(st.BootedAt))).FontSize(paperPx(t, paperTextSection)).FontWeight(600)
-					components.Text(c, fmt.Sprintf("启动耗时 %s · 启动于 %s", formatBoot(st.BootDuration), formatTimestamp(st.BootedAt))).
+					components.Text(c, "已运行 "+formatx.Uptime(time.Since(st.BootedAt))).FontSize(paperPx(t, paperTextSection)).FontWeight(600)
+					components.Text(c, fmt.Sprintf("启动耗时 %s · 启动于 %s", formatx.Boot(st.BootDuration), formatx.Timestamp(st.BootedAt))).
 						FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Wrap()
 				})
 			} else {
@@ -279,8 +281,8 @@ func (a *app) machineConfigPanel(c *ui.Context, m *core.MachineSpec) {
 			}
 			keyValueRow(c, "网络别名", aliases, false)
 			keyValueRow(c, "环境变量", fmt.Sprintf("%d 个", len(m.Env)), false)
-			keyValueRow(c, "处理器加速", jitLabel(m.JIT), false)
-			keyValueRow(c, "创建时间", formatTimestamp(m.CreatedAt), false)
+			keyValueRow(c, "处理器加速", formatx.JITLabel(m.JIT), false)
+			keyValueRow(c, "创建时间", formatx.Timestamp(m.CreatedAt), false)
 		})
 	})
 }

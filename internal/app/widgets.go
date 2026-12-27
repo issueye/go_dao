@@ -3,13 +3,14 @@ package app
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
 	"github.com/oneo-me/onevra/source/icons/lucide"
 
 	"vessel/internal/core"
+
+	"vessel/internal/formatx"
 )
 
 const keyColumnWidth = 104
@@ -365,25 +366,12 @@ func artifactKindLabel(kind string) string {
 	}
 }
 
-func formatBytes(n int64) string {
-	switch {
-	case n >= 1<<30:
-		return fmt.Sprintf("%.2f GB", float64(n)/(1<<30))
-	case n >= 1<<20:
-		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
-	case n >= 1<<10:
-		return fmt.Sprintf("%.1f KB", float64(n)/(1<<10))
-	default:
-		return fmt.Sprintf("%d B", n)
-	}
-}
-
 // usagePair reads two byte counts that share a unit as one compact quantity,
 // e.g. "21.9/241.2 MB · 9%". The resource strip packs three meters into the
 // width of a panel, so it prints the unit once instead of twice; when the
 // two counts have different units it falls back to the full form.
 func usagePair(used, total int64, percent float64) string {
-	u, t := formatBytes(used), formatBytes(total)
+	u, t := formatx.Bytes(used), formatx.Bytes(total)
 	ui, ut := u, ""
 	if i := strings.LastIndexByte(u, ' '); i >= 0 {
 		ui, ut = u[:i], u[i+1:]
@@ -441,95 +429,4 @@ func usageStrip(c *ui.Context, usage *core.InstanceUsage) ui.Element {
 		metric("内存", memory, lucide.MemoryStick(), memPct)
 		metric("硬盘", disk, lucide.HardDrive(), diskPct)
 	})
-}
-
-func formatTimestamp(t time.Time) string {
-	if t.IsZero() {
-		return "—"
-	}
-	return t.Format("2006-01-02 15:04")
-}
-
-func formatRelative(t time.Time) string {
-	if t.IsZero() {
-		return "—"
-	}
-	d := time.Since(t)
-	if d < 0 {
-		d = 0
-	}
-	switch {
-	case d < time.Minute:
-		return "刚刚"
-	case d < time.Hour:
-		return fmt.Sprintf("%d 分钟前", int(d/time.Minute))
-	case d < 24*time.Hour:
-		return fmt.Sprintf("%d 小时前", int(d/time.Hour))
-	case d < 7*24*time.Hour:
-		return fmt.Sprintf("%d 天前", int(d/(24*time.Hour)))
-	default:
-		return t.Format("01-02 15:04")
-	}
-}
-
-func formatBoot(d time.Duration) string {
-	if d <= 0 {
-		return "—"
-	}
-	if d < time.Second {
-		return fmt.Sprintf("%d ms", d.Milliseconds())
-	}
-	return fmt.Sprintf("%.2f s", d.Seconds())
-}
-
-func formatUptime(d time.Duration) string {
-	if d < 0 {
-		d = 0
-	}
-	if d < time.Minute {
-		return fmt.Sprintf("%d 秒", int(d/time.Second))
-	}
-	if d < time.Hour {
-		return fmt.Sprintf("%d 分钟", int(d/time.Minute))
-	}
-	hours := int(d / time.Hour)
-	mins := int((d % time.Hour) / time.Minute)
-	if mins == 0 {
-		return fmt.Sprintf("%d 小时", hours)
-	}
-	return fmt.Sprintf("%d 小时 %d 分钟", hours, mins)
-}
-
-func jitLabel(jit string) string {
-	switch jit {
-	case "no":
-		return "解释执行"
-	case "region":
-		return "Region JIT"
-	case "basic":
-		return "BasicBlock JIT"
-	default:
-		return "自动加速"
-	}
-}
-
-func trimmed(s string, max int) string {
-	s = strings.TrimSpace(s)
-	r := []rune(s)
-	if len(r) <= max {
-		return s
-	}
-	return string(r[:max]) + "…"
-}
-
-func oneLine(s string, max int) string {
-	s = strings.Join(strings.Fields(s), " ")
-	return trimmed(s, max)
-}
-
-func shortErr(err error, max int) string {
-	if err == nil {
-		return ""
-	}
-	return trimmed(err.Error(), max)
 }

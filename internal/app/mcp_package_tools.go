@@ -13,6 +13,8 @@ import (
 
 	"vessel/internal/core"
 	"vessel/internal/mcp"
+
+	"vessel/internal/formatx"
 )
 
 func (b *mcpBackend) registerPackageTools(s *mcp.Server) {
@@ -174,9 +176,9 @@ func (b *mcpBackend) pullImage(ctx context.Context, rawRef string) (any, error) 
 	if pullErr != nil {
 		_ = b.onUI(func() {
 			delete(a.jobs, key)
-			a.imagesErr = shortErr(pullErr, 600)
+			a.imagesErr = formatx.ShortErr(pullErr, 600)
 			a.record("image", "error", "拉取 OCI 镜像 "+ref+" 失败", pullErr.Error())
-			a.toast(components.ToastError, "拉取镜像失败", shortErr(pullErr, 180))
+			a.toast(components.ToastError, "拉取镜像失败", formatx.ShortErr(pullErr, 180))
 			a.refresh()
 		})
 		return nil, fmt.Errorf("拉取镜像 %s 失败: %w", ref, pullErr)
@@ -230,7 +232,7 @@ func (b *mcpBackend) removeImage(raw string) (any, error) {
 		}
 		if e := a.engine.RemoveImage(name); e != nil {
 			a.record("image", "error", "从缓存移除镜像 "+name+" 失败", e.Error())
-			a.toast(components.ToastError, "移除镜像失败", shortErr(e, 200))
+			a.toast(components.ToastError, "移除镜像失败", formatx.ShortErr(e, 200))
 			a.refresh()
 			err = e
 			return
@@ -298,7 +300,7 @@ func (b *mcpBackend) snapshotInstance(ctx context.Context, identifier string) (a
 			delete(a.jobs, key)
 			_ = os.Remove(artifactPath)
 			a.record("package", "error", "创建 "+name+" 的快照失败", snapErr.Error())
-			a.toast(components.ToastError, "快照失败", shortErr(snapErr, 200))
+			a.toast(components.ToastError, "快照失败", formatx.ShortErr(snapErr, 200))
 			a.refresh()
 		})
 		return nil, fmt.Errorf("创建实例 %s 的快照失败: %w", name, snapErr)
@@ -307,8 +309,8 @@ func (b *mcpBackend) snapshotInstance(ctx context.Context, identifier string) (a
 	if uiErr := b.onUI(func() {
 		delete(a.jobs, key)
 		art := a.addArtifact(core.KindSnapshot, fileName, artifactPath, name, id, "完整内存快照", size)
-		a.record("package", "success", "已创建 "+name+" 的内存快照", fileName+" · "+formatBytes(size))
-		a.toast(components.ToastSuccess, "快照已保存", fileName+" · "+formatBytes(size))
+		a.record("package", "success", "已创建 "+name+" 的内存快照", fileName+" · "+formatx.Bytes(size))
+		a.toast(components.ToastSuccess, "快照已保存", fileName+" · "+formatx.Bytes(size))
 		view = mcpArtifactViewOf(art)
 		a.refresh()
 	}); uiErr != nil {
@@ -366,7 +368,7 @@ func (b *mcpBackend) packRuntime(ctx context.Context, identifier string) (any, e
 			delete(a.jobs, key)
 			_ = os.Remove(artifactPath)
 			a.record("package", "error", "生成 "+name+" 的运行时包失败", packErr.Error())
-			a.toast(components.ToastError, "生成运行时包失败", shortErr(packErr, 200))
+			a.toast(components.ToastError, "生成运行时包失败", formatx.ShortErr(packErr, 200))
 			a.refresh()
 		})
 		return nil, fmt.Errorf("生成实例 %s 的运行时包失败: %w", name, packErr)
@@ -383,8 +385,8 @@ func (b *mcpBackend) packRuntime(ctx context.Context, identifier string) (any, e
 			note = "配置清单（基础系统）"
 		}
 		art := a.addArtifact(core.KindRuntime, fileName, artifactPath, name, spec.ID, note, size)
-		a.record("package", "success", "已生成 "+name+" 的运行时包", fileName+" · "+formatBytes(size))
-		a.toast(components.ToastSuccess, "运行时包已生成", fileName+" · "+formatBytes(size))
+		a.record("package", "success", "已生成 "+name+" 的运行时包", fileName+" · "+formatx.Bytes(size))
+		a.toast(components.ToastSuccess, "运行时包已生成", fileName+" · "+formatx.Bytes(size))
 		view = mcpArtifactViewOf(art)
 		a.refresh()
 	}); uiErr != nil {
@@ -439,7 +441,7 @@ func (b *mcpBackend) exportImage(ctx context.Context, raw string) (any, error) {
 			delete(a.jobs, key)
 			_ = os.Remove(artifactPath)
 			a.record("package", "error", "导出镜像 "+label+" 失败", exportErr.Error())
-			a.toast(components.ToastError, "导出镜像失败", shortErr(exportErr, 200))
+			a.toast(components.ToastError, "导出镜像失败", formatx.ShortErr(exportErr, 200))
 			a.refresh()
 		})
 		return nil, fmt.Errorf("导出镜像 %s 失败: %w", label, exportErr)
@@ -448,8 +450,8 @@ func (b *mcpBackend) exportImage(ctx context.Context, raw string) (any, error) {
 	if uiErr := b.onUI(func() {
 		delete(a.jobs, key)
 		art := a.addArtifact(core.KindImage, fileName, artifactPath, label, "", "转换后的 OCI 镜像", size)
-		a.record("package", "success", "已导出镜像 "+label, fileName+" · "+formatBytes(size))
-		a.toast(components.ToastSuccess, "镜像已导出", fileName+" · "+formatBytes(size))
+		a.record("package", "success", "已导出镜像 "+label, fileName+" · "+formatx.Bytes(size))
+		a.toast(components.ToastSuccess, "镜像已导出", fileName+" · "+formatx.Bytes(size))
 		view = mcpArtifactViewOf(art)
 		a.refresh()
 	}); uiErr != nil {
@@ -593,7 +595,7 @@ func (b *mcpBackend) buildImage(ctx context.Context, args *buildImageArgs) (any,
 		}
 		if buildErr != nil {
 			record.Status = "failed"
-			record.Error = shortErr(buildErr, 600)
+			record.Error = formatx.ShortErr(buildErr, 600)
 		} else {
 			record.Status = "success"
 			record.ImageFile = res.ImageFile
@@ -607,10 +609,10 @@ func (b *mcpBackend) buildImage(ctx context.Context, args *buildImageArgs) (any,
 		}
 		if buildErr != nil {
 			a.record("build", "error", "构建 "+recipeName+" 失败", buildErr.Error())
-			a.toast(components.ToastError, "构建失败", shortErr(buildErr, 180))
+			a.toast(components.ToastError, "构建失败", formatx.ShortErr(buildErr, 180))
 		} else {
 			a.record("build", "success", "已构建 "+recipeName, res.ImageDigest)
-			a.toast(components.ToastSuccess, "构建完成", recipeName+" · "+formatBytes(res.ImageSize))
+			a.toast(components.ToastSuccess, "构建完成", recipeName+" · "+formatx.Bytes(res.ImageSize))
 		}
 		a.refresh()
 	}); uiErr != nil {
@@ -652,7 +654,7 @@ func (b *mcpBackend) importImage(ctx context.Context, path, ref string) (any, er
 	if err != nil {
 		_ = b.onUI(func() {
 			a.record("image", "error", "导入本地镜像失败", err.Error())
-			a.toast(components.ToastError, "导入镜像失败", shortErr(err, 200))
+			a.toast(components.ToastError, "导入镜像失败", formatx.ShortErr(err, 200))
 			a.refresh()
 		})
 		return nil, err

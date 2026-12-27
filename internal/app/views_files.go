@@ -9,6 +9,8 @@ import (
 	"github.com/oneo-me/onevra/source/icons/lucide"
 
 	"vessel/internal/core"
+
+	"vessel/internal/formatx"
 )
 
 func (a *app) machineFilesTab(c *ui.Context, m *core.MachineSpec, st core.RuntimeStatus) {
@@ -141,7 +143,7 @@ func (a *app) guestEntryRow(c *ui.Context, m *core.MachineSpec, entry core.Guest
 				ui.Spacer(c)
 				meta := entry.Mode.String()
 				if !entry.IsDir {
-					meta += " · " + formatBytes(entry.Size)
+					meta += " · " + formatx.Bytes(entry.Size)
 				}
 				components.Text(c, meta).Font(paperMono).FontSize(paperPx(t, paperTextMeta)).
 					TextColor(t.TextMuted).SingleLine()

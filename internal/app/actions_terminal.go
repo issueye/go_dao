@@ -9,6 +9,8 @@ import (
 	"github.com/oneo-me/onevra/source/components"
 
 	"vessel/internal/core"
+
+	"vessel/internal/formatx"
 )
 
 func terminalAlive(t *terminal.Terminal) bool {
@@ -163,9 +165,9 @@ func (a *app) ensureTerminalSession(id string) {
 		return a.engine.OpenPty(ctx, id, 80, 24)
 	}, func(v any, err error) {
 		if err != nil {
-			ts.connectErr = shortErr(err, 400)
+			ts.connectErr = formatx.ShortErr(err, 400)
 			ts.autoConnect = false
-			a.toast(components.ToastError, "连接终端失败", shortErr(err, 180))
+			a.toast(components.ToastError, "连接终端失败", formatx.ShortErr(err, 180))
 			return
 		}
 		pty, ok := v.(*core.PtySession)
@@ -192,9 +194,9 @@ func (a *app) ensureTerminalSession(id string) {
 		})
 		if err != nil {
 			_ = pty.Close()
-			ts.connectErr = shortErr(err, 400)
+			ts.connectErr = formatx.ShortErr(err, 400)
 			ts.autoConnect = false
-			a.toast(components.ToastError, "创建终端失败", shortErr(err, 180))
+			a.toast(components.ToastError, "创建终端失败", formatx.ShortErr(err, 180))
 			return
 		}
 		ts.term = term

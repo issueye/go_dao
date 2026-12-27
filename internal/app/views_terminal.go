@@ -7,6 +7,8 @@ import (
 	"github.com/oneo-me/onevra/source/icons/lucide"
 
 	"vessel/internal/core"
+
+	"vessel/internal/formatx"
 )
 
 // vesselTerminalColors is the console's palette for a skin. The console
@@ -125,7 +127,7 @@ func (a *app) terminalDisconnectedPanel(c *ui.Context, m *core.MachineSpec, ts *
 		components.Text(c, "连接后是一个真正的终端会话：PTY、交互式程序、方向键、Ctrl+C、窗口尺寸变化和全屏程序都能使用。").
 			FontSize(paperPx(t, paperTextBody)).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(t.Space(105)).Wrap()
 		if ts.connectErr != "" {
-			notice(c, "warning", "上次终端会话不可用", trimmed(ts.connectErr, 300), nil)
+			notice(c, "warning", "上次终端会话不可用", formatx.Trimmed(ts.connectErr, 300), nil)
 		}
 		label := "连接 PTY 终端"
 		if ts.connectErr != "" {

@@ -8,6 +8,8 @@ import (
 	"github.com/oneo-me/onevra/source/components"
 
 	"vessel/internal/core"
+
+	"vessel/internal/formatx"
 )
 
 // cloneMachine duplicates an instance's configuration as a new instance
@@ -21,7 +23,7 @@ func (a *app) cloneMachine(id string) {
 	name := core.SuggestedCloneName(&a.state, src.Name+"-copy")
 	clone, err := core.CloneMachineSpec(&a.state, *src, name)
 	if err != nil {
-		a.toast(components.ToastError, "克隆失败", shortErr(err, 180))
+		a.toast(components.ToastError, "克隆失败", formatx.ShortErr(err, 180))
 		return
 	}
 	a.state.Machines = append(a.state.Machines, clone)
@@ -34,7 +36,7 @@ func (a *app) cloneMachine(id string) {
 	}, func(v any, err error) {
 		if err != nil {
 			a.record("machine", "error", "克隆实例 "+clone.Name+" 启动失败", err.Error())
-			a.toast(components.ToastError, "克隆已创建但启动失败", shortErr(err, 180))
+			a.toast(components.ToastError, "克隆已创建但启动失败", formatx.ShortErr(err, 180))
 			return
 		}
 		a.machineID = clone.ID
@@ -66,7 +68,7 @@ func (a *app) restoreSnapshotArtifact(art core.Artifact, asNew bool) {
 		name := core.SuggestedCloneName(&a.state, src.Name+"-restored")
 		clone, err := core.CloneMachineSpec(&a.state, *src, name)
 		if err != nil {
-			a.toast(components.ToastError, "恢复失败", shortErr(err, 180))
+			a.toast(components.ToastError, "恢复失败", formatx.ShortErr(err, 180))
 			return
 		}
 		target = clone
@@ -87,7 +89,7 @@ func (a *app) restoreSnapshotArtifact(art core.Artifact, asNew bool) {
 	}, func(v any, err error) {
 		if err != nil {
 			a.record("package", "error", "恢复快照到 "+target.Name+" 失败", err.Error())
-			a.toast(components.ToastError, "恢复快照失败", shortErr(err, 180))
+			a.toast(components.ToastError, "恢复快照失败", formatx.ShortErr(err, 180))
 			return
 		}
 		delete(a.dirty, target.ID)

@@ -14,6 +14,8 @@ import (
 
 	"vessel/internal/core"
 	"vessel/internal/mcp"
+
+	"vessel/internal/formatx"
 )
 
 // mcpServerRuntime is one live loopback HTTP listener serving /mcp. The app
@@ -143,7 +145,7 @@ func (a *app) startConfiguredMCPService() {
 	}
 	if err := a.startMCPService(a.state.MCP.Port); err != nil {
 		log.Printf("Vessel: MCP 服务启动失败: %v", err)
-		a.toast(components.ToastWarning, "MCP 服务未启动", shortErr(err, 200))
+		a.toast(components.ToastWarning, "MCP 服务未启动", formatx.ShortErr(err, 200))
 	}
 }
 
@@ -191,7 +193,7 @@ func (a *app) saveMCPSettings() {
 				}
 			}
 			a.record("system", "error", "MCP 服务启动失败", err.Error())
-			a.toast(components.ToastError, "无法启动 MCP 服务", shortErr(err, 180)+"；已保留原设置")
+			a.toast(components.ToastError, "无法启动 MCP 服务", formatx.ShortErr(err, 180)+"；已保留原设置")
 			a.refresh()
 			return
 		}
@@ -225,7 +227,7 @@ func (a *app) regenerateMCPToken() {
 	a.saveState()
 	if a.state.MCP.Enabled {
 		if err := a.startMCPService(a.state.MCP.Port); err != nil {
-			a.toast(components.ToastError, "令牌已更换但服务重启失败", shortErr(err, 180))
+			a.toast(components.ToastError, "令牌已更换但服务重启失败", formatx.ShortErr(err, 180))
 			a.refresh()
 			return
 		}

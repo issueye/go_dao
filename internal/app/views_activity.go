@@ -9,6 +9,8 @@ import (
 	"github.com/oneo-me/onevra/source/icons/lucide"
 
 	"vessel/internal/core"
+
+	"vessel/internal/formatx"
 )
 
 func (a *app) viewActivity(c *ui.Context) {
@@ -93,11 +95,11 @@ func (a *app) activityRow(c *ui.Context, e core.Activity, compact bool) {
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
 			components.Text(c, e.Message).FontSize(paperPx(t, paperTextBody)).FontWeight(600).Wrap()
 			if e.Detail != "" {
-				components.Text(c, trimmed(e.Detail, 220)).FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Wrap()
+				components.Text(c, formatx.Trimmed(e.Detail, 220)).FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Wrap()
 			}
 		})
-		components.Text(c, formatRelative(e.Time)).FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Shrink(0)
+		components.Text(c, formatx.Relative(e.Time)).FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Shrink(0)
 	})
 }
 
-func timeAgo(t time.Time) string { return formatRelative(t) }
+func timeAgo(t time.Time) string { return formatx.Relative(t) }

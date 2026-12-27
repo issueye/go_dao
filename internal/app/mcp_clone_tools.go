@@ -10,6 +10,8 @@ import (
 
 	"vessel/internal/core"
 	"vessel/internal/mcp"
+
+	"vessel/internal/formatx"
 )
 
 type cloneArgs struct {
@@ -86,7 +88,7 @@ func (b *mcpBackend) cloneInstance(ctx context.Context, identifier, name string)
 	if _, startErr := a.engine.Start(workCtx, cloneMachineSpec(spec)); startErr != nil {
 		_ = b.onUI(func() {
 			a.record("machine", "error", "克隆实例 "+spec.Name+" 启动失败", startErr.Error())
-			a.toast(components.ToastError, "克隆已创建但启动失败", shortErr(startErr, 200))
+			a.toast(components.ToastError, "克隆已创建但启动失败", formatx.ShortErr(startErr, 200))
 			a.refresh()
 		})
 		return nil, fmt.Errorf("克隆实例 %s 已创建但启动失败: %w", spec.Name, startErr)
@@ -171,7 +173,7 @@ func (b *mcpBackend) restoreSnapshot(ctx context.Context, identifier string, asN
 	if _, restoreErr := a.engine.RestoreSnapshot(workCtx, cloneMachineSpec(spec), art.Path); restoreErr != nil {
 		_ = b.onUI(func() {
 			a.record("package", "error", "恢复快照到 "+spec.Name+" 失败", restoreErr.Error())
-			a.toast(components.ToastError, "恢复快照失败", shortErr(restoreErr, 200))
+			a.toast(components.ToastError, "恢复快照失败", formatx.ShortErr(restoreErr, 200))
 			a.refresh()
 		})
 		return nil, fmt.Errorf("恢复快照 %s 失败: %w", art.Name, restoreErr)

@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"vessel/internal/core"
+
+	"vessel/internal/formatx"
 )
 
 // Headless CLI: vessel <command> operates on the same workspace as
@@ -200,7 +202,7 @@ func runCLI(args []string) int {
 		w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 		fmt.Fprintln(w, "引用\t大小\tID")
 		for _, img := range images {
-			fmt.Fprintf(w, "%s\t%s\t%s\n", strings.Join(img.References, ", "), formatBytes(img.Size), shortenHash(img.ID, 12))
+			fmt.Fprintf(w, "%s\t%s\t%s\n", strings.Join(img.References, ", "), formatx.Bytes(img.Size), shortenHash(img.ID, 12))
 		}
 		_ = w.Flush()
 		return 0

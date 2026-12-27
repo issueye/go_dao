@@ -7,6 +7,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
 	"github.com/oneo-me/onevra/source/icons/lucide"
+
+	"vessel/internal/fuzzy"
 )
 
 // paletteCommand is one runnable entry of the command palette.
@@ -73,11 +75,9 @@ func (a *app) paletteCommands() []paletteCommand {
 	return cmds
 }
 
-// filterPaletteCommands ranks commands for a query: exact substring in
-// the title first, then keywords, then subsequence matches.
+// filterPaletteCommands ranks commands for a query using fuzzy.Score.
 func filterPaletteCommands(cmds []paletteCommand, query string) []paletteCommand {
-	query = strings.ToLower(strings.TrimSpace(query))
-	if query == "" {
+	if strings.TrimSpace(query) == "" {
 		return cmds
 	}
 	type scored struct {
@@ -86,20 +86,7 @@ func filterPaletteCommands(cmds []paletteCommand, query string) []paletteCommand
 	}
 	var out []scored
 	for _, cmd := range cmds {
-		title := strings.ToLower(cmd.title)
-		hay := title + " " + strings.ToLower(cmd.subtitle) + " " + cmd.keywords
-		score := -1
-		switch {
-		case strings.HasPrefix(title, query):
-			score = 0
-		case strings.Contains(title, query):
-			score = 1
-		case strings.Contains(hay, query):
-			score = 2
-		case isSubsequence(query, hay):
-			score = 3
-		}
-		if score >= 0 {
+		if score := fuzzy.Score(query, cmd.title, cmd.subtitle, cmd.keywords); score >= 0 {
 			out = append(out, scored{cmd, score})
 		}
 	}
@@ -109,25 +96,6 @@ func filterPaletteCommands(cmds []paletteCommand, query string) []paletteCommand
 		result[i] = s.cmd
 	}
 	return result
-}
-
-func isSubsequence(needle, hay string) bool {
-	rest := []rune(hay)
-	for _, r := range needle {
-		found := false
-		for len(rest) > 0 {
-			if rest[0] == r {
-				found = true
-				rest = rest[1:]
-				break
-			}
-			rest = rest[1:]
-		}
-		if !found {
-			return false
-		}
-	}
-	return true
 }
 
 func (a *app) openPalette() {

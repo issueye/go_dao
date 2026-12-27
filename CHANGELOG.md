@@ -11,6 +11,9 @@
 
 - 长期路线图（docs/roadmap.md）与发布工程：tag 触发的 Release 工作流、
   打包脚本、发布清单。
+- 阶段四子包拆分起步：抽取 internal/formatx（显示格式化）与
+  internal/fuzzy（命令面板匹配）两个纯函数叶子包，拆分路线写入
+  docs/architecture.md。
 - 开机自启：设置页开关注册登录自启（Windows 注册表 Run 项、
   macOS LaunchAgent、Linux autostart 桌面文件）；实例可标记
   「随 Vessel 启动」（创建表单或 vessel.yaml autoStart），

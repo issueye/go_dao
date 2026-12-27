@@ -9,6 +9,8 @@ import (
 	"github.com/oneo-me/onevra/source/icons/lucide"
 
 	"vessel/internal/core"
+
+	"vessel/internal/formatx"
 )
 
 func (a *app) viewMachines(c *ui.Context) {
@@ -138,8 +140,8 @@ func (a *app) machineListRow(c *ui.Context, m core.MachineSpec) {
 					ports = fmt.Sprintf("%d 个端口映射", len(m.Ports))
 				}
 				machineMeta(c, lucide.Plug(), ports)
-				machineMeta(c, lucide.Cpu(), jitLabel(m.JIT))
-				components.Text(c, "创建于 "+formatRelative(m.CreatedAt)).FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).SingleLine()
+				machineMeta(c, lucide.Cpu(), formatx.JITLabel(m.JIT))
+				components.Text(c, "创建于 "+formatx.Relative(m.CreatedAt)).FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).SingleLine()
 			})
 			if running {
 				usageStrip(c, st.Usage)

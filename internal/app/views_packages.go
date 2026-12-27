@@ -9,6 +9,8 @@ import (
 	"github.com/oneo-me/onevra/source/icons/lucide"
 
 	"vessel/internal/core"
+
+	"vessel/internal/formatx"
 )
 
 func (a *app) viewPackages(c *ui.Context) {
@@ -107,7 +109,7 @@ func (a *app) packagesImagesTab(c *ui.Context) {
 		for _, img := range a.images {
 			totalSize += img.Size
 		}
-		sectionHeading(c, fmt.Sprintf("本地镜像缓存 · %d · %s", len(a.images), formatBytes(totalSize)),
+		sectionHeading(c, fmt.Sprintf("本地镜像缓存 · %d · %s", len(a.images), formatx.Bytes(totalSize)),
 			"已转换的镜像可以启动多个实例；导出为 .img 后可由 go-linux 的 oci.Read 直接读取。清理会移除未被实例或构建配方引用的镜像。", func() {
 				prune := a.secondaryButton(c, "清理未使用", lucide.Eraser())
 				prune.Disabled(a.busy("images-prune") || len(a.images) == 0)
@@ -163,7 +165,7 @@ func (a *app) imageCacheRow(c *ui.Context, info core.ImageInfo) {
 				usage = "被 " + strings.Join(usedBy, "、") + " 使用"
 			}
 			components.Text(c, fmt.Sprintf("ID %s · %s · %s · %s", shortenHash(info.ID, 12),
-				formatBytes(info.Size), formatTimestamp(info.Converted), usage)).
+				formatx.Bytes(info.Size), formatx.Timestamp(info.Converted), usage)).
 				FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).SingleLine()
 			if len(info.References) > 1 {
 				components.Text(c, strings.Join(info.References, "  ")).Font(paperMono).
@@ -321,7 +323,7 @@ func (a *app) snapshotRestorePanel(c *ui.Context) {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
 					components.Text(c, art.Name).FontSize(paperPx(t, paperTextLabel)).FontWeight(600).SingleLine()
-					components.Text(c, art.Source+" · "+formatBytes(art.Size)+" · "+art.CreatedAt.Format("2006-01-02 15:04")).
+					components.Text(c, art.Source+" · "+formatx.Bytes(art.Size)+" · "+art.CreatedAt.Format("2006-01-02 15:04")).
 						FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).SingleLine()
 				})
 				busy := a.busy("restore:" + art.ID)
@@ -441,7 +443,7 @@ func (a *app) packagesRuntimeTab(c *ui.Context) {
 				summary += " · " + man.Description
 			}
 			if man.ImageIncluded {
-				summary += fmt.Sprintf(" · 镜像 %s", formatBytes(man.ImageBytes))
+				summary += fmt.Sprintf(" · 镜像 %s", formatx.Bytes(man.ImageBytes))
 				if man.ImageSHA256 != "" {
 					summary += "（含校验和）"
 				}
@@ -520,7 +522,7 @@ func (a *app) artifactRow(c *ui.Context, art core.Artifact, compact bool) {
 				SingleLine().Ellipsis("…")
 			ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
 				components.Badge(c, artifactKindLabel(art.Kind), components.BadgeOptions{Tone: artifactBadgeTone(art.Kind)})
-				meta := fmt.Sprintf("%s · %s", formatBytes(art.Size), formatTimestamp(art.CreatedAt))
+				meta := fmt.Sprintf("%s · %s", formatx.Bytes(art.Size), formatx.Timestamp(art.CreatedAt))
 				if art.Source != "" {
 					meta += " · " + art.Source
 				}

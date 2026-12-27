@@ -11,6 +11,8 @@ import (
 	"github.com/oneo-me/onevra/source/components"
 
 	"vessel/internal/core"
+
+	"vessel/internal/formatx"
 )
 
 // fileBrowserState is the per-app guest file browser state.
@@ -52,7 +54,7 @@ func (a *app) loadGuestDir(id, dir string) {
 			return
 		}
 		if err != nil {
-			a.files.err = shortErr(err, 400)
+			a.files.err = formatx.ShortErr(err, 400)
 			a.files.loaded = true
 			return
 		}
@@ -79,7 +81,7 @@ func (a *app) openGuestEntry(id string, entry core.GuestEntry) {
 		return filePreviewResult{data: data, truncated: truncated}, err
 	}, func(v any, err error) {
 		if err != nil {
-			a.toast(components.ToastError, "读取文件失败", shortErr(err, 180))
+			a.toast(components.ToastError, "读取文件失败", formatx.ShortErr(err, 180))
 			return
 		}
 		res, _ := v.(filePreviewResult)
@@ -111,7 +113,7 @@ func (a *app) downloadGuestEntry(id string, entry core.GuestEntry) {
 		return a.engine.DownloadGuestFile(ctx, id, full, dest)
 	}, func(v any, err error) {
 		if err != nil {
-			a.toast(components.ToastError, "下载文件失败", shortErr(err, 180))
+			a.toast(components.ToastError, "下载文件失败", formatx.ShortErr(err, 180))
 			return
 		}
 		size, _ := v.(int64)
@@ -120,7 +122,7 @@ func (a *app) downloadGuestEntry(id string, entry core.GuestEntry) {
 			machineName = m.Name
 		}
 		a.addArtifact(core.KindFile, filepath.Base(dest), dest, machineName, id, full, size)
-		a.record("package", "success", "已下载 guest 文件 "+full, filepath.Base(dest)+" · "+formatBytes(size))
+		a.record("package", "success", "已下载 guest 文件 "+full, filepath.Base(dest)+" · "+formatx.Bytes(size))
 		a.toast(components.ToastSuccess, "文件已下载到产物目录", filepath.Base(dest))
 	})
 }
@@ -138,7 +140,7 @@ func (a *app) uploadGuestFile(id string) {
 		return a.engine.UploadHostFile(ctx, id, src, dest)
 	}, func(v any, err error) {
 		if err != nil {
-			a.toast(components.ToastError, "上传文件失败", shortErr(err, 180))
+			a.toast(components.ToastError, "上传文件失败", formatx.ShortErr(err, 180))
 			return
 		}
 		a.files.upload = ""
@@ -155,7 +157,7 @@ func (a *app) deleteGuestEntry(id string, entry core.GuestEntry) {
 		return nil, a.engine.DeleteGuestPath(ctx, id, full)
 	}, func(v any, err error) {
 		if err != nil {
-			a.toast(components.ToastError, "删除失败", shortErr(err, 180))
+			a.toast(components.ToastError, "删除失败", formatx.ShortErr(err, 180))
 			return
 		}
 		a.toast(components.ToastInfo, "已删除", full)

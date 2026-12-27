@@ -11,6 +11,8 @@ import (
 	"github.com/oneo-me/onevra/source/components"
 
 	"vessel/internal/core"
+
+	"vessel/internal/formatx"
 )
 
 func nextGuestMountPath(m *core.MachineSpec) string {
@@ -76,7 +78,7 @@ func (a *app) browseMountHostFolder() {
 		Directory:   true,
 	})
 	if err != nil {
-		a.toast(components.ToastError, "无法打开文件夹选择器", shortErr(err, 180))
+		a.toast(components.ToastError, "无法打开文件夹选择器", formatx.ShortErr(err, 180))
 		return
 	}
 	if len(paths) == 0 {
@@ -108,7 +110,7 @@ func (a *app) submitMount() {
 	host = filepath.Clean(host)
 	info, err := os.Stat(host)
 	if err != nil {
-		f.Err = "找不到宿主机文件夹：" + shortErr(err, 180)
+		f.Err = "找不到宿主机文件夹：" + formatx.ShortErr(err, 180)
 		return
 	}
 	if !info.IsDir() {

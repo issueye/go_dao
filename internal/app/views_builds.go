@@ -9,6 +9,8 @@ import (
 	"github.com/oneo-me/onevra/source/icons/lucide"
 
 	"vessel/internal/core"
+
+	"vessel/internal/formatx"
 )
 
 func (a *app) packagesBuildsTab(c *ui.Context) {
@@ -90,10 +92,10 @@ func (a *app) buildRecipeCard(c *ui.Context, r *core.BuildRecipe, action, action
 					components.Text(c, "尚未构建").FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted)
 				} else {
 					status := "失败"
-					detail := formatTimestamp(record.FinishedAt)
+					detail := formatx.Timestamp(record.FinishedAt)
 					if record.Status == "success" {
 						status = "成功"
-						detail += " · " + formatBytes(record.ImageSize)
+						detail += " · " + formatx.Bytes(record.ImageSize)
 					}
 					components.Text(c, "上次构建："+status+" · "+detail).
 						FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).SingleLine()
@@ -162,7 +164,7 @@ func (a *app) buildRecipeCard(c *ui.Context, r *core.BuildRecipe, action, action
 				}
 			})
 			if record.Status == "success" && record.ImageDigest != "" {
-				components.Text(c, fmt.Sprintf("image.img · %s · %s", formatBytes(record.ImageSize),
+				components.Text(c, fmt.Sprintf("image.img · %s · %s", formatx.Bytes(record.ImageSize),
 					shortenHash(record.ImageDigest, 19))).
 					Font(paperMono).FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).SingleLine()
 			}

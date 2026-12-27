@@ -11,6 +11,8 @@ import (
 
 	"vessel/internal/core"
 	"vessel/internal/mcp"
+
+	"vessel/internal/formatx"
 )
 
 func (b *mcpBackend) registerLifecycleTools(s *mcp.Server) {
@@ -257,7 +259,7 @@ func (b *mcpBackend) createInstance(ctx context.Context, args *createInstanceArg
 				delete(a.jobs, key)
 			}
 			a.record("machine", "error", "启动 "+spec.Name+" 失败", startErr.Error())
-			a.toast(components.ToastError, "启动失败", shortErr(startErr, 180))
+			a.toast(components.ToastError, "启动失败", formatx.ShortErr(startErr, 180))
 			a.refresh()
 		})
 		return nil, fmt.Errorf("实例 %s 的配置已保存，但启动失败: %w；可在修复后调用 vessel_start_instance 重试", spec.Name, startErr)
@@ -342,7 +344,7 @@ func (b *mcpBackend) startInstance(ctx context.Context, identifier string) (any,
 		_ = b.onUI(func() {
 			delete(a.jobs, key)
 			a.record("machine", "error", "启动 "+spec.Name+" 失败", startErr.Error())
-			a.toast(components.ToastError, "启动失败", shortErr(startErr, 180))
+			a.toast(components.ToastError, "启动失败", formatx.ShortErr(startErr, 180))
 			a.refresh()
 		})
 		return nil, fmt.Errorf("启动实例 %s 失败: %w", spec.Name, startErr)
@@ -414,7 +416,7 @@ func (b *mcpBackend) stopInstance(identifier string) (any, error) {
 		_ = b.onUI(func() {
 			delete(a.jobs, key)
 			a.record("machine", "error", "停止 "+name+" 失败", stopErr.Error())
-			a.toast(components.ToastError, "停止失败", shortErr(stopErr, 180))
+			a.toast(components.ToastError, "停止失败", formatx.ShortErr(stopErr, 180))
 			a.refresh()
 		})
 		return nil, fmt.Errorf("停止实例 %s 失败: %w", name, stopErr)
@@ -479,7 +481,7 @@ func (b *mcpBackend) restartInstance(ctx context.Context, identifier string) (an
 		_ = b.onUI(func() {
 			delete(a.jobs, key)
 			a.record("machine", "error", "重启 "+spec.Name+" 失败", restartErr.Error())
-			a.toast(components.ToastError, "重启失败", shortErr(restartErr, 180))
+			a.toast(components.ToastError, "重启失败", formatx.ShortErr(restartErr, 180))
 			a.refresh()
 		})
 		return nil, fmt.Errorf("重启实例 %s 失败: %w", spec.Name, restartErr)
@@ -540,7 +542,7 @@ func (b *mcpBackend) deleteInstance(identifier string) (any, error) {
 		_ = b.onUI(func() {
 			delete(a.jobs, key)
 			a.record("machine", "error", "删除 "+name+" 失败", stopErr.Error())
-			a.toast(components.ToastError, "删除失败", shortErr(stopErr, 180))
+			a.toast(components.ToastError, "删除失败", formatx.ShortErr(stopErr, 180))
 			a.refresh()
 		})
 		return nil, fmt.Errorf("删除实例 %s 失败: %w", name, stopErr)

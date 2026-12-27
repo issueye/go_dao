@@ -16,6 +16,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
 	"github.com/oneo-me/onevra/source/icons/lucide"
+
+	"vessel/internal/formatx"
 )
 
 const skinGalleryColumns = 4
@@ -88,7 +90,7 @@ func (a *app) skinImportPanel(c *ui.Context) {
 				def, err := a.importSkinFile(a.skinImportPath)
 				if err != nil {
 					a.skinImportErr = err.Error()
-					a.toast(components.ToastError, "导入皮肤失败", shortErr(err, 180))
+					a.toast(components.ToastError, "导入皮肤失败", formatx.ShortErr(err, 180))
 				} else {
 					a.skinImportErr = ""
 					a.skinImportPath = ""
@@ -112,7 +114,7 @@ func (a *app) skinImportPanel(c *ui.Context) {
 				del := paperButton(c, "删除", lucide.Trash(), components.ButtonGhost)
 				if del.Clicked() {
 					if err := a.removeCustomSkin(def.ID); err != nil {
-						a.toast(components.ToastError, "删除皮肤失败", shortErr(err, 180))
+						a.toast(components.ToastError, "删除皮肤失败", formatx.ShortErr(err, 180))
 					} else {
 						a.toast(components.ToastInfo, "自定义皮肤已删除", def.Name)
 					}

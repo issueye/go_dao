@@ -12,6 +12,8 @@ import (
 	"github.com/oneo-me/onevra/source/components"
 
 	"vessel/internal/core"
+
+	"vessel/internal/formatx"
 )
 
 const defaultVesselfile = `FROM vessel-base
@@ -219,16 +221,16 @@ func (a *app) startBuild(id string) {
 		}
 		if err != nil {
 			record.Status = "failed"
-			record.Error = shortErr(err, 600)
+			record.Error = formatx.ShortErr(err, 600)
 			a.record("build", "error", "构建 "+recipeCopy.Name+" 失败", err.Error())
-			a.toast(components.ToastError, "构建失败", shortErr(err, 180))
+			a.toast(components.ToastError, "构建失败", formatx.ShortErr(err, 180))
 		} else {
 			record.Status = "success"
 			record.ImageFile = res.ImageFile
 			record.ImageDigest = res.ImageDigest
 			record.ImageSize = res.ImageSize
 			a.record("build", "success", "已构建 "+recipeCopy.Name, res.ImageDigest)
-			a.toast(components.ToastSuccess, "构建完成", recipeCopy.Name+" · "+formatBytes(res.ImageSize))
+			a.toast(components.ToastSuccess, "构建完成", recipeCopy.Name+" · "+formatx.Bytes(res.ImageSize))
 		}
 		a.buildLogFor = recordID
 		a.state.BuildRecords = append(a.state.BuildRecords, record)

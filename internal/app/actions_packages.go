@@ -12,6 +12,8 @@ import (
 	"github.com/oneo-me/onevra/source/components"
 
 	"vessel/internal/core"
+
+	"vessel/internal/formatx"
 )
 
 // saveRegistryAddress validates the draft pull address, applies it to the
@@ -20,7 +22,7 @@ func (a *app) saveRegistryAddress() {
 	a.registryErr = ""
 	if err := a.engine.SetRegistry(a.registryDraft); err != nil {
 		a.registryErr = err.Error()
-		a.toast(components.ToastError, "OCI 拉取地址无效", shortErr(err, 200))
+		a.toast(components.ToastError, "OCI 拉取地址无效", formatx.ShortErr(err, 200))
 		return
 	}
 	normalized := a.engine.Registry()
@@ -114,14 +116,14 @@ func (a *app) snapshotMachine(machineID string) {
 		if err != nil {
 			_ = os.Remove(path)
 			a.record("package", "error", "创建 "+name+" 的快照失败", err.Error())
-			a.toast(components.ToastError, "快照失败", shortErr(err, 200))
+			a.toast(components.ToastError, "快照失败", formatx.ShortErr(err, 200))
 			return
 		}
 		size, _ := v.(int64)
 		a.addArtifact(core.KindSnapshot, fileName, path, name, machineID, "完整内存快照", size)
 		a.record("package", "success", "已创建 "+name+" 的内存快照",
-			fileName+" · "+formatBytes(size))
-		a.toast(components.ToastSuccess, "快照已保存", fileName+" · "+formatBytes(size))
+			fileName+" · "+formatx.Bytes(size))
+		a.toast(components.ToastSuccess, "快照已保存", fileName+" · "+formatx.Bytes(size))
 	})
 }
 
@@ -145,7 +147,7 @@ func (a *app) createRuntimePack(machineID string) {
 		if err != nil {
 			_ = os.Remove(path)
 			a.record("package", "error", "生成 "+name+" 的运行时包失败", err.Error())
-			a.toast(components.ToastError, "生成运行时包失败", shortErr(err, 200))
+			a.toast(components.ToastError, "生成运行时包失败", formatx.ShortErr(err, 200))
 			return
 		}
 		info, _ := os.Stat(path)
@@ -159,8 +161,8 @@ func (a *app) createRuntimePack(machineID string) {
 		}
 		a.addArtifact(core.KindRuntime, fileName, path, name, machineID, note, size)
 		a.record("package", "success", "已生成 "+name+" 的运行时包",
-			fileName+" · "+formatBytes(size))
-		a.toast(components.ToastSuccess, "运行时包已生成", fileName+" · "+formatBytes(size))
+			fileName+" · "+formatx.Bytes(size))
+		a.toast(components.ToastSuccess, "运行时包已生成", fileName+" · "+formatx.Bytes(size))
 	})
 }
 
@@ -184,13 +186,13 @@ func (a *app) exportCachedImage(nameOrID, label, machineID string) {
 		if err != nil {
 			_ = os.Remove(path)
 			a.record("package", "error", "导出镜像 "+label+" 失败", err.Error())
-			a.toast(components.ToastError, "导出镜像失败", shortErr(err, 200))
+			a.toast(components.ToastError, "导出镜像失败", formatx.ShortErr(err, 200))
 			return
 		}
 		size, _ := v.(int64)
 		a.addArtifact(core.KindImage, fileName, path, label, machineID, "转换后的 OCI 镜像", size)
-		a.record("package", "success", "已导出镜像 "+label, fileName+" · "+formatBytes(size))
-		a.toast(components.ToastSuccess, "镜像已导出", fileName+" · "+formatBytes(size))
+		a.record("package", "success", "已导出镜像 "+label, fileName+" · "+formatx.Bytes(size))
+		a.toast(components.ToastSuccess, "镜像已导出", fileName+" · "+formatx.Bytes(size))
 	})
 }
 
@@ -212,7 +214,7 @@ func (a *app) importRuntimePack() {
 		}},
 	})
 	if err != nil {
-		a.toast(components.ToastError, "无法打开文件选择器", shortErr(err, 200))
+		a.toast(components.ToastError, "无法打开文件选择器", formatx.ShortErr(err, 200))
 		return
 	}
 	if len(paths) == 0 {
@@ -221,7 +223,7 @@ func (a *app) importRuntimePack() {
 	path := paths[0]
 	man, err := core.InspectRuntimePack(path)
 	if err != nil {
-		a.toast(components.ToastError, "无法预览运行时包", shortErr(err, 200))
+		a.toast(components.ToastError, "无法预览运行时包", formatx.ShortErr(err, 200))
 		return
 	}
 	a.pendingPackPath = path
@@ -243,7 +245,7 @@ func (a *app) confirmImportRuntimePack() {
 	}, func(v any, err error) {
 		if err != nil {
 			a.record("package", "error", "导入运行时包失败", err.Error())
-			a.toast(components.ToastError, "导入运行时包失败", shortErr(err, 200))
+			a.toast(components.ToastError, "导入运行时包失败", formatx.ShortErr(err, 200))
 			return
 		}
 		man, ok := v.(core.RuntimePackManifest)
@@ -280,7 +282,7 @@ func (a *app) confirmImportRuntimePack() {
 		}
 		if err := core.AssignMachineAddress(&a.state, &spec); err != nil {
 			a.record("package", "error", "导入运行时包失败", err.Error())
-			a.toast(components.ToastError, "导入运行时包失败", shortErr(err, 200))
+			a.toast(components.ToastError, "导入运行时包失败", formatx.ShortErr(err, 200))
 			return
 		}
 		// Fresh rule and port IDs keep repeated imports independent.

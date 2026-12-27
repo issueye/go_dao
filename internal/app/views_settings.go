@@ -12,6 +12,8 @@ import (
 	"github.com/oneo-me/onevra/source/icons/lucide"
 
 	"vessel/internal/core"
+
+	"vessel/internal/formatx"
 )
 
 func (a *app) viewSettings(c *ui.Context) {
@@ -281,20 +283,20 @@ func (a *app) settingsPathRow(c *ui.Context, label, path string) {
 
 func (a *app) openLocalPath(path string) {
 	if err := mygo.Shell.OpenPath(path); err != nil {
-		a.toast(components.ToastError, "无法打开路径", shortErr(err, 180))
+		a.toast(components.ToastError, "无法打开路径", formatx.ShortErr(err, 180))
 	}
 }
 
 func (a *app) openURL(url string) {
 	if err := mygo.Shell.OpenExternal(url); err != nil {
-		a.toast(components.ToastError, "无法打开链接", shortErr(err, 180))
+		a.toast(components.ToastError, "无法打开链接", formatx.ShortErr(err, 180))
 	}
 }
 
 func (a *app) openThirdPartyNotice() {
 	dir, err := mygo.App.Path(mygo.PathResources)
 	if err != nil {
-		a.toast(components.ToastError, "无法定位资源目录", shortErr(err, 180))
+		a.toast(components.ToastError, "无法定位资源目录", formatx.ShortErr(err, 180))
 		return
 	}
 	a.openLocalPath(filepath.Join(dir, "THIRD-PARTY.md"))
@@ -312,7 +314,7 @@ func (a *app) exportDiagnostics() {
 		Running:   a.runningCount(),
 	}
 	if err := core.ExportDiagnosticBundle(a.workspaceDir, out, summary); err != nil {
-		a.toast(components.ToastError, "导出诊断包失败", shortErr(err, 180))
+		a.toast(components.ToastError, "导出诊断包失败", formatx.ShortErr(err, 180))
 		return
 	}
 	a.toast(components.ToastSuccess, "诊断包已导出", out)
