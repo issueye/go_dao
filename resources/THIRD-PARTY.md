@@ -94,3 +94,31 @@ in `licenses/raise-sans-OFL.txt`, `licenses/ibm-plex-mono-OFL.txt` and
 The 17 built-in skin packs are unmodified copies of Bowel's built-in packs,
 published under the MIT license declared in each pack. Their notice ships in
 `licenses/bowel-skins-NOTICE.txt` next to this file.
+
+## Go module dependencies
+
+Linked into the binary (versions in the source repository's `go.mod`):
+
+- `github.com/egoist/mygo`, `github.com/oneo-me/onevra/source`,
+  `go.digitalxero.dev/rpm` — MIT.
+- `golang.org/x/sys`, `golang.org/x/crypto`, `golang.org/x/image`,
+  `golang.org/x/net`, `golang.org/x/text`,
+  `github.com/klauspost/compress`, `github.com/ulikunitz/xz`,
+  `github.com/cloudflare/circl`, `github.com/ProtonMail/go-crypto` —
+  BSD-3-Clause.
+- `github.com/ebitengine/purego` — Apache-2.0.
+- `github.com/go-text/typesetting` — Unlicense / BSD.
+- `github.com/goccy/linuxwasm2go` — GPL-2.0-only, see "The kernel" above.
+
+## GPL source offer
+
+The GPL-2.0 components above (the Linux kernel, BusyBox and unkernel's
+programs, as translated by linux-wasm) are distributed under the GNU
+General Public License version 2; the full text is
+[licenses/unkernel-GPL-2.0.txt](licenses/unkernel-GPL-2.0.txt). Their
+complete corresponding source, at the exact revisions built, is linked
+in "The kernel" section above. In addition, for three years from the
+date of distribution, the Vessel contributors will provide the complete
+corresponding source of those components to anyone who asks via the
+project repository: <https://github.com/issueye/go_dao>. Vessel's own
+code is MIT licensed and its source is in the same repository.

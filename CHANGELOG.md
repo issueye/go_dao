@@ -11,6 +11,10 @@
 
 - 长期路线图（docs/roadmap.md）与发布工程：tag 触发的 Release 工作流、
   打包脚本、发布清单。
+- 分发合规评审：docs/compliance.md 盘点全部组件许可证与 GPL
+  义务履行情况；THIRD-PARTY.md 补 Go 依赖表与 GPL 书面源码要约；
+  scripts/check-licenses.sh 校验许可证文本完整性并接入 CI 与
+  Release，发行说明自动附 GPL 源码声明。
 - 处理器加速默认改为自动：arm64 Linux/macOS 宿主默认启用
   BasicBlock JIT（此前默认解释执行），其他宿主仍用解释器；新建实例
   表单与 MCP `jit` 参数新增 auto/no 区分，显式 no 强制解释执行。

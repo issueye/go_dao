@@ -27,8 +27,10 @@
 3. **CHANGELOG**：把 `[Unreleased]` 内容整理成新版本段落并注明日期。
 4. **许可证门槛**：确认发行包包含 `resources/THIRD-PARTY.md` 与
    `resources/licenses/` 全部文本；GPL-2.0-only 组件（内嵌内核 /
-   BusyBox）的源码提供方式已在 THIRD-PARTY.md 中说明。合规评审结论
-   变化时先更新文档再发布。
+   BusyBox）的源码提供方式已在 THIRD-PARTY.md 中说明。合规评审
+   结论见 [compliance.md](compliance.md)；组件或许可证变化时先更新
+   文档再发布。`scripts/check-licenses.sh` 会在 CI 与 Release 中
+   自动校验许可证文本完整性。
 5. **工作区兼容**：用上一正式版创建的工作区升级打开，实例与设置
    不丢失；状态版本迁移有测试覆盖。
 

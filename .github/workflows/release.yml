@@ -43,6 +43,8 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Building Vessel $version"
 
+      - name: License check
+        run: ./scripts/check-licenses.sh
       - name: Vet and test
         run: |
           go vet -p=2 ./...
@@ -79,6 +81,14 @@ jobs:
           if [ ! -s release-notes.md ]; then
             echo "Vessel $version" > release-notes.md
           fi
+          {
+            echo ""
+            echo "---"
+            echo ""
+            echo "本发行包包含 GPL-2.0-only 组件（Linux 内核、BusyBox，经 linux-wasm 翻译）。"
+            echo "对应源码的精确版本与地址、书面源码要约见包内 resources/THIRD-PARTY.md；"
+            echo "Vessel 自有代码为 MIT，源码见 https://github.com/issueye/go_dao 。"
+          } >> release-notes.md
           cat release-notes.md
 
       - name: Create GitHub Release
