@@ -18,6 +18,15 @@ var runningApp *app
 
 // Run starts the Vessel desktop application and blocks until it exits.
 func Run() {
+	for _, arg := range os.Args[1:] {
+		if arg == "--mcp-stdio" || arg == "mcp-stdio" {
+			if err := runMCPStdio(); err != nil {
+				fmt.Fprintln(os.Stderr, "Vessel MCP stdio:", err)
+				os.Exit(1)
+			}
+			return
+		}
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			if runningApp != nil {

@@ -474,6 +474,7 @@ Streamable HTTP 的 AI 客户端直接操作当前工作区里的真实 Linux �
 变更会立即显示在界面、写入 `state.json` 并记录到「动态」。
 
 - **地址与协议**：默认 `http://127.0.0.1:47821/mcp`，无状态 Streamable HTTP，JSON-RPC 2.0。
+  也支持 stdio：`vessel --mcp-stdio` 无头模式供把 Vessel 作为子进程启动的客户端使用。
   支持 MCP `2025-06-18`、`2025-03-26`、`2024-11-05`；`POST /mcp` 返回普通 JSON，
   `GET`/`DELETE` 返回 `405`，通知返回 `202` 无需会话。`GET /healthz` 可用于检查存活。
 - **默认开启、仅本机**：全新工作区与从 v4 升级的旧工作区默认启用；只监听 IPv4 回环

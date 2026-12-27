@@ -303,6 +303,12 @@ curl.exe -s http://127.0.0.1:47821/mcp -H "Content-Type: application/json" `
 
 ## 安全边界
 
+- **stdio 传输**：`vessel --mcp-stdio` 以无头模式在 stdin/stdout 上提供同一套
+  工具（换行分隔 JSON-RPC），适合把 Vessel 作为子进程启动的客户端：
+  `{"mcpServers":{"vessel":{"command":"/path/to/vessel","args":["--mcp-stdio"]}}}`。
+  工作区与桌面应用相同（可用 `VESSEL_DATA_DIR` 指定），只读模式设置同样生效；
+  令牌鉴权不适用于 stdio（本地管道即信任边界）。不要与桌面应用同时对同一
+  工作区写入。
 - 只绑定 IPv4 回环 `127.0.0.1`，不监听局域网/公网接口。`Host` 必须是
   `127.0.0.1`/`localhost`/`::1` 且端口与当前监听端口一致；带 `Origin` 的请求只接受
   同端口的回环 HTTP(S) 来源，其他浏览器来源直接 `403`，以防 DNS 重绑定与跨源网页调用。
