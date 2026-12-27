@@ -11,6 +11,10 @@
 
 - 长期路线图（docs/roadmap.md）与发布工程：tag 触发的 Release 工作流、
   打包脚本、发布清单。
+- 模板库：8 个内置模板（Alpine/Python/Node/PostgreSQL/Redis/
+  Nginx/Web+数据库组合/隔离沙盒），规格页画廊一键应用或填入
+  编辑器；MCP 新增 vessel_list_templates / vessel_apply_template
+  （共 39 个工具）。
 - vessel.yaml 声明式规格：网络与实例按名称 upsert（保留 ID/IP，
   不删除未声明条目），严格解析；打包页新增「声明式规格」标签
   （应用/导出/保存），MCP 新增 vessel_apply_spec /

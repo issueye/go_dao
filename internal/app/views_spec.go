@@ -6,6 +6,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
 	"github.com/oneo-me/onevra/source/icons/lucide"
+
+	"vessel/internal/core"
 )
 
 const specExample = `networks:
@@ -30,6 +32,38 @@ instances:
 
 func (a *app) specView(c *ui.Context) {
 	t := c.Theme()
+	gallery := panel(c)
+	gallery.Children(func() {
+		sectionHeading(c, "模板库",
+			"内置模板就是预置的 vessel.yaml：一键应用，或填入编辑器改完再应用。镜像首次使用时自动拉取。", nil)
+		for _, tmpl := range core.Templates() {
+			tmpl := tmpl
+			row := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(3)).
+				Padding(t.Space(2)).Radius(t.Radius).Background(t.Background).Border(1, t.Border)
+			row.Key("template-" + tmpl.ID)
+			row.Children(func() {
+				ui.Column(c).Grow(1).MinWidth(0).Gap(t.Space(0.5)).Children(func() {
+					ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+						components.Text(c, tmpl.Name).FontWeight(600).SingleLine()
+						components.Badge(c, tmpl.Category, components.BadgeOptions{Tone: components.BadgeNeutral})
+					})
+					components.Text(c, tmpl.Description).FontSize(paperPx(t, paperTextMeta)).
+						TextColor(t.TextMuted).Wrap()
+				})
+				fill := paperButton(c, "填入编辑器", nil, components.ButtonGhost)
+				if fill.Clicked() {
+					a.specDraft = tmpl.YAML
+					a.specErr = ""
+					a.refresh()
+				}
+				apply := a.primaryButton(c, "一键应用", lucide.Play())
+				if apply.Clicked() {
+					a.specDraft = tmpl.YAML
+					a.applySpecFromUI()
+				}
+			})
+		}
+	})
 	p := panel(c)
 	p.Children(func() {
 		sectionHeading(c, "声明式规格 vessel.yaml",

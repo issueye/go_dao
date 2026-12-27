@@ -50,3 +50,60 @@ func (b *mcpBackend) registerSpecTools(s *mcp.Server) {
 		}),
 	})
 }
+
+func (b *mcpBackend) registerTemplateTools(s *mcp.Server) {
+	s.AddTool(mcp.Tool{
+		Name: "vessel_list_templates", Title: "列出内置模板", Annotations: readOnlyAnnotations(),
+		Description: "列出内置模板库（ID、名称、分类、说明与 vessel.yaml 内容）。",
+		InputSchema: schemaObject(nil, map[string]any{}),
+		Handler: toolHandler(func(ctx context.Context, args *struct{}) (any, error) {
+			templates := core.Templates()
+			out := make([]map[string]any, len(templates))
+			for i, t := range templates {
+				out[i] = map[string]any{
+					"id": t.ID, "name": t.Name, "category": t.Category,
+					"description": t.Description, "yaml": t.YAML,
+				}
+			}
+			return map[string]any{"templates": out}, nil
+		}),
+	})
+	s.AddTool(mcp.Tool{
+		Name: "vessel_apply_template", Title: "应用内置模板",
+		Description: "按 ID 或名称应用一个内置模板（等价于应用其 vessel.yaml）。",
+		InputSchema: schemaObject([]string{"template"}, map[string]any{
+			"template": propString("模板 ID 或名称，先用 vessel_list_templates 查看"),
+		}),
+		Handler: toolHandler(func(ctx context.Context, args *struct {
+			Template string `json:"template"`
+		}) (any, error) {
+			tmpl, ok := core.FindTemplate(args.Template)
+			if !ok {
+				return nil, errTemplateNotFound(args.Template)
+			}
+			var result core.SpecApplyResult
+			var applyErr error
+			if uiErr := b.onUI(func() { result, applyErr = b.app.applySpecText(tmpl.YAML) }); uiErr != nil {
+				return nil, uiErr
+			}
+			if applyErr != nil {
+				return nil, applyErr
+			}
+			return map[string]any{
+				"template":          tmpl.ID,
+				"created_instances": result.CreatedInstances,
+				"updated_instances": result.UpdatedInstances,
+			}, nil
+		}),
+	})
+}
+
+func errTemplateNotFound(name string) error {
+	return &templateError{name: name}
+}
+
+type templateError struct{ name string }
+
+func (e *templateError) Error() string {
+	return "模板不存在: " + e.name + "（用 vessel_list_templates 查看可用模板）"
+}
