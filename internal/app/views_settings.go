@@ -226,6 +226,35 @@ func (a *app) viewSettings(c *ui.Context) {
 				keyValueRow(c, "Go 工具链", runtime.Version(), true)
 				keyValueRow(c, "宿主平台", runtime.GOOS+"/"+runtime.GOARCH, true)
 			})
+			sectionHeading(c, "版本与更新",
+				"当前版本 v"+core.AppVersion+"。启动时检查 GitHub 上的最新正式版并提示，只通知、不自动下载或执行。", nil)
+			enabled := !a.state.DisableUpdateCheck
+			components.Checkbox(c, &enabled, "启动时检查更新")
+			if enabled == a.state.DisableUpdateCheck {
+				a.state.DisableUpdateCheck = !enabled
+				a.saveState()
+			}
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Wrap().Children(func() {
+				check := a.secondaryButton(c, "立即检查", lucide.RefreshCw())
+				check.Disabled(a.updateChecking)
+				if check.Clicked() {
+					a.checkForUpdate(true)
+				}
+				if a.updateLatest != "" && core.UpdateAvailable(core.AppVersion, a.updateLatest) {
+					components.Badge(c, "新版本 v"+a.updateLatest, components.BadgeOptions{Tone: components.BadgeSuccess})
+					open := a.primaryButton(c, "打开下载页面", lucide.ExternalLink())
+					if open.Clicked() && a.updateURL != "" {
+						a.openURL(a.updateURL)
+					}
+				} else if a.updateLatest != "" {
+					components.Text(c, "已是最新版本（v"+a.updateLatest+"）").
+						FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted)
+				}
+			})
+			if a.updateErr != "" {
+				notice(c, "danger", "检查更新失败", a.updateErr, nil)
+			}
+
 			ui.Divider(c)
 			components.Text(c, "客户机始终是模拟的 arm64 处理器，因此镜像必须包含 linux/arm64 变体。").
 				FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Wrap()

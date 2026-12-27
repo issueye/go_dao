@@ -74,6 +74,10 @@ type app struct {
 	terms           map[string]*machineTerminals
 	files           fileBrowserState
 	paletteOpen     bool
+	updateLatest    string
+	updateURL       string
+	updateErr       string
+	updateChecking  bool
 	paletteQuery    string
 	paletteIndex    int
 	tagFor          string

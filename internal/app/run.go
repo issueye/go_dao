@@ -149,6 +149,9 @@ func bootstrap() (*app, error) {
 	a.setupTray()
 	a.startConfiguredMCPService()
 	a.startHealthMonitor()
+	if !a.state.DisableUpdateCheck {
+		a.checkForUpdate(false)
+	}
 	for _, m := range a.state.Machines {
 		if m.AutoStart {
 			a.startMachine(m.ID)

@@ -52,15 +52,18 @@ type State struct {
 	Skin string `json:"skin"`
 	// Registry is the optional Docker Hub pull/mirror address passed to
 	// oci.Pull. Empty uses the official registry-1.docker.io endpoint.
-	Registry     string        `json:"registry,omitempty"`
-	AutoStart    bool          `json:"autoStart,omitempty"`
-	MCP          MCPSettings   `json:"mcp"`
-	Machines     []MachineSpec `json:"machines"`
-	Networks     []NetworkSpec `json:"networks"`
-	Artifacts    []Artifact    `json:"artifacts"`
-	Activity     []Activity    `json:"activity"`
-	BuildRecipes []BuildRecipe `json:"buildRecipes,omitempty"`
-	BuildRecords []BuildRecord `json:"buildRecords,omitempty"`
+	Registry  string `json:"registry,omitempty"`
+	AutoStart bool   `json:"autoStart,omitempty"`
+	// DisableUpdateCheck turns off the startup check for a newer
+	// GitHub release. The check only notifies; it never downloads.
+	DisableUpdateCheck bool          `json:"disableUpdateCheck,omitempty"`
+	MCP                MCPSettings   `json:"mcp"`
+	Machines           []MachineSpec `json:"machines"`
+	Networks           []NetworkSpec `json:"networks"`
+	Artifacts          []Artifact    `json:"artifacts"`
+	Activity           []Activity    `json:"activity"`
+	BuildRecipes       []BuildRecipe `json:"buildRecipes,omitempty"`
+	BuildRecords       []BuildRecord `json:"buildRecords,omitempty"`
 }
 
 // MCPSettings controls the built-in, loopback-only Model Context Protocol
