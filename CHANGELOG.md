@@ -11,6 +11,10 @@
 
 - 长期路线图（docs/roadmap.md）与发布工程：tag 触发的 Release 工作流、
   打包脚本、发布清单。
+- CLI：vessel list/create/rm/exec/images/pull/apply/
+  export-spec/templates/apply-template/version 无头子命令，
+  与桌面共享工作区；exec 为一次性启动执行并透传退出码。
+  见 docs/cli.md。
 - 模板库：8 个内置模板（Alpine/Python/Node/PostgreSQL/Redis/
   Nginx/Web+数据库组合/隔离沙盒），规格页画廊一键应用或填入
   编辑器；MCP 新增 vessel_list_templates / vessel_apply_template

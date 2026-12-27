@@ -18,6 +18,9 @@ var runningApp *app
 
 // Run starts the Vessel desktop application and blocks until it exits.
 func Run() {
+	if len(os.Args) > 1 && isCLICommand(os.Args[1]) {
+		os.Exit(runCLI(os.Args[1:]))
+	}
 	for _, arg := range os.Args[1:] {
 		if arg == "--mcp-stdio" || arg == "mcp-stdio" {
 			if err := runMCPStdio(); err != nil {
