@@ -22,6 +22,7 @@ func newVesselMCPServer(a *app) *mcp.Server {
 	backend.registerLifecycleTools(server)
 	backend.registerConfigTools(server)
 	backend.registerPackageTools(server)
+	backend.registerCloneTools(server)
 	server.AddResource(mcp.Resource{
 		URI: "vessel://guide", Name: "Vessel MCP 使用指南",
 		Description: "面向模型的操作说明、工具工作流、错误处理与本地安全边界。",

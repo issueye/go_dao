@@ -22,8 +22,8 @@ Vessel 是一个使用 **Go + MyGo + Onevra** 构建的本地 Linux 运行时管
 | **实例列表与监控** | 「实例」页以带表头的紧凑列表展示实例，支持搜索与按运行状态筛选；运行中的实例直接提供「停用」，并每秒采样 CPU、内存和硬盘使用率，以数值、进度条显示在实例列表、概览及实例详情中。 |
 | **文件夹映射** | 在实例详情的「文件夹」页把一个宿主机文件夹映射到 Linux 内的绝对路径（例如 `/work`）。可选只读（默认）或读写；映射在重启后生效。 |
 | **环境变量** | 在实例详情的「环境变量」页用每行 `KEY=value` 设置实例级变量：同名覆盖镜像 ENV，对启动命令、终端和 Exec 生效；运行中的实例保存后点「立即重启」应用。 |
-| **打包** | 拉取并转换 `linux/arm64` OCI 镜像；用 Vesselfile（类 Dockerfile 文本配方）构建新镜像；导出 `.img` 转换镜像；为运行中的实例创建 `.snap` 完整内存快照；生成可导入的 `.vesselpack` 运行时包（配置 + 可选镜像）。 |
-| **MCP 服务** | 内置本地 Model Context Protocol 服务（默认 `http://127.0.0.1:47821/mcp`，Streamable HTTP，仅回环）。AI 客户端可通过 28 个工具查看实例与实时资源、创建/启停/删除 Linux、执行命令、管理网络与出站防火墙、发布端口、映射文件夹、拉取/导出镜像、用 Vesselfile 构建并从构建启动，以及生成快照和运行时包。设置页可启停、改端口并查看状态。详见 [MCP 服务文档](docs/mcp.md)。 |
+| **打包** | 拉取并转换 `linux/arm64` OCI 镜像；用 Vesselfile（类 Dockerfile 文本配方）构建新镜像；导出 `.img` 转换镜像；为运行中的实例创建 `.snap` 完整内存快照并恢复到源实例或新实例；一键克隆实例配置；生成可导入的 `.vesselpack` 运行时包（配置 + 可选镜像）。 |
+| **MCP 服务** | 内置本地 Model Context Protocol 服务（默认 `http://127.0.0.1:47821/mcp`，Streamable HTTP，仅回环）。AI 客户端可通过 30 个工具查看实例与实时资源、创建/启停/删除 Linux、执行命令、管理网络与出站防火墙、发布端口、映射文件夹、拉取/导出镜像、用 Vesselfile 构建并从构建启动，以及生成/恢复快照、克隆实例和生成运行时包。设置页可启停、改端口并查看状态。详见 [MCP 服务文档](docs/mcp.md)。 |
 | **工作区** | 实例、网络、动态、产物与外观设置自动持久化到本地 `state.json`；重启应用后可以再次启动已保存的实例。 |
 | **皮肤与外观** | 完整的皮肤库：「系统 → 外观」以四列卡片陈列 Bowel 的全部 **17 套内置皮肤**（纸墨、报刊、荧光屏、霓虹、蓝图、樱、山水、青瓷、敦煌、暮色、极光、黑曜、孔版、黑客军团、The Machine、Samaritan、圣诞）。每张卡片是用目标皮肤自己的色板、字体、圆角与背景氛围画出的 Vessel 实时缩影；点选后整个工作区、对话框与终端配色立即切换，选择保存到 `state.json`。十套同时有浅色/深色纸面，七套固定深色；高对比度与文字缩放自动跟随系统。见[皮肤功能说明](docs/design/bowel-skins.md)与[纸墨主题分析](docs/design/bowel-paper-theme.md)。 |
 | **其他** | 系统托盘图标与动态菜单、关闭窗口最小化到托盘、单实例运行、活动记录、产物在文件夹中显示、浅色/深色/跟随系统、可调整宽度的网络列表、错误内联反馈与 Toast、复制路径与 IP 等。 |
@@ -373,7 +373,8 @@ HostDir 仍然会替换整个同名目录而不是合并，所以 `/etc/mysql` �
 | 分类 | 说明 |
 | --- | --- |
 | **镜像** | 输入引用拉取 OCI 镜像（自动选 `linux/arm64` 并转换缓存）；可把缓存中的镜像导出为 `.img`。`.img` 可直接交给 go-linux 的 `oci.Read`。 |
-| **内存快照** | 选择一个运行中的实例创建 `.snap`：包含客户机完整内存、进程和文件状态。只支持生成/导出；当前界面**不提供**从快照恢复的入口。 |
+| **内存快照** | 选择一个运行中的实例创建 `.snap`：包含客户机完整内存、进程和文件状态。在「打包 → 快照」页可恢复到源实例（先停止当前运行）或恢复为新实例；后台进程继续，网络连接重置。 |
+| **克隆实例** | 实例详情快捷操作一键复制配置为新实例并启动：别名不复制、IP 重新分配、端口映射改用自动宿主端口；guest 状态不复制。 |
 | **运行时包** | 生成 `.vesselpack`；「选择 .vesselpack…」可导入。导入会校验格式与镜像、解出 `image.img`，并创建一条新的**未启动**实例记录。 |
 | **构建** | 用 Vesselfile 写配方：在临时 go-linux 构建机里执行 `RUN` / `COPY` 等指令，导出修改后的 rootfs 为新的 `.img`。 |
 
@@ -494,14 +495,14 @@ Streamable HTTP 的 AI 客户端直接操作当前工作区里的真实 Linux �
 }
 ```
 
-**28 个工具**（`vessel_*`，参数与返回示例详见 [docs/mcp.md](docs/mcp.md)）：
+**30 个工具**（`vessel_*`，参数与返回示例详见 [docs/mcp.md](docs/mcp.md)）：
 
 | 分类 | 工具 |
 | --- | --- |
 | 查看 | `vessel_get_overview`、`vessel_list_instances`、`vessel_get_instance`、`vessel_list_networks`、`vessel_list_images`、`vessel_list_artifacts`、`vessel_get_activity` |
 | 实例与命令 | `vessel_create_instance`、`vessel_start_instance`、`vessel_stop_instance`、`vessel_restart_instance`、`vessel_delete_instance`、`vessel_exec` |
 | 网络与配置 | `vessel_create_network`、`vessel_delete_network`、`vessel_add_egress_rule`、`vessel_remove_egress_rule`、`vessel_add_port_mapping`、`vessel_remove_port_mapping`、`vessel_add_mount`、`vessel_remove_mount`、`vessel_set_registry` |
-| 镜像、构建与产物 | `vessel_pull_image`、`vessel_remove_image`、`vessel_export_image`、`vessel_build_image`、`vessel_snapshot_instance`、`vessel_pack_runtime` |
+| 镜像、构建与产物 | `vessel_pull_image`、`vessel_remove_image`、`vessel_export_image`、`vessel_build_image`、`vessel_snapshot_instance`、`vessel_restore_snapshot`、`vessel_clone_instance`、`vessel_pack_runtime` |
 
 - `vessel_exec` 返回 `stdout` / `stderr` / `exit_code` / `duration_ms` / `truncated`；命令非零
   退出是正常结果而非工具错误，超时（1–600 秒，默认 30）或实例未运行才是 `isError`。
@@ -534,7 +535,7 @@ Streamable HTTP 的 AI 客户端直接操作当前工作区里的真实 Linux �
 │   │   ├── theme*.go          # 纸墨主题、17 套皮肤注册表与当前皮肤安装
 │   │   ├── skin_art.go        # 各皮肤的程序化背景氛围
 │   │   ├── widgets.go         # 自绘部件与 Onevra 封装
-│   │   ├── mcp_*.go           # MCP 服务生命周期、工具后端与 28 个工具
+│   │   ├── mcp_*.go           # MCP 服务生命周期、工具后端与 30 个工具
 │   │   ├── *_test.go          # 无头 UI、皮肤、托盘与 MCP 集成测试
 │   │   └── resources/         # 编译进二进制的字体、皮肤数据与托盘图标
 │   ├── core/                  # 不依赖 UI 的运行时核心
@@ -642,7 +643,7 @@ $env:VESSEL_WRITE_PREVIEWS="1"; go test -run TestVisualPageTour -count=1 ./inter
   结果、工具错误与 panic 隔离、匿名/批量 JSON-RPC、资源读取、`notifications/cancelled`
   取消、202 通知、400 解析/非法请求、413 体积上限、415/406、405、Host 伪造、跨源/错误
   端口 Origin 拒绝等。
-- MCP 服务集成测试通过真实 loopback HTTP 端点驱动：28 个工具全部注册；创建/校验/删除
+- MCP 服务集成测试通过真实 loopback HTTP 端点驱动：30 个工具全部注册；创建/校验/删除
   网络与出站规则、停止状态实例配置、端口映射、文件夹映射、注册表地址、活动与错误路径；
   真实 go-linux 实例的创建、非零退出 `vessel_exec`、实时端口发布/移除、挂载待重启、
   `.snap` 快照、`.vesselpack` 运行时包、重启后只读挂载生效、幂等启停与运行中删除；
@@ -687,8 +688,8 @@ $env:VESSEL_WRITE_PREVIEWS="1"; go test -run TestVisualPageTour -count=1 ./inter
 - **许可证**：go-linux 的自身代码是 MIT，但嵌入的 `linuxwasm2go` 内核 / BusyBox 是
   **GPL-2.0-only**。分发 Vessel 二进制或包含内核的产物前，请先完成许可证合规评审；
   详见 [THIRD-PARTY.md](THIRD-PARTY.md) 和 [resources/THIRD-PARTY.md](resources/THIRD-PARTY.md)。
-- **快照恢复**：当前 UI 只生成 `.snap`，不提供恢复界面；快照只由相同 go-linux 构建读取。
-  外部镜像、挂载和网络连接不会进入快照。
+- **快照恢复**：快照只由相同 go-linux 构建读取，恢复要求源实例仍存在（确定镜像与
+  配置）；外部镜像、挂载和网络连接不会进入快照，恢复后网络连接重置。
 - **单网络**：一个实例同一时刻只加入一个内部网络。
 - **镜像来源**：界面只支持从 registry 拉取 OCI 镜像并转换缓存；不提供本地 Docker
   archive 导入；导出的 `.img` 是用于 go-linux `oci.Read` / 分发的产物，不会自动注册为
@@ -699,7 +700,7 @@ $env:VESSEL_WRITE_PREVIEWS="1"; go test -run TestVisualPageTour -count=1 ./inter
   Docker API、volume、docker build 等。
 - **Python/PowerShell 只是开发脚本**：程序运行时只需要 Go 构建产物，不依赖外部 Python。
 - **MCP 范围**：只提供本地 Streamable HTTP 端点（默认开启），没有 stdio 子命令、OAuth/令牌
-  或远程访问；当前不通过 MCP 提供运行时包导入、快照恢复、删除构建配方或切换外观。
+  或远程访问；当前不通过 MCP 提供运行时包导入、删除构建配方或切换外观。
   工具是同步请求/响应，不是 MCP 异步任务扩展；耗时操作可发送取消通知。不要将未鉴权的
   本地端点暴露到网络。
 

@@ -11,6 +11,10 @@
 
 - 长期路线图（docs/roadmap.md）与发布工程：tag 触发的 Release 工作流、
   打包脚本、发布清单。
+- 快照恢复与实例克隆：.snap 可恢复到源实例或恢复为新实例
+  （打包页、MCP vessel_restore_snapshot），内存与后台进程继续；
+  实例详情与 MCP vessel_clone_instance 一键克隆配置（别名不复制、
+  IP 重新分配、端口自动分配）。MCP 工具增至 30 个。
 - 分发合规评审：docs/compliance.md 盘点全部组件许可证与 GPL
   义务履行情况；THIRD-PARTY.md 补 Go 依赖表与 GPL 书面源码要约；
   scripts/check-licenses.sh 校验许可证文本完整性并接入 CI 与

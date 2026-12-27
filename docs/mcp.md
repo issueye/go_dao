@@ -107,7 +107,7 @@ curl.exe -s http://127.0.0.1:47821/mcp -H "Content-Type: application/json" `
 
 ## 工具参考
 
-共 **28 个工具**，全部名为 `vessel_*`，与 README 的工具表及代码注册数量一致。`instance` 接受实例名称
+共 **30 个工具**，全部名为 `vessel_*`，与 README 的工具表及代码注册数量一致。`instance` 接受实例名称
 （不区分大小写）或 ID；`network` 接受网络名称（不区分大小写）或 ID。工具参数拒绝未知字段，避免
 拼写错误被静默忽略。
 以下参数均用仓库内实际 JSON Schema 校验；表中列出常用项。
@@ -140,6 +140,8 @@ curl.exe -s http://127.0.0.1:47821/mcp -H "Content-Type: application/json" `
 | `vessel_restart_instance` | `instance` | — | 停止再启动，使防火墙、端口、映射与启动命令重新加载 |
 | `vessel_delete_instance` | `instance` | — | 停止并永久移除工作区记录；已生成产物保留 |
 | `vessel_exec` | `instance`、`command` | `timeout_seconds`（1–600，默认 30） | 在运行实例内用 `/bin/sh -c` 非交互执行命令 |
+| `vessel_clone_instance` | `instance` | `name` | 克隆配置为新实例并启动；别名不复制、IP 重分配、端口自动分配 |
+| `vessel_restore_snapshot` | `artifact` | `as_new` | 恢复 .snap 到源实例（先停止）或新实例；内存与后台进程继续 |
 
 `vessel_create_instance`：
 
@@ -152,8 +154,8 @@ curl.exe -s http://127.0.0.1:47821/mcp -H "Content-Type: application/json" `
 - `aliases`：字符串数组，例如 `["api","backend"]`，自动去重与校验。
 - `env`：可选实例级环境变量字符串数组，每项 `KEY=value`；同名变量覆盖镜像 `ENV`，
   修改后需重启实例生效。可在 `vessel_get_instance` 返回的 `env` 字段查看。
-- `jit`：`no`（默认）、`region` 或 `basic`；加速仅在 arm64 Linux/macOS 宿主可能生效，
-  其他宿主按解释执行。
+- `jit`：`auto`（默认，arm64 Linux/macOS 宿主启用 BasicBlock JIT）、`no`、`region`
+  或 `basic`；其他宿主按解释执行。
 - `start`：默认 `true`；`false` 只保存配置，返回的 `started:false`，不消耗内存。
 
 若启动失败，实例配置仍会保存并记录错误活动，工具返回 `isError`；修复问题后可直接用

@@ -121,6 +121,8 @@ IP、CIDR 或 ` + "`*`" + `，` + "`ports`" + ` 省略表示所有端口。实�
 | ` + "`vessel_export_image`" + ` | 把已缓存镜像导出为 .img 产物 |
 | ` + "`vessel_build_image`" + ` | 保存 Vesselfile 配方并构建新镜像，返回 ` + "`build_id`" + ` |
 | ` + "`vessel_snapshot_instance`" + ` | 为运行中实例创建 .snap 完整内存快照 |
+| ` + "`vessel_restore_snapshot`" + ` | 恢复 .snap 到源实例或新实例（as_new） |
+| ` + "`vessel_clone_instance`" + ` | 克隆实例配置为新实例并启动 |
 | ` + "`vessel_pack_runtime`" + ` | 把实例配置与镜像打包成 .vesselpack |
 
 **从源码构建并运行**：
@@ -141,8 +143,10 @@ Vesselfile 支持 FROM、ARG、ENV、WORKDIR、RUN、COPY、USER、EXPOSE、CMD�
 ` + "`FROM alpine:3.22`" + ` 等真实镜像（需要拉取权限）。构建期网络默认关闭，只有 ` + "`allow_network:true`" + `
 时 RUN 才能访问外网；从注册表取基础镜像/拉取始终可能需要宿主网络。
 
-**快照**只支持运行中实例，生成 .snap；外部镜像、宿主映射与网络连接不会进入快照，当前 MCP
-也不提供恢复。**运行时包**可对停止或运行的实例生成，包含 ` + "`manifest.json`" + `、可选
+**快照**只支持运行中实例，生成 .snap；外部镜像、宿主映射与网络连接不会进入快照。
+` + "`vessel_restore_snapshot`" + ` 可恢复到源实例（先停止当前运行）或以 as_new 恢复为新实例，
+内存与后台进程继续，网络连接重置。**克隆**只复制配置不复制 guest 状态，别名不复制、
+IP 重新分配、端口映射改用自动宿主端口。**运行时包**可对停止或运行的实例生成，包含 ` + "`manifest.json`" + `、可选
 ` + "`image.img`" + ` 与 README；宿主挂载与固定 IP 不进入包，导入后重新分配。MCP 当前不提供导入
 运行时包或切换外观等纯桌面设置；这些可在桌面界面操作。
 

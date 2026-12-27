@@ -354,6 +354,11 @@ func (a *app) machineQuickActions(c *ui.Context, m *core.MachineSpec, st core.Ru
 			if snap.Clicked() {
 				a.snapshotMachine(m.ID)
 			}
+			clone := a.secondaryButton(c, "克隆实例", lucide.Copy()).FillWidth()
+			clone.Disabled(a.busy("clone:" + m.ID))
+			if clone.Clicked() {
+				a.cloneMachine(m.ID)
+			}
 			pack := a.secondaryButton(c, "生成运行时包", lucide.FileArchive()).FillWidth()
 			pack.Disabled(a.busy("pack:"+m.ID) || a.machineBusy(m.ID))
 			if pack.Clicked() {

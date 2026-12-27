@@ -91,6 +91,14 @@ func (m *Manager) Options() Options { return m.opts }
 // Start boots spec and returns its live status. If the instance is already
 // running, ErrAlreadyRunning is returned without changing it.
 func (m *Manager) Start(ctx context.Context, spec MachineSpec) (RuntimeStatus, error) {
+	return m.start(ctx, spec, nil)
+}
+
+// start boots spec, fresh when snap is nil or continuing the snapshot
+// otherwise. A restored machine keeps the snapshot's RAM size and does
+// not re-run the image entrypoint or curl provisioning: its guest state
+// already contains both.
+func (m *Manager) start(ctx context.Context, spec MachineSpec, snap *golinux.Snapshot) (RuntimeStatus, error) {
 	if spec.ID == "" {
 		return RuntimeStatus{}, errors.New("实例缺少 ID")
 	}
@@ -174,10 +182,14 @@ func (m *Manager) Start(ctx context.Context, spec MachineSpec) (RuntimeStatus, e
 		}
 	}
 
+	memoryBytes := uint64(spec.MemoryMB) << 20
+	if snap != nil {
+		memoryBytes = snap.MemoryBytes()
+	}
 	cfg := golinux.Config{
 		Image: image,
 		Limits: golinux.Limits{
-			MemoryBytes:        uint64(spec.MemoryMB) << 20,
+			MemoryBytes:        memoryBytes,
 			MaxExecOutputBytes: 1 << 20,
 		},
 		CPU:    golinux.CPUConfig{JIT: jit},
@@ -209,17 +221,24 @@ func (m *Manager) Start(ctx context.Context, spec MachineSpec) (RuntimeStatus, e
 	cfg.Mounts = mounts
 
 	started := time.Now()
-	vm, err := golinux.New(cfg)
+	var vm *golinux.Machine
+	if snap != nil {
+		vm, err = golinux.Restore(snap, cfg)
+	} else {
+		vm, err = golinux.New(cfg)
+	}
 	if err != nil {
 		closeHostDirs()
 		releaseOnError()
 		return RuntimeStatus{}, fmt.Errorf("启动 Linux 失败: %w", err)
 	}
-	if err := provideCurl(ctx, vm); err != nil {
-		_ = vm.Close()
-		closeHostDirs()
-		releaseOnError()
-		return RuntimeStatus{}, err
+	if snap == nil {
+		if err := provideCurl(ctx, vm); err != nil {
+			_ = vm.Close()
+			closeHostDirs()
+			releaseOnError()
+			return RuntimeStatus{}, err
+		}
 	}
 	ins := &instance{
 		vm:           vm,
@@ -244,7 +263,9 @@ func (m *Manager) Start(ctx context.Context, spec MachineSpec) (RuntimeStatus, e
 	// An OCI image's ENTRYPOINT/CMD is its program. Start it once now, with
 	// the image's user, environment and working directory; the guest stays
 	// alive afterwards so the terminal can attach to it or open a shell.
-	ins.workload = startStartupWorkload(ctx, vm)
+	if snap == nil {
+		ins.workload = startStartupWorkload(ctx, vm)
+	}
 	ins.usage = startUsageTracker(vm)
 
 	m.mu.Lock()

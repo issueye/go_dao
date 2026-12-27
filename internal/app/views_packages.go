@@ -181,6 +181,7 @@ func (a *app) packagesSnapshotsTab(c *ui.Context) {
 					a.openPage(pageMachines)
 				}
 			})
+		a.snapshotRestorePanel(c)
 		return
 	}
 	current := a.snapMachine
@@ -227,6 +228,45 @@ func (a *app) packagesSnapshotsTab(c *ui.Context) {
 			ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 				components.Spinner(c, components.SpinnerRing).Size(16, 16).Label("正在创建内存快照")
 				components.Text(c, "正在暂停任务并保存内存页…").FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted)
+			})
+		}
+	})
+	a.snapshotRestorePanel(c)
+}
+
+func (a *app) snapshotRestorePanel(c *ui.Context) {
+	t := c.Theme()
+	var snaps []core.Artifact
+	for _, art := range a.state.Artifacts {
+		if art.Kind == core.KindSnapshot {
+			snaps = append(snaps, art)
+		}
+	}
+	if len(snaps) == 0 {
+		return
+	}
+	p := panel(c)
+	p.Children(func() {
+		sectionHeading(c, "恢复快照", "恢复会继续快照时的内存与后台进程；网络连接与终端会话重置。恢复到源实例会先停止它当前运行。", nil)
+		for i := len(snaps) - 1; i >= 0; i-- {
+			art := snaps[i]
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+				ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
+					components.Text(c, art.Name).FontSize(paperPx(t, paperTextLabel)).FontWeight(600).SingleLine()
+					components.Text(c, art.Source+" · "+formatBytes(art.Size)+" · "+art.CreatedAt.Format("2006-01-02 15:04")).
+						FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).SingleLine()
+				})
+				busy := a.busy("restore:" + art.ID)
+				back := a.secondaryButton(c, "恢复到源实例", lucide.RotateCcw())
+				back.Disabled(busy)
+				if back.Clicked() {
+					a.restoreSnapshotArtifact(art, false)
+				}
+				asNew := paperButton(c, "恢复为新实例", lucide.Copy(), components.ButtonGhost)
+				asNew.Disabled(busy)
+				if asNew.Clicked() {
+					a.restoreSnapshotArtifact(art, true)
+				}
 			})
 		}
 	})
