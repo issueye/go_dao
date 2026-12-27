@@ -110,10 +110,9 @@ v0.11 后可以评估换回。
 每步保持全量测试通过，不做大爆炸重构：
 
 1. 已抽取纯函数叶子包：`internal/formatx`（显示格式化）、
-   `internal/fuzzy`（命令面板匹配）。
-2. 下一步候选：皮肤解析（`theme_skins.go`/`skin_import.go` 的纯
-   解析部分 → `internal/skinpack`，资源 embed 随包迁移）、
-   MCP 工具层（`mcp_*.go` → `internal/app/mcpui`，需先把 app
+   `internal/fuzzy`（命令面板匹配）、`internal/skinpack`
+   （皮肤包解析与校验，app 只做调色板解析与注册）。
+2. 下一步候选：MCP 工具层（`mcp_*.go` → `internal/app/mcpui`，需先把 app
    依赖收敛为接口）、视图层保持在 app 内（与 app 状态强耦合，
    拆分收益低）。
 3. 原则：新纯逻辑直接进叶子包；app 只保留状态、动作与视图。

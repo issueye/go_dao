@@ -13,7 +13,6 @@ package app
 
 import (
 	"embed"
-	"encoding/json"
 	"fmt"
 	"math"
 	"strconv"
@@ -21,6 +20,8 @@ import (
 	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
+
+	"vessel/internal/skinpack"
 )
 
 //go:embed resources/skins/*/skin.json
@@ -74,49 +75,11 @@ func skinFace(name string) string {
 
 // skinLook is a pack's look block: the face of running text and display
 // type, the rounding multiplier on Bowel's radii, and an optional halo.
-type skinLook struct {
-	Font    string  `json:"font"`
-	Display string  `json:"display"`
-	Label   string  `json:"label"`
-	Round   float32 `json:"round"`
-	Caps    bool    `json:"caps"`
-	Console bool    `json:"console"`
-	Pick    string  `json:"pick"`
-	Tags    string  `json:"tags"`
-	Marker  string  `json:"marker"`
-}
+type skinLook = skinpack.Look
 
-// skinPaletteJSON is one light or dark block of a pack. Colours are written
-// either as #rrggbb or as #rrggbb@opacity, as Bowel's skin format defines.
-type skinPaletteJSON struct {
-	Paper  string            `json:"paper"`
-	Paper2 string            `json:"paper2"`
-	Card   string            `json:"card"`
-	Sheet  string            `json:"sheet"`
-	Ink    string            `json:"ink"`
-	Ink2   string            `json:"ink2"`
-	Mute   string            `json:"mute"`
-	Faint  string            `json:"faint"`
-	Hair   string            `json:"hair"`
-	Hair2  string            `json:"hair2"`
-	Hover  string            `json:"hover"`
-	Signal string            `json:"signal"`
-	Good   string            `json:"good"`
-	Warn   string            `json:"warn"`
-	Glow   string            `json:"glow"`
-	Route  map[string]string `json:"route"`
-}
+type skinPaletteJSON = skinpack.Palette
 
-type skinPackJSON struct {
-	ID     string            `json:"id"`
-	Names  map[string]string `json:"names"`
-	Notes  map[string]string `json:"notes"`
-	Tags   []string          `json:"tags"`
-	Accent string            `json:"accent"`
-	Look   skinLook          `json:"look"`
-	Light  *skinPaletteJSON  `json:"light"`
-	Dark   *skinPaletteJSON  `json:"dark"`
-}
+type skinPackJSON = skinpack.Pack
 
 // skinPalette is the resolved form of one palette block. paperPalette is
 // kept as an alias for the default skin's contrast tests and documents.
@@ -244,49 +207,39 @@ func loadSkinPacks() ([]*skinDef, error) {
 		if err != nil {
 			return nil, fmt.Errorf("skin %s: %w", id, err)
 		}
-		var pk skinPackJSON
-		if err := json.Unmarshal(raw, &pk); err != nil {
+		pk, err := skinpack.Parse(raw)
+		if err != nil {
 			return nil, fmt.Errorf("skin %s: %w", id, err)
 		}
 		if pk.ID != id {
 			return nil, fmt.Errorf("skin %s: pack names itself %q", id, pk.ID)
 		}
-		light, err := resolveSkinPalette(pk.Light, false)
+		def, err := resolveSkinDef(pk, false)
 		if err != nil {
-			return nil, fmt.Errorf("skin %s light: %w", id, err)
-		}
-		dark, err := resolveSkinPalette(pk.Dark, true)
-		if err != nil {
-			return nil, fmt.Errorf("skin %s dark: %w", id, err)
-		}
-		if light == nil && dark == nil {
-			return nil, fmt.Errorf("skin %s: no palette", id)
-		}
-		def := &skinDef{
-			ID: id, Name: pk.Names["zh"], Note: pk.Notes["zh"], Tags: pk.Tags,
-			Accent: pk.Accent, Look: pk.Look, Light: light, Dark: dark,
-		}
-		if def.Name == "" {
-			def.Name = pk.Names["en"]
-		}
-		if def.Name == "" {
-			def.Name = id
-		}
-		if def.Note == "" {
-			def.Note = pk.Notes["en"]
-		}
-		if def.Look.Round <= 0 {
-			// Zero is a real choice (square corners) for packs that state
-			// it; an absent value means the format's default of 1.
-			rawLook := map[string]json.RawMessage{}
-			_ = json.Unmarshal(raw, &rawLook)
-			if _, stated := rawLook["look"]; !stated {
-				def.Look.Round = 1
-			}
+			return nil, fmt.Errorf("skin %s: %w", id, err)
 		}
 		out = append(out, def)
 	}
 	return out, nil
+}
+
+// resolveSkinDef turns a parsed pack into a registered definition.
+func resolveSkinDef(pk *skinpack.Pack, custom bool) (*skinDef, error) {
+	light, err := resolveSkinPalette(pk.Light, false)
+	if err != nil {
+		return nil, fmt.Errorf("皮肤 %s light: %w", pk.ID, err)
+	}
+	dark, err := resolveSkinPalette(pk.Dark, true)
+	if err != nil {
+		return nil, fmt.Errorf("皮肤 %s dark: %w", pk.ID, err)
+	}
+	if light == nil && dark == nil {
+		return nil, fmt.Errorf("皮肤 %s 没有调色板", pk.ID)
+	}
+	return &skinDef{
+		ID: pk.ID, Name: pk.Name(), Note: pk.Note(), Tags: pk.Tags,
+		Accent: pk.Accent, Look: pk.Look, Light: light, Dark: dark, Custom: custom,
+	}, nil
 }
 
 var (

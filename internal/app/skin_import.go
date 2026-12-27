@@ -1,61 +1,24 @@
 package app
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
-	"sort"
 	"strings"
+
+	"vessel/internal/skinpack"
 )
 
 // Custom skins: Bowel-format skin.json packs the user imports into
 // <workspace>/skins/. They register alongside the built-ins; a pack
 // whose id collides with a built-in is registered as custom-<id>.
 
-var skinIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
-
 func parseSkinPack(raw []byte) (*skinDef, error) {
-	var pk skinPackJSON
-	if err := json.Unmarshal(raw, &pk); err != nil {
-		return nil, fmt.Errorf("解析皮肤包失败: %w", err)
-	}
-	if !skinIDPattern.MatchString(pk.ID) {
-		return nil, fmt.Errorf("皮肤 id %q 无效（小写字母、数字与连字符）", pk.ID)
-	}
-	light, err := resolveSkinPalette(pk.Light, false)
+	pk, err := skinpack.Parse(raw)
 	if err != nil {
-		return nil, fmt.Errorf("皮肤 %s light: %w", pk.ID, err)
+		return nil, err
 	}
-	dark, err := resolveSkinPalette(pk.Dark, true)
-	if err != nil {
-		return nil, fmt.Errorf("皮肤 %s dark: %w", pk.ID, err)
-	}
-	if light == nil && dark == nil {
-		return nil, fmt.Errorf("皮肤 %s 没有调色板", pk.ID)
-	}
-	def := &skinDef{
-		ID: pk.ID, Name: pk.Names["zh"], Note: pk.Notes["zh"], Tags: pk.Tags,
-		Accent: pk.Accent, Look: pk.Look, Light: light, Dark: dark, Custom: true,
-	}
-	if def.Name == "" {
-		def.Name = pk.Names["en"]
-	}
-	if def.Name == "" {
-		def.Name = pk.ID
-	}
-	if def.Note == "" {
-		def.Note = pk.Notes["en"]
-	}
-	if def.Look.Round <= 0 {
-		rawLook := map[string]json.RawMessage{}
-		_ = json.Unmarshal(raw, &rawLook)
-		if _, stated := rawLook["look"]; !stated {
-			def.Look.Round = 1
-		}
-	}
-	return def, nil
+	return resolveSkinDef(pk, true)
 }
 
 // registerCustomSkin adds or replaces a custom pack in the registry.
@@ -76,30 +39,13 @@ func registerCustomSkin(def *skinDef) {
 	skinByIDMap[def.ID] = def
 }
 
-// loadCustomSkins registers every *.json pack in dir; bad packs are
-// reported but do not block the rest.
+// loadCustomSkins registers every pack in dir.
 func loadCustomSkins(dir string) []error {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil
-	}
-	var errs []error
-	names := []string{}
-	for _, e := range entries {
-		if !e.IsDir() && strings.HasSuffix(strings.ToLower(e.Name()), ".json") {
-			names = append(names, e.Name())
-		}
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		raw, err := os.ReadFile(filepath.Join(dir, name))
+	packs, errs := skinpack.LoadDir(dir)
+	for _, pk := range packs {
+		def, err := resolveSkinDef(pk, true)
 		if err != nil {
 			errs = append(errs, err)
-			continue
-		}
-		def, err := parseSkinPack(raw)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", name, err))
 			continue
 		}
 		registerCustomSkin(def)
