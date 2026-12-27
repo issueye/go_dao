@@ -197,8 +197,10 @@ func (a *app) effectiveEgress(m *core.MachineSpec) []core.EgressRule {
 		return nil
 	}
 	var networkRules []core.EgressRule
-	if n := a.state.FindNetwork(m.NetworkID); n != nil {
-		networkRules = n.Egress
+	for _, nid := range m.NetworkIDs() {
+		if n := a.state.FindNetwork(nid); n != nil {
+			networkRules = append(networkRules, n.Egress...)
+		}
 	}
 	return core.EffectiveEgress(networkRules, m.Egress)
 }
@@ -702,6 +704,14 @@ func (a *app) setMachineNetwork(machineID, oldID string) {
 	if m == nil || m.NetworkID == oldID {
 		return
 	}
+	// The new primary may have been an extra network; drop the duplicate.
+	kept := m.ExtraNetworks[:0]
+	for _, extra := range m.ExtraNetworks {
+		if extra.NetworkID != m.NetworkID {
+			kept = append(kept, extra)
+		}
+	}
+	m.ExtraNetworks = kept
 	if err := core.AssignMachineAddress(&a.state, m); err != nil {
 		m.NetworkID = oldID
 		a.toast(components.ToastError, "无法切换内部网络", formatx.ShortErr(err, 180))
@@ -719,6 +729,39 @@ func (a *app) setMachineNetwork(machineID, oldID string) {
 	} else {
 		a.toast(components.ToastSuccess, "网络成员关系已更新", "将在实例下次启动时生效。")
 	}
+}
+
+// toggleExtraNetwork attaches or detaches an additional network.
+func (a *app) toggleExtraNetwork(machineID, networkID string, attach bool) {
+	m := a.machine(machineID)
+	if m == nil || networkID == m.NetworkID {
+		return
+	}
+	if attach {
+		if !m.InNetwork(networkID) {
+			m.ExtraNetworks = append(m.ExtraNetworks, core.NetworkAttachment{NetworkID: networkID})
+		}
+	} else {
+		kept := m.ExtraNetworks[:0]
+		for _, extra := range m.ExtraNetworks {
+			if extra.NetworkID != networkID {
+				kept = append(kept, extra)
+			}
+		}
+		m.ExtraNetworks = kept
+	}
+	if err := core.AssignMachineAddress(&a.state, m); err != nil {
+		a.toast(components.ToastError, "无法更新附加网络", formatx.ShortErr(err, 180))
+		a.refresh()
+		return
+	}
+	if a.engine.Running(m.ID) {
+		a.dirty[m.ID] = true
+	}
+	a.saveState()
+	a.record("network", "info", "更新 "+m.Name+" 的附加网络", a.networkDisplay(networkID))
+	a.toast(components.ToastInfo, "附加网络已更新", "重启实例后生效。")
+	a.refresh()
 }
 
 func (a *app) openNetworkDialog() {
@@ -769,7 +812,7 @@ func (a *app) requestDeleteNetwork(id string) {
 func (a *app) networkMemberCount(id string) int {
 	n := 0
 	for i := range a.state.Machines {
-		if a.state.Machines[i].NetworkID == id {
+		if a.state.Machines[i].InNetwork(id) {
 			n++
 		}
 	}

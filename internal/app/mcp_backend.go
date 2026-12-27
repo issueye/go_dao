@@ -131,28 +131,36 @@ type mcpRuntimeView struct {
 }
 
 type mcpInstanceView struct {
-	ID              string          `json:"id"`
-	Name            string          `json:"name"`
-	Image           string          `json:"image"`
-	ImageRef        string          `json:"image_ref"`
-	ImageFile       string          `json:"image_file"`
-	ImageLabel      string          `json:"image_label"`
-	MemoryMB        int             `json:"memory_mb"`
-	JIT             string          `json:"jit"`
-	NetworkID       string          `json:"network_id"`
-	NetworkName     string          `json:"network_name"`
-	IPAddress       string          `json:"ip_address"`
-	Aliases         []string        `json:"aliases"`
-	Env             []string        `json:"env"`
-	Egress          []mcpEgressView `json:"egress"`
-	EffectiveEgress []mcpEgressView `json:"effective_egress"`
-	Ports           []mcpPortView   `json:"ports"`
-	Mounts          []mcpMountView  `json:"mounts"`
-	CreatedAt       time.Time       `json:"created_at"`
-	Running         bool            `json:"running"`
-	Busy            bool            `json:"busy"`
-	RestartRequired bool            `json:"restart_required"`
-	Runtime         mcpRuntimeView  `json:"runtime"`
+	ID              string                `json:"id"`
+	Name            string                `json:"name"`
+	Image           string                `json:"image"`
+	ImageRef        string                `json:"image_ref"`
+	ImageFile       string                `json:"image_file"`
+	ImageLabel      string                `json:"image_label"`
+	MemoryMB        int                   `json:"memory_mb"`
+	JIT             string                `json:"jit"`
+	NetworkID       string                `json:"network_id"`
+	NetworkName     string                `json:"network_name"`
+	IPAddress       string                `json:"ip_address"`
+	Aliases         []string              `json:"aliases"`
+	ExtraNetworks   []mcpExtraNetworkView `json:"extra_networks"`
+	Env             []string              `json:"env"`
+	Egress          []mcpEgressView       `json:"egress"`
+	EffectiveEgress []mcpEgressView       `json:"effective_egress"`
+	Ports           []mcpPortView         `json:"ports"`
+	Mounts          []mcpMountView        `json:"mounts"`
+	CreatedAt       time.Time             `json:"created_at"`
+	Running         bool                  `json:"running"`
+	Busy            bool                  `json:"busy"`
+	RestartRequired bool                  `json:"restart_required"`
+	Runtime         mcpRuntimeView        `json:"runtime"`
+}
+
+type mcpExtraNetworkView struct {
+	NetworkID   string   `json:"network_id"`
+	NetworkName string   `json:"network_name"`
+	IPAddress   string   `json:"ip_address"`
+	Aliases     []string `json:"aliases"`
 }
 
 type mcpNetworkMemberView struct {
@@ -247,6 +255,15 @@ func (a *app) instanceViewOnUI(m *core.MachineSpec) mcpInstanceView {
 	if n := a.state.FindNetwork(m.NetworkID); n != nil {
 		view.NetworkName = n.Name
 	}
+	view.ExtraNetworks = []mcpExtraNetworkView{}
+	for _, extra := range m.ExtraNetworks {
+		ev := mcpExtraNetworkView{NetworkID: extra.NetworkID, IPAddress: extra.IPAddress,
+			Aliases: append([]string{}, extra.Aliases...)}
+		if n := a.state.FindNetwork(extra.NetworkID); n != nil {
+			ev.NetworkName = n.Name
+		}
+		view.ExtraNetworks = append(view.ExtraNetworks, ev)
+	}
 	for _, p := range m.Ports {
 		view.Ports = append(view.Ports, mcpPortView{
 			ID: p.ID, Proto: p.Proto, HostIP: p.HostIP, HostPort: p.HostPort,
@@ -268,11 +285,11 @@ func (a *app) networkViewOnUI(n *core.NetworkSpec) mcpNetworkView {
 	}
 	for i := range a.state.Machines {
 		m := &a.state.Machines[i]
-		if m.NetworkID != n.ID {
+		if !m.InNetwork(n.ID) {
 			continue
 		}
 		view.Members = append(view.Members, mcpNetworkMemberView{
-			ID: m.ID, Name: m.Name, IPAddress: m.IPAddress, Running: a.engine.Running(m.ID),
+			ID: m.ID, Name: m.Name, IPAddress: m.IPInNetwork(n.ID), Running: a.engine.Running(m.ID),
 		})
 	}
 	return view

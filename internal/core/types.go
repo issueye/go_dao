@@ -79,26 +79,38 @@ type MCPSettings struct {
 
 // MachineSpec is the durable description of a Linux instance.
 type MachineSpec struct {
-	ID         string       `json:"id"`
-	Name       string       `json:"name"`
-	ImageRef   string       `json:"imageRef,omitempty"`
-	ImageFile  string       `json:"imageFile,omitempty"`
-	ImageLabel string       `json:"imageLabel,omitempty"`
-	MemoryMB   int          `json:"memoryMB"`
-	JIT        string       `json:"jit,omitempty"`
-	NetworkID  string       `json:"networkId,omitempty"`
-	IPAddress  string       `json:"ipAddress,omitempty"`
-	Aliases    []string     `json:"aliases,omitempty"`
-	Env        []string     `json:"env,omitempty"`
-	Egress     []EgressRule `json:"egress,omitempty"`
-	Ports      []PortSpec   `json:"ports,omitempty"`
-	Mounts     []MountSpec  `json:"mounts,omitempty"`
+	ID         string   `json:"id"`
+	Name       string   `json:"name"`
+	ImageRef   string   `json:"imageRef,omitempty"`
+	ImageFile  string   `json:"imageFile,omitempty"`
+	ImageLabel string   `json:"imageLabel,omitempty"`
+	MemoryMB   int      `json:"memoryMB"`
+	JIT        string   `json:"jit,omitempty"`
+	NetworkID  string   `json:"networkId,omitempty"`
+	IPAddress  string   `json:"ipAddress,omitempty"`
+	Aliases    []string `json:"aliases,omitempty"`
+	// ExtraNetworks are additional internal networks beyond the
+	// primary NetworkID. The guest keeps one interface; each
+	// attachment adds name resolution, peer reachability and an
+	// eth0 alias address.
+	ExtraNetworks []NetworkAttachment `json:"extraNetworks,omitempty"`
+	Env           []string            `json:"env,omitempty"`
+	Egress        []EgressRule        `json:"egress,omitempty"`
+	Ports         []PortSpec          `json:"ports,omitempty"`
+	Mounts        []MountSpec         `json:"mounts,omitempty"`
 	// RestartPolicy: "" or "never" (default), "on-failure" (restart
 	// after unexpected stop or failed health checks), "always".
 	RestartPolicy string       `json:"restartPolicy,omitempty"`
 	AutoStart     bool         `json:"autoStart,omitempty"`
 	HealthCheck   *HealthCheck `json:"healthCheck,omitempty"`
 	CreatedAt     time.Time    `json:"createdAt"`
+}
+
+// NetworkAttachment is one additional network membership.
+type NetworkAttachment struct {
+	NetworkID string   `json:"networkId"`
+	IPAddress string   `json:"ipAddress,omitempty"`
+	Aliases   []string `json:"aliases,omitempty"`
 }
 
 // HealthCheck is a guest command run periodically while the instance
@@ -356,4 +368,39 @@ func shortID(s string, n int) string {
 		return s
 	}
 	return s[:n]
+}
+
+// NetworkIDs returns every network the instance belongs to, primary first.
+func (m *MachineSpec) NetworkIDs() []string {
+	var out []string
+	if m.NetworkID != "" {
+		out = append(out, m.NetworkID)
+	}
+	for _, extra := range m.ExtraNetworks {
+		out = append(out, extra.NetworkID)
+	}
+	return out
+}
+
+// IPInNetwork returns the instance's address in networkID, or "".
+func (m *MachineSpec) IPInNetwork(networkID string) string {
+	if m.NetworkID == networkID {
+		return m.IPAddress
+	}
+	for _, extra := range m.ExtraNetworks {
+		if extra.NetworkID == networkID {
+			return extra.IPAddress
+		}
+	}
+	return ""
+}
+
+// InNetwork reports membership in networkID (primary or extra).
+func (m *MachineSpec) InNetwork(networkID string) bool {
+	for _, id := range m.NetworkIDs() {
+		if id == networkID {
+			return true
+		}
+	}
+	return false
 }

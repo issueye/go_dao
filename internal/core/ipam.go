@@ -90,54 +90,83 @@ func AssignNetworkSubnet(s *State, n *NetworkSpec) error {
 	return fmt.Errorf("内部网络地址池 %s 已用尽（最多 256 个网络）", internalNetworkPool)
 }
 
-// AssignMachineAddress gives m a stable host address in its network. A
-// valid address that is still free is kept; a new member gets the lowest
-// free address. A machine outside any internal network has no address.
+// AssignMachineAddress gives m stable host addresses in its primary
+// network and every extra network. Valid free addresses are kept; new
+// members get the lowest free address.
 func AssignMachineAddress(s *State, m *MachineSpec) error {
 	if s == nil || m == nil {
 		return fmt.Errorf("分配实例 IP 失败：缺少实例")
 	}
 	if m.NetworkID == "" {
 		m.IPAddress = ""
-		return nil
+	} else {
+		addr, err := assignInNetwork(s, m.ID, m.NetworkID, m.IPAddress)
+		if err != nil {
+			return err
+		}
+		m.IPAddress = addr
 	}
+	seen := map[string]bool{m.NetworkID: true}
+	for i := range m.ExtraNetworks {
+		extra := &m.ExtraNetworks[i]
+		if seen[extra.NetworkID] {
+			return fmt.Errorf("实例重复加入网络 %s", extra.NetworkID)
+		}
+		seen[extra.NetworkID] = true
+		addr, err := assignInNetwork(s, m.ID, extra.NetworkID, extra.IPAddress)
+		if err != nil {
+			return err
+		}
+		extra.IPAddress = addr
+	}
+	return nil
+}
+
+func assignInNetwork(s *State, selfID, networkID, current string) (string, error) {
 	var network *NetworkSpec
 	for i := range s.Networks {
-		if s.Networks[i].ID == m.NetworkID {
+		if s.Networks[i].ID == networkID {
 			network = &s.Networks[i]
 			break
 		}
 	}
 	p, ok := subnetPrefix(network)
 	if !ok {
-		return fmt.Errorf("内部网络 %s 不存在或没有可用子网", m.NetworkID)
+		return "", fmt.Errorf("内部网络 %s 不存在或没有可用子网", networkID)
 	}
 	used := make(map[netip.Addr]bool)
 	for i := range s.Machines {
 		other := &s.Machines[i]
-		if other.ID == m.ID || other.NetworkID != m.NetworkID {
+		if other.ID == selfID {
 			continue
 		}
-		if addr, err := netip.ParseAddr(strings.TrimSpace(other.IPAddress)); err == nil {
-			used[addr.Unmap()] = true
+		if other.NetworkID == networkID {
+			if addr, err := netip.ParseAddr(strings.TrimSpace(other.IPAddress)); err == nil {
+				used[addr.Unmap()] = true
+			}
+		}
+		for _, extra := range other.ExtraNetworks {
+			if extra.NetworkID == networkID {
+				if addr, err := netip.ParseAddr(strings.TrimSpace(extra.IPAddress)); err == nil {
+					used[addr.Unmap()] = true
+				}
+			}
 		}
 	}
-	if addr, err := netip.ParseAddr(strings.TrimSpace(m.IPAddress)); err == nil {
+	if addr, err := netip.ParseAddr(strings.TrimSpace(current)); err == nil {
 		addr = addr.Unmap()
 		if usableHost(p, addr) && !used[addr] {
-			m.IPAddress = addr.String()
-			return nil
+			return addr.String(), nil
 		}
 	}
 	_, hosts := hostRange(p)
 	for offset := uint32(1); offset < hosts-1; offset++ {
 		candidate := hostAt(p, offset)
 		if !used[candidate] {
-			m.IPAddress = candidate.String()
-			return nil
+			return candidate.String(), nil
 		}
 	}
-	return fmt.Errorf("网络 %s 的地址 %s 已全部分配", network.Name, p)
+	return "", fmt.Errorf("网络 %s 的地址 %s 已全部分配", network.Name, p)
 }
 
 // normalizeAddressing repairs or migrates persisted networks and machines
@@ -175,31 +204,42 @@ func normalizeAddressing(s *State) {
 		networks[s.Networks[i].ID] = &s.Networks[i]
 	}
 	used := make(map[leaseKey]bool)
-	for i := range s.Machines {
-		m := &s.Machines[i]
-		p, ok := subnetPrefix(networks[m.NetworkID])
+	assign := func(networkID, current string) string {
+		p, ok := subnetPrefix(networks[networkID])
 		if !ok {
-			m.IPAddress = ""
-			continue
+			return ""
 		}
-		if addr, err := netip.ParseAddr(strings.TrimSpace(m.IPAddress)); err == nil {
+		if addr, err := netip.ParseAddr(strings.TrimSpace(current)); err == nil {
 			addr = addr.Unmap()
-			key := leaseKey{m.NetworkID, addr}
+			key := leaseKey{networkID, addr}
 			if usableHost(p, addr) && !used[key] {
-				m.IPAddress = addr.String()
 				used[key] = true
-				continue
+				return addr.String()
 			}
 		}
-		m.IPAddress = ""
 		_, hosts := hostRange(p)
 		for offset := uint32(1); offset < hosts-1; offset++ {
 			candidate := hostAt(p, offset)
-			if !used[leaseKey{m.NetworkID, candidate}] {
-				m.IPAddress = candidate.String()
-				used[leaseKey{m.NetworkID, candidate}] = true
-				break
+			if !used[leaseKey{networkID, candidate}] {
+				used[leaseKey{networkID, candidate}] = true
+				return candidate.String()
 			}
 		}
+		return ""
+	}
+	for i := range s.Machines {
+		m := &s.Machines[i]
+		m.IPAddress = assign(m.NetworkID, m.IPAddress)
+		seen := map[string]bool{m.NetworkID: true}
+		kept := m.ExtraNetworks[:0]
+		for _, extra := range m.ExtraNetworks {
+			if extra.NetworkID == "" || seen[extra.NetworkID] {
+				continue
+			}
+			seen[extra.NetworkID] = true
+			extra.IPAddress = assign(extra.NetworkID, extra.IPAddress)
+			kept = append(kept, extra)
+		}
+		m.ExtraNetworks = kept
 	}
 }

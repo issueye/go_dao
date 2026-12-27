@@ -34,11 +34,13 @@ type SpecEgress struct {
 }
 
 type SpecInstance struct {
-	Name      string            `yaml:"name"`
-	Image     string            `yaml:"image,omitempty"`
-	MemoryMB  int               `yaml:"memoryMB,omitempty"`
-	JIT       string            `yaml:"jit,omitempty"`
-	Network   string            `yaml:"network,omitempty"`
+	Name     string `yaml:"name"`
+	Image    string `yaml:"image,omitempty"`
+	MemoryMB int    `yaml:"memoryMB,omitempty"`
+	JIT      string `yaml:"jit,omitempty"`
+	Network  string `yaml:"network,omitempty"`
+	// Networks are additional networks beyond the primary Network.
+	Networks  []string          `yaml:"networks,omitempty"`
 	Aliases   []string          `yaml:"aliases,omitempty"`
 	Env       map[string]string `yaml:"env,omitempty"`
 	Egress    []SpecEgress      `yaml:"egress,omitempty"`
@@ -168,6 +170,17 @@ func ApplySpec(state *State, spec *Spec) (SpecApplyResult, error) {
 			}
 			netID = id
 		}
+		var extras []NetworkAttachment
+		for _, name := range si.Networks {
+			id, err := networkID(name)
+			if err != nil {
+				return result, err
+			}
+			if id == netID {
+				return result, fmt.Errorf("实例 %q 重复加入网络 %q", si.Name, name)
+			}
+			extras = append(extras, NetworkAttachment{NetworkID: id})
+		}
 		env := make([]string, 0, len(si.Env))
 		keys := make([]string, 0, len(si.Env))
 		for k := range si.Env {
@@ -207,7 +220,7 @@ func ApplySpec(state *State, spec *Spec) (SpecApplyResult, error) {
 		if found < 0 {
 			spec2 := MachineSpec{
 				ID: NewID("machine"), Name: si.Name, ImageRef: si.Image,
-				MemoryMB: memory, JIT: si.JIT, NetworkID: netID,
+				MemoryMB: memory, JIT: si.JIT, NetworkID: netID, ExtraNetworks: extras,
 				Aliases: append([]string(nil), si.Aliases...), Env: env,
 				Egress: specEgress(si.Egress), Ports: ports, Mounts: mounts,
 				RestartPolicy: si.Restart, HealthCheck: specHealth(si.Health), AutoStart: si.AutoStart,
@@ -228,6 +241,16 @@ func ApplySpec(state *State, spec *Spec) (SpecApplyResult, error) {
 			m.MemoryMB = memory
 			m.JIT = si.JIT
 			m.NetworkID = netID
+			// Preserve extra-network addresses across re-apply.
+			for i := range extras {
+				for _, old := range m.ExtraNetworks {
+					if old.NetworkID == extras[i].NetworkID {
+						extras[i].IPAddress = old.IPAddress
+						extras[i].Aliases = old.Aliases
+					}
+				}
+			}
+			m.ExtraNetworks = extras
 			m.Aliases = append([]string(nil), si.Aliases...)
 			m.Env = env
 			m.Egress = specEgress(si.Egress)
@@ -263,6 +286,9 @@ func ExportSpec(state *State) (string, error) {
 		si := SpecInstance{
 			Name: m.Name, Image: m.ImageRef, MemoryMB: m.MemoryMB, JIT: m.JIT,
 			Network: netName[m.NetworkID], Aliases: m.Aliases, Restart: m.RestartPolicy, AutoStart: m.AutoStart,
+		}
+		for _, extra := range m.ExtraNetworks {
+			si.Networks = append(si.Networks, netName[extra.NetworkID])
 		}
 		if m.HealthCheck != nil {
 			si.Health = &SpecHealth{Command: m.HealthCheck.Command, IntervalSec: m.HealthCheck.IntervalSec, Retries: m.HealthCheck.Retries}

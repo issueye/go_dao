@@ -101,6 +101,11 @@ MySQL 等会切换到专用用户、再对数据目录文件执行 `chmod` 的�
   （`WriteTo` 写出、`Read` 读入的格式）校验后存入缓存并记录引用，
   缓存条目以内容哈希命名。
 
+- `NetworkConfig.Joins []NetworkJoin`：机器同时加入多个 Network。
+  单网卡模型不变：每个网络做名称解析与成员 TCP 转发，请求地址
+  以 eth0 /32 别名呈现；成员别名存入 member（原从 config 读取）。
+  上游只有单个 Join。
+
 ## 验证
 
 在本目录运行：

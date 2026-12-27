@@ -204,6 +204,29 @@ type NetworkConfig struct {
 	// Network.Disconnect, until Network.Connect: from the start, none
 	// finds it, not even while it boots.
 	Disconnected bool
+	// Joins are additional networks the machine is on, beyond Join.
+	// The machine keeps one interface; each network resolves its
+	// members' names and carries TCP to them, and each requested
+	// Address becomes an alias on eth0. Vessel fork extension.
+	Joins []NetworkJoin
+}
+
+// NetworkJoin is one additional network membership (see Joins).
+type NetworkJoin struct {
+	Network      *Network
+	Name         string
+	Address      netip.Addr
+	Aliases      []string
+	Disconnected bool
+}
+
+// joins returns every membership: the legacy Join first, then Joins.
+func (c NetworkConfig) joins() []NetworkJoin {
+	var out []NetworkJoin
+	if c.Join != nil {
+		out = append(out, NetworkJoin{Network: c.Join, Name: c.Name, Address: c.Address, Aliases: c.Aliases, Disconnected: c.Disconnected})
+	}
+	return append(out, c.Joins...)
 }
 
 // ProcessConfig is the environment of the programs Exec and Command
@@ -404,23 +427,27 @@ func boot(config Config, snapshot *Snapshot, carrier func(*netrule.Access, egres
 	if err != nil {
 		return nil, fmt.Errorf("linux: %w", err)
 	}
-	peers := config.Network.Join
-	if peers != nil {
-		if err := validMemberName(config.Network.Name); err != nil {
+	joins := config.Network.joins()
+	for _, j := range joins {
+		if j.Network == nil {
+			return nil, errors.New("linux: a NetworkJoin has no Network")
+		}
+		if err := validMemberName(j.Name); err != nil {
 			return nil, err
 		}
-		for _, alias := range config.Network.Aliases {
+		for _, alias := range j.Aliases {
 			if err := validAlias(alias); err != nil {
 				return nil, err
 			}
 		}
-	} else if config.Network.Name != "" || len(config.Network.Aliases) > 0 || config.Network.Address.IsValid() || config.Network.Disconnected {
+	}
+	if len(joins) == 0 && (config.Network.Name != "" || len(config.Network.Aliases) > 0 || config.Network.Address.IsValid() || config.Network.Disconnected) {
 		return nil, errors.New("linux: a NetworkConfig's Name, Address, Aliases and Disconnected are of its Join, and the Config has none")
 	}
 	// A machine has a network device when its rules allow something,
 	// Permit may, or it is on a Network. A restored machine has the one
 	// it was saved with, whatever the Config says now.
-	networked := !access.DeniesAll() || config.Network.Permit != nil || peers != nil
+	networked := !access.DeniesAll() || config.Network.Permit != nil || len(joins) > 0
 	if snapshot != nil {
 		if err := snapshot.fits(config); err != nil {
 			return nil, err
@@ -433,8 +460,8 @@ func boot(config Config, snapshot *Snapshot, carrier func(*netrule.Access, egres
 	if networked {
 		cfg.Network = func(deliver func(frame []byte)) kernel.Network {
 			backend := carrier(access, egress.Hooks{Permit: config.Network.Permit, Connect: config.Network.Connect})
-			if peers != nil {
-				backend = &networkBackend{Backend: backend, network: peers, name: config.Network.Name}
+			if len(joins) > 0 {
+				backend = &networkBackend{Backend: backend, joins: joins}
 			}
 			return netstack.New(backend, deliver)
 		}
@@ -457,8 +484,8 @@ func boot(config Config, snapshot *Snapshot, carrier func(*netrule.Access, egres
 		vm.exit, vm.fault = k.Run(context.Background())
 		close(vm.ran)
 	}()
-	if peers != nil {
-		if err := peers.join(config.Network.Name, config.Network.Disconnected, vm, config.Network.Address); err != nil {
+	for _, j := range joins {
+		if err := j.Network.join(j.Name, j.Disconnected, vm, j.Address, j.Aliases); err != nil {
 			return nil, errors.Join(err, vm.Close())
 		}
 	}
@@ -477,14 +504,24 @@ func boot(config Config, snapshot *Snapshot, carrier func(*netrule.Access, egres
 	// and sockets may bind it. The stack records the source address of
 	// each TCP/UDP flow, so replies reach this alias as well as the
 	// interface's primary 10.0.2.15 address.
-	if err == nil && snapshot == nil && config.Network.Join != nil && config.Network.Address.IsValid() {
-		alias := config.Network.Address.Unmap().String() + "/32"
-		if err = vm.runSystem(ctx, "ip", "addr", "add", alias, "dev", "eth0"); err != nil {
-			err = fmt.Errorf("linux: assign %s: %w", alias, err)
+	if err == nil && snapshot == nil {
+		for _, j := range joins {
+			if !j.Address.IsValid() {
+				continue
+			}
+			alias := j.Address.Unmap().String() + "/32"
+			if err = vm.runSystem(ctx, "ip", "addr", "add", alias, "dev", "eth0"); err != nil {
+				err = fmt.Errorf("linux: assign %s: %w", alias, err)
+				break
+			}
 		}
 	}
 	// A machine on a Network is called by its name there.
-	if name := config.Network.Name; err == nil && name != "" {
+	hostname := config.Network.Name
+	if hostname == "" && len(joins) > 0 {
+		hostname = joins[0].Name
+	}
+	if name := hostname; err == nil && name != "" {
 		if err = vm.runSystem(ctx, "hostname", name); err != nil {
 			err = fmt.Errorf("linux: the machine's name: %w", err)
 		}
@@ -536,8 +573,8 @@ func (vm *Machine) Close() error {
 			vm.closeErr = errors.Join(vm.closeErr, listener.Close())
 		}
 		vm.published.Unlock()
-		if peers := vm.config.Network.Join; peers != nil {
-			peers.leave(vm)
+		for _, j := range vm.config.Network.joins() {
+			j.Network.leave(vm)
 		}
 	})
 	return vm.closeErr

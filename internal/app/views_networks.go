@@ -202,7 +202,7 @@ func (a *app) networkEgressPanel(c *ui.Context, n *core.NetworkSpec) {
 		running, pending := 0, 0
 		for i := range a.state.Machines {
 			m := &a.state.Machines[i]
-			if m.NetworkID == n.ID && a.engine.Running(m.ID) {
+			if m.InNetwork(n.ID) && a.engine.Running(m.ID) {
 				running++
 				if a.dirty[m.ID] {
 					pending++
@@ -225,7 +225,7 @@ func (a *app) networkEgressPanel(c *ui.Context, n *core.NetworkSpec) {
 func (a *app) membersOfNetwork(id string) []core.MachineSpec {
 	out := make([]core.MachineSpec, 0)
 	for i := range a.state.Machines {
-		if a.state.Machines[i].NetworkID == id {
+		if a.state.Machines[i].InNetwork(id) {
 			out = append(out, a.state.Machines[i])
 		}
 	}

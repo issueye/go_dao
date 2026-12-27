@@ -53,6 +53,7 @@ type instance struct {
 	bootedAt     time.Time
 	bootDuration time.Duration
 	networkID    string
+	networkIDs   []string
 	name         string
 	published    []livePort
 	hostDirs     []*golinux.HostDir
@@ -124,6 +125,21 @@ func (m *Manager) start(ctx context.Context, spec MachineSpec, snap *golinux.Sna
 			return RuntimeStatus{}, fmt.Errorf("内部网络标识无效: %w", err)
 		}
 	}
+	seenNetworks := map[string]bool{spec.NetworkID: true}
+	for _, extra := range spec.ExtraNetworks {
+		if err := ValidateNetworkName(extra.NetworkID, nil, ""); err != nil {
+			return RuntimeStatus{}, fmt.Errorf("附加网络标识无效: %w", err)
+		}
+		if seenNetworks[extra.NetworkID] {
+			return RuntimeStatus{}, fmt.Errorf("实例重复加入网络 %s", extra.NetworkID)
+		}
+		seenNetworks[extra.NetworkID] = true
+		if raw := strings.TrimSpace(extra.IPAddress); raw != "" {
+			if addr, err := netip.ParseAddr(raw); err != nil || !addr.Is4() {
+				return RuntimeStatus{}, fmt.Errorf("附加网络 %s 的 IP 地址 %q 无效", extra.NetworkID, raw)
+			}
+		}
+	}
 
 	m.mu.Lock()
 	if _, ok := m.live[spec.ID]; ok {
@@ -162,7 +178,7 @@ func (m *Manager) start(ctx context.Context, spec MachineSpec, snap *golinux.Sna
 	if err != nil {
 		return RuntimeStatus{}, err
 	}
-	effective := m.effectiveEgress(spec.NetworkID, spec.Egress)
+	effective := m.effectiveEgressAll(spec)
 	if err := validateEgressList(effective); err != nil {
 		return RuntimeStatus{}, fmt.Errorf("网络总出站规则无效: %w", err)
 	}
@@ -208,6 +224,17 @@ func (m *Manager) start(ctx context.Context, spec MachineSpec, snap *golinux.Sna
 		cfg.Network.Name = spec.Name
 		cfg.Network.Aliases = append([]string(nil), spec.Aliases...)
 	}
+	for _, extra := range spec.ExtraNetworks {
+		join := golinux.NetworkJoin{
+			Network: m.networkFor(extra.NetworkID),
+			Name:    spec.Name,
+			Aliases: append([]string(nil), extra.Aliases...),
+		}
+		if raw := strings.TrimSpace(extra.IPAddress); raw != "" {
+			join.Address, _ = netip.ParseAddr(raw)
+		}
+		cfg.Network.Joins = append(cfg.Network.Joins, join)
+	}
 	mounts, hostDirs, err := openMountDirs(spec.Mounts)
 	if err != nil {
 		releaseOnError()
@@ -246,6 +273,7 @@ func (m *Manager) start(ctx context.Context, spec MachineSpec, snap *golinux.Sna
 		bootedAt:     time.Now(),
 		bootDuration: time.Since(started),
 		networkID:    spec.NetworkID,
+		networkIDs:   specNetworkIDs(spec),
 		name:         spec.Name,
 		hostDirs:     hostDirs,
 	}
@@ -276,18 +304,34 @@ func (m *Manager) start(ctx context.Context, spec MachineSpec, snap *golinux.Sna
 	return statusOf(spec.ID, ins), nil
 }
 
+func specNetworkIDs(spec MachineSpec) []string {
+	var out []string
+	if spec.NetworkID != "" {
+		out = append(out, spec.NetworkID)
+	}
+	for _, extra := range spec.ExtraNetworks {
+		out = append(out, extra.NetworkID)
+	}
+	return out
+}
+
 func (m *Manager) checkMemberConflict(spec MachineSpec) error {
-	if spec.NetworkID == "" {
+	mine := specNetworkIDs(spec)
+	if len(mine) == 0 {
 		return nil
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for id, ins := range m.live {
-		if id == spec.ID || ins.networkID != spec.NetworkID {
+		if id == spec.ID || !strings.EqualFold(ins.name, spec.Name) {
 			continue
 		}
-		if strings.EqualFold(ins.name, spec.Name) {
-			return fmt.Errorf("网络 %s 中已有名为 %s 的实例；请更换名称或网络", spec.NetworkID, spec.Name)
+		for _, nid := range mine {
+			for _, other := range ins.networkIDs {
+				if nid == other {
+					return fmt.Errorf("网络 %s 中已有名为 %s 的实例；请更换名称或网络", nid, spec.Name)
+				}
+			}
 		}
 	}
 	return nil
@@ -442,6 +486,19 @@ func (m *Manager) effectiveEgress(networkID string, instanceRules []EgressRule) 
 	networkRules := cloneEgressRules(m.networkEgress[networkID])
 	m.mu.Unlock()
 	return EffectiveEgress(networkRules, instanceRules)
+}
+
+// effectiveEgressAll merges the egress rules of every network the
+// instance belongs to (primary first), then its own rules.
+func (m *Manager) effectiveEgressAll(spec MachineSpec) []EgressRule {
+	var networkRules []EgressRule
+	m.mu.Lock()
+	networkRules = append(networkRules, cloneEgressRules(m.networkEgress[spec.NetworkID])...)
+	for _, extra := range spec.ExtraNetworks {
+		networkRules = append(networkRules, cloneEgressRules(m.networkEgress[extra.NetworkID])...)
+	}
+	m.mu.Unlock()
+	return EffectiveEgress(networkRules, spec.Egress)
 }
 
 // buildEgress turns Vessel's serialisable rules into go-linux policies.

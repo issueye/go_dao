@@ -460,6 +460,23 @@ func (a *app) machineNetworkTab(c *ui.Context, m *core.MachineSpec, st core.Runt
 			})
 		})
 		ui.Divider(c)
+		components.Text(c, "附加网络（可同时加入多个，重启生效）").FontSize(paperPx(t, paperTextMeta)).FontWeight(600).TextColor(t.TextMuted)
+		for i := range a.state.Networks {
+			net := a.state.Networks[i]
+			if net.ID == m.NetworkID {
+				continue
+			}
+			attached := m.InNetwork(net.ID)
+			label := net.Name
+			if ip := m.IPInNetwork(net.ID); attached && ip != "" {
+				label += " · " + ip
+			}
+			components.Checkbox(c, &attached, label)
+			if attached != m.InNetwork(net.ID) {
+				a.toggleExtraNetwork(m.ID, net.ID, attached)
+			}
+		}
+		ui.Divider(c)
 		ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(2)).Children(func() {
 			components.Text(c, "网络别名").FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Width(keyColumnWidth).Shrink(0)
 			aliasText := "—"

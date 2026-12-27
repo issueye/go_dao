@@ -696,7 +696,7 @@ $env:VESSEL_WRITE_PREVIEWS="1"; go test -run TestVisualPageTour -count=1 ./inter
   详见 [THIRD-PARTY.md](THIRD-PARTY.md) 和 [resources/THIRD-PARTY.md](resources/THIRD-PARTY.md)。
 - **快照恢复**：快照只由相同 go-linux 构建读取，恢复要求源实例仍存在（确定镜像与
   配置）；外部镜像、挂载和网络连接不会进入快照，恢复后网络连接重置。
-- **单网络**：一个实例同一时刻只加入一个内部网络。
+- **多网络**：一个实例可同时加入多个内部网络（主网络 + 附加网络），每个网络分配独立固定 IP；guest 保持单网卡，附加地址以 eth0 别名呈现。
 - **镜像来源**：界面只支持从 registry 拉取 OCI 镜像并转换缓存；不提供本地 Docker
   archive 导入；导出的 `.img` 是用于 go-linux `oci.Read` / 分发的产物，不会自动注册为
   实例镜像来源。实例启动和 Vesselfile 构建优先使用本地缓存，缓存缺失才联网拉取。

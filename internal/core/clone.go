@@ -31,6 +31,11 @@ func CloneMachineSpec(state *State, src MachineSpec, name string) (MachineSpec, 
 		clone.Ports[i].ID = NewID("p")
 		clone.Ports[i].HostPort = 0
 	}
+	clone.ExtraNetworks = append([]NetworkAttachment(nil), src.ExtraNetworks...)
+	for i := range clone.ExtraNetworks {
+		clone.ExtraNetworks[i].IPAddress = ""
+		clone.ExtraNetworks[i].Aliases = nil
+	}
 	clone.Mounts = append([]MountSpec(nil), src.Mounts...)
 	for i := range clone.Mounts {
 		clone.Mounts[i].ID = NewID("mnt")

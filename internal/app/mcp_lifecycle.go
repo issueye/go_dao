@@ -25,6 +25,7 @@ func (b *mcpBackend) registerLifecycleTools(s *mcp.Server) {
 			"build_id":  mcp.PropString("可选 Vesselfile 构建记录 ID（vessel_build_image 返回的 build_id）；与 image 互斥"),
 			"memory_mb": mcp.PropInt("内存配额（MB），默认 256，可选 256–2048", 256, 2048),
 			"network":   mcp.PropString("可选内部网络名称或 ID，默认 default；空字符串或 none 表示不接入网络"),
+			"networks":  mcp.PropStringArray("可选附加内部网络名称或 ID 列表，实例同时加入这些网络"),
 			"aliases":   mcp.PropStringArray("可选内部网络别名列表，例如 [\"db\", \"postgres\"]"),
 			"env":       mcp.PropStringArray("可选实例环境变量列表，每项 KEY=value，例如 [\"APP_ENV=production\", \"PORT=8080\"]；会覆盖镜像 ENV，修改后重启生效"),
 			"jit":       mcp.PropStringEnum("可选处理器加速模式；auto 是默认（arm64 Linux/macOS 宿主启用 BasicBlock JIT，其他宿主解释执行），no 强制解释执行，region/basic 仅在 arm64 Linux/macOS 宿主可能生效", "auto", "no", "region", "basic"),
@@ -94,6 +95,7 @@ type createInstanceArgs struct {
 	BuildID  string   `json:"build_id,omitempty"`
 	MemoryMB int      `json:"memory_mb,omitempty"`
 	Network  *string  `json:"network,omitempty"`
+	Networks []string `json:"networks,omitempty"`
 	Aliases  []string `json:"aliases,omitempty"`
 	Env      []string `json:"env,omitempty"`
 	JIT      string   `json:"jit,omitempty"`
@@ -195,10 +197,23 @@ func (b *mcpBackend) createInstance(ctx context.Context, args *createInstanceArg
 				networkID = n.ID
 			}
 		}
+		var extras []core.NetworkAttachment
+		for _, raw := range args.Networks {
+			n, err := core.ResolveNetwork(&a.state, raw)
+			if err != nil {
+				validationErr = err
+				return
+			}
+			if n.ID == networkID {
+				validationErr = errors.New("networks 不能重复主网络")
+				return
+			}
+			extras = append(extras, core.NetworkAttachment{NetworkID: n.ID})
+		}
 		now := time.Now()
 		spec = core.MachineSpec{
 			ID: core.NewID("m"), Name: name, ImageRef: imageRef, MemoryMB: memoryMB, JIT: jit,
-			NetworkID: networkID, Aliases: aliases, Env: append([]string(nil), args.Env...), CreatedAt: now,
+			NetworkID: networkID, ExtraNetworks: extras, Aliases: aliases, Env: append([]string(nil), args.Env...), CreatedAt: now,
 		}
 		if buildID != "" {
 			rec := a.buildRecordByID(buildID)

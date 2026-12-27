@@ -45,7 +45,7 @@ func TestNetworkLeavesUnassignedAddressesToEgress(t *testing.T) {
 		"offline": {addr: owned, disconnected: true},
 	}}
 	host := &recordingBackend{}
-	b := &networkBackend{Backend: host, network: network, name: "app"}
+	b := &networkBackend{Backend: host, joins: []NetworkJoin{{Network: network, Name: "app"}}}
 
 	tcpAddr := netip.AddrPortFrom(external, 80)
 	if _, err := b.DialTCP(ctx, tcpAddr); err != nil {
@@ -88,10 +88,10 @@ func TestNetworkAssignsRequestedMemberAddresses(t *testing.T) {
 	var network Network
 	alpha := netip.MustParseAddr("172.30.0.1")
 	beta := netip.MustParseAddr("172.30.0.2")
-	if err := network.join("alpha", false, nil, alpha); err != nil {
+	if err := network.join("alpha", false, nil, alpha, nil); err != nil {
 		t.Fatalf("join alpha: %v", err)
 	}
-	if err := network.join("beta", false, nil, beta); err != nil {
+	if err := network.join("beta", false, nil, beta, nil); err != nil {
 		t.Fatalf("join beta: %v", err)
 	}
 	if got, ok := network.own("alpha"); !ok || got != alpha {
@@ -100,15 +100,15 @@ func TestNetworkAssignsRequestedMemberAddresses(t *testing.T) {
 	if got, ok := network.own("beta"); !ok || got != beta {
 		t.Fatalf("beta address = %v, %v", got, ok)
 	}
-	if err := network.join("copycat", false, nil, beta); err == nil {
+	if err := network.join("copycat", false, nil, beta, nil); err == nil {
 		t.Fatal("two members were allowed to share one address")
 	}
-	if err := network.join("bad", false, nil, netip.MustParseAddr("127.0.0.1")); err == nil {
+	if err := network.join("bad", false, nil, netip.MustParseAddr("127.0.0.1"), nil); err == nil {
 		t.Fatal("loopback was accepted as a member address")
 	}
 
 	host := &recordingBackend{}
-	b := &networkBackend{Backend: host, network: &network, name: "alpha"}
+	b := &networkBackend{Backend: host, joins: []NetworkJoin{{Network: &network, Name: "alpha"}}}
 	if err := b.Echo(context.Background(), beta, []byte("ping")); err != nil {
 		t.Fatalf("Echo(beta) = %v, want virtual link reply", err)
 	}
@@ -120,10 +120,10 @@ func TestNetworkAssignsRequestedMemberAddresses(t *testing.T) {
 func TestNetworkAutoAddressSkipsRequestedOnes(t *testing.T) {
 	var network Network
 	first := netip.MustParseAddr("198.18.0.1")
-	if err := network.join("first", false, nil, first); err != nil {
+	if err := network.join("first", false, nil, first, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := network.join("auto", false, nil, netip.Addr{}); err != nil {
+	if err := network.join("auto", false, nil, netip.Addr{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	got, ok := network.own("auto")

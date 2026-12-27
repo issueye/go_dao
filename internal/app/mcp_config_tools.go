@@ -230,7 +230,7 @@ func (b *mcpBackend) deleteNetwork(identifier string) (any, error) {
 		}
 		members := 0
 		for i := range a.state.Machines {
-			if a.state.Machines[i].NetworkID == id {
+			if a.state.Machines[i].InNetwork(id) {
 				members++
 			}
 		}

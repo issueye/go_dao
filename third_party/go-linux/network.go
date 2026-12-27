@@ -62,6 +62,7 @@ type member struct {
 	// name, aliases and address lead nowhere until Connect. It is the
 	// caller's to say (a docker container's stop), not the machine's.
 	disconnected bool
+	aliases      []string
 	services     map[uint16]*serviceListener
 }
 
@@ -109,7 +110,7 @@ func validMemberName(name string) error {
 // join puts a machine on the network under a name. requested, when
 // valid, is the IPv4 address the caller wants; otherwise the next free
 // address of 198.18.0.0/15 is used.
-func (n *Network) join(name string, disconnected bool, vm *Machine, requested netip.Addr) error {
+func (n *Network) join(name string, disconnected bool, vm *Machine, requested netip.Addr, aliases []string) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	name = memberName(name)
@@ -120,7 +121,7 @@ func (n *Network) join(name string, disconnected bool, vm *Machine, requested ne
 	if err != nil {
 		return err
 	}
-	n.members[name] = member{vm: vm, addr: addr, disconnected: disconnected}
+	n.members[name] = member{vm: vm, addr: addr, disconnected: disconnected, aliases: aliases}
 	return nil
 }
 
@@ -436,7 +437,7 @@ func (n *Network) holders(alias string) []member {
 		if m.vm == nil || m.disconnected {
 			continue
 		}
-		if slices.ContainsFunc(m.vm.config.Network.Aliases, func(a string) bool { return memberName(a) == alias }) {
+		if slices.ContainsFunc(m.aliases, func(a string) bool { return memberName(a) == alias }) {
 			held = append(held, m)
 		}
 	}
@@ -498,39 +499,48 @@ func (n *Network) ownsAddress(addr netip.Addr) bool {
 // the machine's rules have it. name is the machine's own.
 type networkBackend struct {
 	netstack.Backend
-	network *Network
-	name    string
+	joins []NetworkJoin
 }
 
 func (b *networkBackend) Lookup(ctx context.Context, name string) ([]netip.Addr, error) {
-	if addrs, ok := b.network.named(name); ok {
-		return addrs, nil
+	var all []netip.Addr
+	for _, j := range b.joins {
+		if addrs, ok := j.Network.named(name); ok {
+			all = append(all, addrs...)
+		}
+	}
+	if len(all) > 0 {
+		return all, nil
 	}
 	return b.Backend.Lookup(ctx, name)
 }
 
 func (b *networkBackend) DialTCP(ctx context.Context, addr netip.AddrPort) (netstack.Conn, error) {
-	if m, ok := b.network.at(addr.Addr()); ok {
-		if m.vm != nil {
-			return m.vm.Dial(ctx, "tcp", netip.AddrPortFrom(netip.AddrFrom4([4]byte{127, 0, 0, 1}), addr.Port()).String())
+	for _, j := range b.joins {
+		if m, ok := j.Network.at(addr.Addr()); ok {
+			if m.vm != nil {
+				return m.vm.Dial(ctx, "tcp", netip.AddrPortFrom(netip.AddrFrom4([4]byte{127, 0, 0, 1}), addr.Port()).String())
+			}
+			var from stdnet.Addr = &stdnet.TCPAddr{}
+			if self, ok := j.Network.own(j.Name); ok {
+				from = &stdnet.TCPAddr{IP: self.AsSlice()}
+			}
+			return j.Network.connectService(ctx, m, addr.Port(), from)
 		}
-		var from stdnet.Addr = &stdnet.TCPAddr{}
-		if self, ok := b.network.own(b.name); ok {
-			from = &stdnet.TCPAddr{IP: self.AsSlice()}
-		}
-		return b.network.connectService(ctx, m, addr.Port(), from)
 	}
-	if b.network.ownsAddress(addr.Addr()) {
-		// A disconnected member's address leads nowhere; it is never
-		// looked for outside.
-		return nil, netstack.ErrDenied
+	for _, j := range b.joins {
+		if j.Network.ownsAddress(addr.Addr()) {
+			return nil, netstack.ErrDenied
+		}
 	}
 	return b.Backend.DialTCP(ctx, addr)
 }
 
 func (b *networkBackend) DialUDP(ctx context.Context, addr netip.AddrPort) (netstack.Conn, error) {
-	if b.network.ownsAddress(addr.Addr()) {
-		return nil, netstack.ErrDenied
+	for _, j := range b.joins {
+		if j.Network.ownsAddress(addr.Addr()) {
+			return nil, netstack.ErrDenied
+		}
 	}
 	return b.Backend.DialUDP(ctx, addr)
 }
@@ -539,13 +549,17 @@ func (b *networkBackend) DialUDP(ctx context.Context, addr netip.AddrPort) (nets
 // pingable through the network; an unassigned address in its range is
 // judged by the machine's rules like any other outside destination.
 func (b *networkBackend) Echo(ctx context.Context, addr netip.Addr, payload []byte) error {
-	if _, ok := b.network.at(addr); ok {
-		// A member on this virtual link answers like the gateway does:
-		// the echo is terminated by the network, never sent to the host.
-		return nil
+	for _, j := range b.joins {
+		if _, ok := j.Network.at(addr); ok {
+			// A member on this virtual link answers like the gateway does:
+			// the echo is terminated by the network, never sent to the host.
+			return nil
+		}
 	}
-	if b.network.ownsAddress(addr) {
-		return netstack.ErrDenied
+	for _, j := range b.joins {
+		if j.Network.ownsAddress(addr) {
+			return netstack.ErrDenied
+		}
 	}
 	if echoer, ok := b.Backend.(netstack.Echoer); ok {
 		return echoer.Echo(ctx, addr, payload)
