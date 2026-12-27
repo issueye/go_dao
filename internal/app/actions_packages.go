@@ -140,7 +140,7 @@ func (a *app) createRuntimePack(machineID string) {
 	a.job("pack:"+machineID, func() (any, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
-		return a.engine.PackRuntime(ctx, spec, networkName, path)
+		return a.engine.PackRuntimeWithOptions(ctx, spec, networkName, path, core.PackOptions{Description: a.packDescription, StripEnv: a.packStripEnv})
 	}, func(v any, err error) {
 		if err != nil {
 			_ = os.Remove(path)
@@ -219,6 +219,23 @@ func (a *app) importRuntimePack() {
 		return
 	}
 	path := paths[0]
+	man, err := core.InspectRuntimePack(path)
+	if err != nil {
+		a.toast(components.ToastError, "无法预览运行时包", shortErr(err, 200))
+		return
+	}
+	a.pendingPackPath = path
+	a.pendingPack = &man
+	a.refresh()
+}
+
+func (a *app) confirmImportRuntimePack() {
+	path := a.pendingPackPath
+	a.pendingPack = nil
+	a.pendingPackPath = ""
+	if path == "" || a.busy("pack-import") {
+		return
+	}
 	a.job("pack-import", func() (any, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()

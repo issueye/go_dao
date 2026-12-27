@@ -80,6 +80,10 @@ type app struct {
 	specDraft       string
 	skinImportPath  string
 	skinImportErr   string
+	packDescription string
+	packStripEnv    bool
+	pendingPackPath string
+	pendingPack     *core.RuntimePackManifest
 	health          map[string]*healthState
 	intentionalStop map[string]bool
 	specErr         string

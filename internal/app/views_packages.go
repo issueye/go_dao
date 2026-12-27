@@ -402,6 +402,12 @@ func (a *app) packagesRuntimeTab(c *ui.Context) {
 					a.createRuntimePack(current)
 				}
 			})
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(3)).Children(func() {
+				desc := components.TextBox(c, &a.packDescription, components.TextBoxOptions{}).
+					Label("包说明（可选）").Placeholder("分享说明，写入 manifest 与 README")
+				desc.Grow(1).MinWidth(0)
+				components.Checkbox(c, &a.packStripEnv, "剥离环境变量值（分享时保护密钥）")
+			})
 			if a.busy("pack:" + current) {
 				ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 					components.Spinner(c, components.SpinnerRing).Size(16, 16).Label("正在生成运行时包")
@@ -428,6 +434,35 @@ func (a *app) packagesRuntimeTab(c *ui.Context) {
 		})
 		components.Text(c, "导入后会创建一条新的实例记录，不会自动启动；请在实例详情中检查配置并启动它。").
 			FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap()
+		if a.pendingPack != nil {
+			man := a.pendingPack
+			summary := fmt.Sprintf("实例 %s · %s · %d MB", man.Machine.Name, man.Machine.ImageText(), man.Machine.MemoryMB)
+			if man.Description != "" {
+				summary += " · " + man.Description
+			}
+			if man.ImageIncluded {
+				summary += fmt.Sprintf(" · 镜像 %s", formatBytes(man.ImageBytes))
+				if man.ImageSHA256 != "" {
+					summary += "（含校验和）"
+				}
+			}
+			if man.EnvStripped {
+				summary += " · 环境变量值已剥离"
+			}
+			notice(c, "info", "运行时包预览", summary, nil)
+			ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+				confirm := a.primaryButton(c, "确认导入", lucide.Upload())
+				if confirm.Clicked() {
+					a.confirmImportRuntimePack()
+				}
+				cancel := paperButton(c, "取消", nil, components.ButtonGhost)
+				if cancel.Clicked() {
+					a.pendingPack = nil
+					a.pendingPackPath = ""
+					a.refresh()
+				}
+			})
+		}
 	})
 }
 

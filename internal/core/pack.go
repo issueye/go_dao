@@ -3,6 +3,8 @@ package core
 import (
 	"archive/zip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,7 +30,18 @@ type RuntimePackManifest struct {
 	NetworkName   string      `json:"networkName,omitempty"`
 	ImageIncluded bool        `json:"imageIncluded"`
 	ImageBytes    int64       `json:"imageBytes,omitempty"`
+	ImageSHA256   string      `json:"imageSha256,omitempty"`
 	OmittedMounts int         `json:"omittedMounts,omitempty"`
+	Description   string      `json:"description,omitempty"`
+	EnvStripped   bool        `json:"envStripped,omitempty"`
+}
+
+// PackOptions controls sharing-oriented pack contents.
+type PackOptions struct {
+	Description string
+	// StripEnv removes environment variable values (keys kept with
+	// empty values) so secrets are not shared inside the pack.
+	StripEnv bool
 }
 
 type countWriter struct {
@@ -46,6 +59,10 @@ func (c *countWriter) Write(p []byte) (int, error) {
 // optional converted image.img and a short README. The spec's own ImageFile
 // path is not copied into the manifest; the image bytes travel in the zip.
 func (m *Manager) PackRuntime(ctx context.Context, spec MachineSpec, networkName, dest string) (RuntimePackManifest, error) {
+	return m.PackRuntimeWithOptions(ctx, spec, networkName, dest, PackOptions{})
+}
+
+func (m *Manager) PackRuntimeWithOptions(ctx context.Context, spec MachineSpec, networkName, dest string, opts PackOptions) (RuntimePackManifest, error) {
 	manifest := RuntimePackManifest{
 		Format:      RuntimePackFormat,
 		App:         AppName,
@@ -63,6 +80,16 @@ func (m *Manager) PackRuntime(ctx context.Context, spec MachineSpec, networkName
 		manifest.Machine.Mounts = nil
 	}
 	manifest.ImageIncluded = spec.ImageFile != "" || spec.ImageRef != ""
+	manifest.Description = strings.TrimSpace(opts.Description)
+	if opts.StripEnv && len(manifest.Machine.Env) > 0 {
+		stripped := make([]string, 0, len(manifest.Machine.Env))
+		for _, kv := range manifest.Machine.Env {
+			key, _, _ := strings.Cut(kv, "=")
+			stripped = append(stripped, key+"=")
+		}
+		manifest.Machine.Env = stripped
+		manifest.EnvStripped = true
+	}
 
 	_, err := writeAtomicFile(dest, func(raw io.Writer) (int64, error) {
 		cw := &countWriter{w: raw}
@@ -75,10 +102,12 @@ func (m *Manager) PackRuntime(ctx context.Context, spec MachineSpec, networkName
 		}()
 
 		if manifest.ImageIncluded {
-			imageWriter, err := zw.Create("image.img")
+			rawImageWriter, err := zw.Create("image.img")
 			if err != nil {
 				return cw.n, err
 			}
+			hasher := sha256.New()
+			imageWriter := io.MultiWriter(rawImageWriter, hasher)
 			var imageSize int64
 			if strings.TrimSpace(spec.ImageFile) != "" {
 				f, err := os.Open(spec.ImageFile)
@@ -105,6 +134,7 @@ func (m *Manager) PackRuntime(ctx context.Context, spec MachineSpec, networkName
 				}
 			}
 			manifest.ImageBytes = imageSize
+			manifest.ImageSHA256 = hex.EncodeToString(hasher.Sum(nil))
 		}
 
 		manifestJSON, err := json.MarshalIndent(manifest, "", "  ")
@@ -165,12 +195,20 @@ func copyWithContext(ctx context.Context, dst io.Writer, src io.Reader) (int64, 
 	}
 }
 
+func packDescLine(m RuntimePackManifest) string {
+	if m.Description == "" {
+		return ""
+	}
+	return "Description: " + m.Description + "\n"
+}
+
 func packReadme(m RuntimePackManifest) string {
 	return "Vessel runtime pack\n" +
 		"===================\n\n" +
 		"Format: " + RuntimePackFormat + "\n" +
 		"Machine: " + m.Machine.Name + "\n" +
-		"Image: " + m.Machine.ImageText() + "\n\n" +
+		"Image: " + m.Machine.ImageText() + "\n" +
+		packDescLine(m) + "\n" +
 		"Open this file with Vessel (打包 → 运行时包 → 导入运行时包).\n" +
 		"The archive contains manifest.json and, when present, the converted\n" +
 		"OCI image file image.img. Keep this archive unchanged for reproducible\n" +
@@ -263,6 +301,20 @@ func (m *Manager) ImportRuntimePack(ctx context.Context, path string) (RuntimePa
 		_ = os.Remove(dest)
 		return RuntimePackManifest{}, fmt.Errorf("解出 image.img 失败: %w", err)
 	}
+	if man.ImageSHA256 != "" {
+		hf, err := os.Open(dest)
+		if err != nil {
+			_ = os.Remove(dest)
+			return RuntimePackManifest{}, err
+		}
+		hasher := sha256.New()
+		_, copyErr := io.Copy(hasher, hf)
+		_ = hf.Close()
+		if copyErr != nil || hex.EncodeToString(hasher.Sum(nil)) != man.ImageSHA256 {
+			_ = os.Remove(dest)
+			return RuntimePackManifest{}, errors.New("运行时包镜像校验和不匹配，文件可能已损坏或被篡改")
+		}
+	}
 	verify, err := os.Open(dest)
 	if err != nil {
 		_ = os.Remove(dest)
@@ -278,4 +330,36 @@ func (m *Manager) ImportRuntimePack(ctx context.Context, path string) (RuntimePa
 	man.ImageIncluded = true
 	man.ImageBytes = n
 	return man, nil
+}
+
+// InspectRuntimePack reads only the manifest, for preview before import.
+func InspectRuntimePack(path string) (RuntimePackManifest, error) {
+	zr, err := zip.OpenReader(path)
+	if err != nil {
+		return RuntimePackManifest{}, fmt.Errorf("打开运行时包失败: %w", err)
+	}
+	defer zr.Close()
+	for _, f := range zr.File {
+		if f.Name != "manifest.json" {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return RuntimePackManifest{}, err
+		}
+		raw, err := io.ReadAll(io.LimitReader(rc, 8<<20))
+		_ = rc.Close()
+		if err != nil {
+			return RuntimePackManifest{}, err
+		}
+		var man RuntimePackManifest
+		if err := json.Unmarshal(raw, &man); err != nil {
+			return RuntimePackManifest{}, fmt.Errorf("manifest.json 无效: %w", err)
+		}
+		if man.Format != RuntimePackFormat {
+			return RuntimePackManifest{}, fmt.Errorf("不支持的运行时包版本 %q（需要 %s）", man.Format, RuntimePackFormat)
+		}
+		return man, nil
+	}
+	return RuntimePackManifest{}, errors.New("运行时包缺少 manifest.json")
 }
