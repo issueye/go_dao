@@ -23,17 +23,69 @@ func terminalAlive(t *terminal.Terminal) bool {
 	}
 }
 
-// dropTerminalSession ends the terminal view and its go-linux PTY, if any.
-// The epoch makes an in-flight connect callback harmless if it returns later.
+// dropTerminalSession ends every terminal tab of the machine and their
+// go-linux PTYs. The epoch makes in-flight connect callbacks harmless.
 func (a *app) dropTerminalSession(id string) {
 	a.sessionEpoch[id]++
-	ts := a.terms[id]
-	if ts == nil || ts.term == nil {
+	mt := a.terms[id]
+	if mt == nil {
 		return
 	}
-	t := ts.term
-	ts.term = nil
-	_ = t.Close()
+	for _, ts := range mt.tabs {
+		if ts.term != nil {
+			t := ts.term
+			ts.term = nil
+			_ = t.Close()
+		}
+	}
+}
+
+// newTerminalTab opens another shell tab on the machine and connects it.
+func (a *app) newTerminalTab(id string) {
+	mt := a.termTabs(id)
+	if len(mt.tabs) >= 8 {
+		a.toast(components.ToastWarning, "终端标签已达上限", "每台实例最多同时打开 8 个终端标签。")
+		return
+	}
+	ts := newTerminalState()
+	ts.id = mt.nextID
+	mt.nextID++
+	ts.shellOnly = true
+	mt.tabs = append(mt.tabs, ts)
+	mt.active = len(mt.tabs) - 1
+	a.ensureTerminalSession(id)
+	a.refresh()
+}
+
+// closeTerminalTab closes one tab; the last tab is kept (disconnect
+// instead) so the terminal page always has a session slot.
+func (a *app) closeTerminalTab(id string, index int) {
+	mt := a.termTabs(id)
+	if len(mt.tabs) <= 1 || index < 0 || index >= len(mt.tabs) {
+		return
+	}
+	ts := mt.tabs[index]
+	if ts.term != nil {
+		_ = ts.term.Close()
+		ts.term = nil
+	}
+	mt.tabs = append(mt.tabs[:index], mt.tabs[index+1:]...)
+	if mt.active >= len(mt.tabs) {
+		mt.active = len(mt.tabs) - 1
+	} else if index < mt.active {
+		mt.active--
+	}
+	a.refresh()
+}
+
+func (a *app) selectTerminalTab(id string, index int) {
+	mt := a.termTabs(id)
+	if index < 0 || index >= len(mt.tabs) {
+		return
+	}
+	mt.active = index
+	a.tryAutoConnectTerminal(id)
+	a.refresh()
 }
 
 func (a *app) tryAutoConnectTerminal(id string) {
@@ -61,8 +113,12 @@ func (a *app) connectTerminalSession(id string) {
 }
 
 func (a *app) disconnectTerminalSession(id string) {
-	a.dropTerminalSession(id)
 	ts := a.term(id)
+	if ts.term != nil {
+		_ = ts.term.Close()
+		ts.term = nil
+	}
+	a.sessionEpoch[id]++
 	ts.autoConnect = false
 	ts.connectErr = ""
 	a.toast(components.ToastInfo, "已断开终端会话", "实例仍在运行，可随时重新连接。")
@@ -82,7 +138,7 @@ func (a *app) ensureTerminalSession(id string) {
 		ts.term = nil
 		_ = old.Close()
 	}
-	key := "shell-connect:" + id
+	key := fmt.Sprintf("shell-connect:%s:%d", id, ts.id)
 	if a.jobs[key] {
 		return
 	}
@@ -92,6 +148,7 @@ func (a *app) ensureTerminalSession(id string) {
 	ts.connectErr = ""
 	ts.attached = false
 	epoch := a.sessionEpoch[id]
+	shellOnly := ts.shellOnly
 	a.job(key, func() (any, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -99,6 +156,9 @@ func (a *app) ensureTerminalSession(id string) {
 		// do it away from the UI thread. Packaged apps load it locally.
 		if err := terminal.Load(); err != nil {
 			return nil, fmt.Errorf("加载终端模拟库失败: %w", err)
+		}
+		if shellOnly {
+			return a.engine.OpenShellPty(ctx, id, 80, 24)
 		}
 		return a.engine.OpenPty(ctx, id, 80, 24)
 	}, func(v any, err error) {
@@ -127,7 +187,7 @@ func (a *app) ensureTerminalSession(id string) {
 			NoExitMessage: true,
 			Padding:       terminal.Padding{X: 10, Y: 8},
 			OnExit: func(code int) {
-				a.postUI(func() { a.onTerminalExited(id, term) })
+				a.postUI(func() { a.onTerminalExited(id, ts, term) })
 			},
 		})
 		if err != nil {
@@ -145,8 +205,7 @@ func (a *app) ensureTerminalSession(id string) {
 
 // onTerminalExited runs on the UI thread after the PTY shell or its
 // connection ends (for example when the user types exit).
-func (a *app) onTerminalExited(id string, t *terminal.Terminal) {
-	ts := a.terms[id]
+func (a *app) onTerminalExited(id string, ts *terminalState, t *terminal.Terminal) {
 	if ts == nil || ts.term != t {
 		return
 	}

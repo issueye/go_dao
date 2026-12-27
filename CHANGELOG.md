@@ -11,6 +11,8 @@
 
 - 长期路线图（docs/roadmap.md）与发布工程：tag 触发的 Release 工作流、
   打包脚本、发布清单。
+- 多终端标签页：每台实例最多 8 个独立 PTY shell 标签，可新建、
+  切换、关闭；首个标签仍可附着镜像启动命令，其余标签为独立 shell。
 - 本地镜像导入：打包页与 MCP vessel_import_image 可导入 docker
   save tar、OCI 布局目录与 .img 文件到镜像缓存并记录引用
   （MCP 工具增至 31 个）；go-linux fork 增加 oci.LoadAs /

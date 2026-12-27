@@ -70,12 +70,22 @@ type probeInfo struct {
 	Hostname string
 }
 
+// terminalState is one terminal tab of a machine.
 type terminalState struct {
+	id          int
 	term        *terminal.Terminal
 	viewHandle  ui.Handle
 	connectErr  string
 	autoConnect bool
 	attached    bool // viewing a running image ENTRYPOINT/CMD
+	shellOnly   bool // always a fresh shell, never the startup attach
+}
+
+// machineTerminals holds a machine's terminal tabs.
+type machineTerminals struct {
+	tabs   []*terminalState
+	active int
+	nextID int
 }
 
 func newTerminalState() *terminalState {

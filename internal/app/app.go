@@ -70,7 +70,7 @@ type app struct {
 	dirty        map[string]bool
 	probes       map[string]probeInfo
 	probeErrs    map[string]string
-	terms        map[string]*terminalState
+	terms        map[string]*machineTerminals
 	sessionEpoch map[string]int
 
 	createOpen   bool
@@ -140,7 +140,7 @@ func newApp(st core.State, store *core.Store, mgr *core.Manager) *app {
 		dirty:         map[string]bool{},
 		probes:        map[string]probeInfo{},
 		probeErrs:     map[string]string{},
-		terms:         map[string]*terminalState{},
+		terms:         map[string]*machineTerminals{},
 		sessionEpoch:  map[string]int{},
 		buildProgress: map[string]*buildProgressState{},
 	}
@@ -338,13 +338,31 @@ func (a *app) record(kind, level, message, detail string) {
 	a.saveState()
 }
 
-func (a *app) term(id string) *terminalState {
-	ts := a.terms[id]
-	if ts == nil {
-		ts = newTerminalState()
-		a.terms[id] = ts
+// termTabs returns the machine's terminal tab set, creating the first
+// tab on demand.
+func (a *app) termTabs(id string) *machineTerminals {
+	mt := a.terms[id]
+	if mt == nil {
+		mt = &machineTerminals{nextID: 1}
+		a.terms[id] = mt
 	}
-	return ts
+	if len(mt.tabs) == 0 {
+		ts := newTerminalState()
+		ts.id = mt.nextID
+		mt.nextID++
+		mt.tabs = append(mt.tabs, ts)
+		mt.active = 0
+	}
+	if mt.active >= len(mt.tabs) {
+		mt.active = len(mt.tabs) - 1
+	}
+	return mt
+}
+
+// term returns the machine's active terminal tab.
+func (a *app) term(id string) *terminalState {
+	mt := a.termTabs(id)
+	return mt.tabs[mt.active]
 }
 
 func itoa(v int) string {

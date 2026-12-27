@@ -42,6 +42,17 @@ type PtySession struct {
 // The caller reads the guest's output with Read and writes encoded keyboard
 // input with Write. Done reports the shell's end. Close hangs the shell up.
 func (m *Manager) OpenPty(ctx context.Context, id string, cols, rows int) (*PtySession, error) {
+	return m.openPty(ctx, id, cols, rows, false)
+}
+
+// OpenShellPty opens a fresh interactive /bin/sh even while the image's
+// ENTRYPOINT/CMD is still running, for additional terminal tabs that
+// must not mirror the attached startup session.
+func (m *Manager) OpenShellPty(ctx context.Context, id string, cols, rows int) (*PtySession, error) {
+	return m.openPty(ctx, id, cols, rows, true)
+}
+
+func (m *Manager) openPty(ctx context.Context, id string, cols, rows int, shellOnly bool) (*PtySession, error) {
 	if cols <= 0 {
 		cols = 80
 	}
@@ -54,7 +65,7 @@ func (m *Manager) OpenPty(ctx context.Context, id string, cols, rows int) (*PtyS
 	if ins == nil {
 		return nil, ErrNotRunning
 	}
-	if wl := ins.workload; wl != nil {
+	if wl := ins.workload; wl != nil && !shellOnly {
 		if attached, ok := wl.attach(); ok {
 			return &PtySession{
 				cmd:      wl.cmd,

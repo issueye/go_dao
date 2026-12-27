@@ -72,9 +72,10 @@ func (a *app) machineTerminalTab(c *ui.Context, m *core.MachineSpec, st core.Run
 			return
 		}
 
+		a.terminalTabBar(c, m)
 		ts := a.term(m.ID)
 		if !terminalAlive(ts.term) {
-			if a.jobs["shell-connect:"+m.ID] {
+			if a.jobs[terminalConnectKey(m.ID, ts)] {
 				a.terminalConnectingPanel(c, m)
 			} else {
 				a.terminalDisconnectedPanel(c, m, ts)
@@ -131,7 +132,7 @@ func (a *app) terminalDisconnectedPanel(c *ui.Context, m *core.MachineSpec, ts *
 			label = "重新连接 PTY 终端"
 		}
 		connect := a.primaryButton(c, label, lucide.Plug())
-		connect.Disabled(a.machineBusy(m.ID) || a.jobs["shell-connect:"+m.ID])
+		connect.Disabled(a.machineBusy(m.ID) || a.jobs[terminalConnectKey(m.ID, ts)])
 		if connect.Clicked() {
 			a.connectTerminalSession(m.ID)
 		}
@@ -200,4 +201,55 @@ func (a *app) terminalQuickBar(c *ui.Context, m *core.MachineSpec, ts *terminalS
 
 func terminalDot(c *ui.Context, color ui.Color) ui.Element {
 	return ui.Box(c).Size(9, 9).Shrink(0).Radius(5).Background(color)
+}
+
+func terminalConnectKey(machineID string, ts *terminalState) string {
+	return "shell-connect:" + machineID + ":" + itoa(ts.id)
+}
+
+// terminalTabBar renders the machine's terminal tabs with new/close
+// controls. Each tab is an independent PTY shell; the first tab may
+// attach to the image startup command.
+func (a *app) terminalTabBar(c *ui.Context, m *core.MachineSpec) {
+	t := c.Theme()
+	mt := a.termTabs(m.ID)
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Wrap().
+		Padding(0, 0, t.Space(1.5), 0).Children(func() {
+		for i, ts := range mt.tabs {
+			label := "终端 " + itoa(i+1)
+			if ts.attached {
+				label = "启动命令"
+			}
+			active := i == mt.active
+			b := ui.ButtonBase(c).Key("term-tab-"+itoa(ts.id)).Label(label).
+				Padding(t.Space(1), t.Space(2.5)).Radius(t.Radius).Border(1, t.Border)
+			if active {
+				b.Background(t.Surface).TextColor(t.Text)
+			} else {
+				b.Background(t.Background).TextColor(t.TextMuted)
+			}
+			b.Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
+					if terminalAlive(ts.term) {
+						terminalDot(c, currentTerminalColors().green)
+					}
+					components.Text(c, label).FontSize(paperPx(t, paperTextLabel)).FontWeight(600).SingleLine()
+				})
+			})
+			if b.Clicked() {
+				a.selectTerminalTab(m.ID, i)
+			}
+			if len(mt.tabs) > 1 {
+				x := iconButton(c, lucide.X(), "关闭终端标签", true)
+				if x.Clicked() {
+					a.closeTerminalTab(m.ID, i)
+				}
+			}
+		}
+		add := iconButton(c, lucide.Plus(), "新建终端标签", true)
+		add.Disabled(len(mt.tabs) >= 8 || a.machineBusy(m.ID))
+		if add.Clicked() {
+			a.newTerminalTab(m.ID)
+		}
+	})
 }
