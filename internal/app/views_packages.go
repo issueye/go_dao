@@ -101,8 +101,17 @@ func (a *app) packagesImagesTab(c *ui.Context) {
 
 	cache := panel(c)
 	cache.Children(func() {
-		sectionHeading(c, fmt.Sprintf("本地镜像缓存 · %d", len(a.images)),
-			"已转换的镜像可以启动多个实例；导出为 .img 后可由 go-linux 的 oci.Read 直接读取。", func() {
+		var totalSize int64
+		for _, img := range a.images {
+			totalSize += img.Size
+		}
+		sectionHeading(c, fmt.Sprintf("本地镜像缓存 · %d · %s", len(a.images), formatBytes(totalSize)),
+			"已转换的镜像可以启动多个实例；导出为 .img 后可由 go-linux 的 oci.Read 直接读取。清理会移除未被实例或构建配方引用的镜像。", func() {
+				prune := a.secondaryButton(c, "清理未使用", lucide.Eraser())
+				prune.Disabled(a.busy("images-prune") || len(a.images) == 0)
+				if prune.Clicked() {
+					a.pruneImages()
+				}
 				reload := iconButton(c, lucide.RefreshCw(), "刷新镜像缓存", false)
 				reload.Disabled(a.busy("images-load") || a.busy("images-pull"))
 				if reload.Clicked() {
@@ -146,9 +155,18 @@ func (a *app) imageCacheRow(c *ui.Context, info core.ImageInfo) {
 		a.iconTile(c, lucide.Images(), "accent", 36)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
 			components.Text(c, info.DisplayName()).Font(paperMono).FontSize(paperPx(t, paperTextBody)).FontWeight(600).SingleLine()
-			components.Text(c, fmt.Sprintf("ID %s · %s · %s", shortenHash(info.ID, 12),
-				formatBytes(info.Size), formatTimestamp(info.Converted))).
+			usedBy := a.imageUsedBy(info)
+			usage := "未被引用"
+			if len(usedBy) > 0 {
+				usage = "被 " + strings.Join(usedBy, "、") + " 使用"
+			}
+			components.Text(c, fmt.Sprintf("ID %s · %s · %s · %s", shortenHash(info.ID, 12),
+				formatBytes(info.Size), formatTimestamp(info.Converted), usage)).
 				FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).SingleLine()
+			if len(info.References) > 1 {
+				components.Text(c, strings.Join(info.References, "  ")).Font(paperMono).
+					FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).SingleLine()
+			}
 		})
 		exporting := a.busy("image-export:" + info.ID)
 		if exporting {
@@ -160,12 +178,34 @@ func (a *app) imageCacheRow(c *ui.Context, info core.ImageInfo) {
 				a.exportCachedImage(info.ID, info.DisplayName(), "")
 			}
 		}
+		tag := iconButton(c, lucide.Tag(), "打标签", false)
+		if tag.Clicked() {
+			if a.tagFor == info.ID {
+				a.tagFor = ""
+			} else {
+				a.tagFor = info.ID
+				a.tagDraft = ""
+			}
+			a.refresh()
+		}
 		del := iconButton(c, lucide.Trash(), "从缓存移除镜像", false)
 		del.Disabled(a.anyBusy("image-export:") || a.busy("images-load"))
 		if del.Clicked() {
 			a.removeImage(info)
 		}
 	})
+	if a.tagFor == info.ID {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Padding(t.Space(1), 0, 0, 0).Children(func() {
+			input := components.TextBox(c, &a.tagDraft, components.TextBoxOptions{LeadingIcon: lucide.Tag()}).
+				Label("新引用").Placeholder("例如 my-alpine:latest")
+			input.Grow(1).MinWidth(0).AutoFocus()
+			apply := a.primaryButton(c, "添加标签", lucide.Check())
+			apply.Disabled(strings.TrimSpace(a.tagDraft) == "")
+			if apply.Clicked() || input.Submitted() {
+				a.tagImage(info)
+			}
+		})
+	}
 }
 
 func shortenHash(s string, n int) string {

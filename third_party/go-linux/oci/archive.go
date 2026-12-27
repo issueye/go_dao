@@ -357,3 +357,17 @@ func LoadConverted(name, ref string, opts Options) (*Image, error) {
 	}
 	return open(path)
 }
+
+// Tag records ref as another name of a cached image (by reference or
+// ID), like docker tag (Vessel fork).
+func Tag(name, ref string, opts Options) error {
+	parsed, err := parseReference(ref)
+	if err != nil {
+		return err
+	}
+	id, err := find(name, opts)
+	if err != nil {
+		return err
+	}
+	return remember(opts, parsed, ref, digest("sha256:"+id))
+}

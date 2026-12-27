@@ -222,3 +222,57 @@ func importRefFor(path string) string {
 	}
 	return stem + ":imported"
 }
+
+// TagImage records ref as another name of a cached image.
+func (m *Manager) TagImage(name, ref string) (ImageInfo, error) {
+	ref = strings.TrimSpace(ref)
+	if ref == "" {
+		return ImageInfo{}, errors.New("请填写新引用")
+	}
+	if err := oci.Tag(name, ref, m.ociOptions()); err != nil {
+		return ImageInfo{}, fmt.Errorf("打标签失败: %w", err)
+	}
+	cached, err := oci.FindReference(ref, m.ociOptions())
+	if err != nil {
+		return ImageInfo{}, err
+	}
+	return ImageInfo{
+		ID: cached.ID, References: append([]string(nil), cached.References...),
+		Size: cached.Size, Converted: cached.Converted,
+	}, nil
+}
+
+// PruneImages removes cached images none of whose references is in
+// keepRefs (references in use by instances or build recipes). Images
+// with no reference at all are always pruned. Returns what was
+// removed and the bytes freed.
+func (m *Manager) PruneImages(keepRefs []string) ([]ImageInfo, int64, error) {
+	keep := map[string]bool{}
+	for _, ref := range keepRefs {
+		keep[strings.TrimSpace(ref)] = true
+	}
+	images, err := m.Images()
+	if err != nil {
+		return nil, 0, err
+	}
+	var removed []ImageInfo
+	var freed int64
+	for _, img := range images {
+		used := false
+		for _, ref := range img.References {
+			if keep[ref] {
+				used = true
+				break
+			}
+		}
+		if used {
+			continue
+		}
+		if err := m.RemoveImage(img.ID); err != nil {
+			return removed, freed, fmt.Errorf("移除镜像 %s 失败: %w", img.DisplayName(), err)
+		}
+		removed = append(removed, img)
+		freed += img.Size
+	}
+	return removed, freed, nil
+}

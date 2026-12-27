@@ -48,6 +48,25 @@ func (b *mcpBackend) registerPackageTools(s *mcp.Server) {
 		}),
 	})
 	s.AddTool(mcp.Tool{
+		Name: "vessel_tag_image", Title: "给缓存镜像打标签",
+		Description: "给本地缓存镜像添加一个新引用（类似 docker tag），之后可用新引用创建实例或导出。",
+		InputSchema: schemaObject([]string{"image", "ref"}, map[string]any{
+			"image": propString("已有镜像引用或缓存 ID"),
+			"ref":   propString("新引用，例如 my-alpine:latest"),
+		}),
+		Handler: toolHandler(func(ctx context.Context, args *tagImageArgs) (any, error) {
+			return b.tagImage(ctx, args.Image, args.Ref)
+		}),
+	})
+	s.AddTool(mcp.Tool{
+		Name: "vessel_prune_images", Title: "清理未使用镜像", Annotations: &mcp.ToolAnnotations{DestructiveHint: true},
+		Description: "移除本地缓存中未被任何实例或构建配方引用的镜像，返回移除列表与释放字节数。运行中实例的已打开句柄不受影响。",
+		InputSchema: schemaObject(nil, map[string]any{}),
+		Handler: toolHandler(func(ctx context.Context, args *struct{}) (any, error) {
+			return b.pruneImages(ctx)
+		}),
+	})
+	s.AddTool(mcp.Tool{
 		Name: "vessel_snapshot_instance", Title: "创建实例内存快照",
 		Description: "为运行中的实例创建完整内存快照并写入工作区 artifacts 目录（.snap 产物），返回产物路径与大小。快照只可由相同构建版本的 go-linux 读取；外部镜像、挂载与网络连接不进入快照。实例停止时拒绝。",
 		InputSchema: schemaObject([]string{"instance"}, map[string]any{
@@ -646,4 +665,49 @@ func (b *mcpBackend) importImage(ctx context.Context, path, ref string) (any, er
 		a.refresh()
 	})
 	return map[string]any{"image": mcpImageViewOf(info)}, nil
+}
+
+type tagImageArgs struct {
+	Image string `json:"image"`
+	Ref   string `json:"ref"`
+}
+
+func (b *mcpBackend) tagImage(ctx context.Context, image, ref string) (any, error) {
+	a := b.app
+	info, err := a.engine.TagImage(strings.TrimSpace(image), strings.TrimSpace(ref))
+	if err != nil {
+		return nil, err
+	}
+	_ = b.onUI(func() {
+		a.record("image", "info", "镜像打标签 "+ref, info.DisplayName())
+		a.imagesLoaded = false
+		a.reloadImages()
+		a.refresh()
+	})
+	return map[string]any{"image": mcpImageViewOf(info)}, nil
+}
+
+func (b *mcpBackend) pruneImages(ctx context.Context) (any, error) {
+	a := b.app
+	var keep []string
+	if uiErr := b.onUI(func() { keep = a.usedImageRefs() }); uiErr != nil {
+		return nil, uiErr
+	}
+	removed, freed, err := a.engine.PruneImages(keep)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(removed))
+	for i, img := range removed {
+		names[i] = img.DisplayName()
+	}
+	_ = b.onUI(func() {
+		if len(removed) > 0 {
+			a.record("image", "info", fmt.Sprintf("清理 %d 个未使用镜像", len(removed)), strings.Join(names, "、"))
+		}
+		a.imagesLoaded = false
+		a.reloadImages()
+		a.refresh()
+	})
+	return map[string]any{"removed": names, "freed_bytes": freed}, nil
 }

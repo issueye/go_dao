@@ -96,6 +96,7 @@ MySQL 等会切换到专用用户、再对数据目录文件执行 `chmod` 的�
 
 - `oci.LoadAs(path, ref, opts)`：同 `Load`，并把 ref 记录为该镜像的
   引用，`Open`/`Find`/`List` 可按引用找到它。
+- `oci.Tag(name, ref, opts)`：给缓存镜像添加新引用（docker tag）。
 - `oci.LoadConverted(path, ref, opts)`：把已转换的 `.img` 文件
   （`WriteTo` 写出、`Read` 读入的格式）校验后存入缓存并记录引用，
   缓存条目以内容哈希命名。

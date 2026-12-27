@@ -76,6 +76,8 @@ type app struct {
 	paletteOpen  bool
 	paletteQuery string
 	paletteIndex int
+	tagFor       string
+	tagDraft     string
 	sessionEpoch map[string]int
 
 	createOpen   bool

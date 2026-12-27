@@ -126,6 +126,8 @@ IP、CIDR 或 ` + "`*`" + `，` + "`ports`" + ` 省略表示所有端口。实�
 | ` + "`vessel_import_image`" + ` | 导入本地 tar / OCI 布局 / .img 镜像 |
 | ` + "`vessel_list_files`" + ` | 列举 guest 目录 |
 | ` + "`vessel_read_file`" + ` | 读取 guest 文本文件（≤128 KiB） |
+| ` + "`vessel_tag_image`" + ` | 给缓存镜像打标签 |
+| ` + "`vessel_prune_images`" + ` | 清理未使用镜像 |
 | ` + "`vessel_pack_runtime`" + ` | 把实例配置与镜像打包成 .vesselpack |
 
 **从源码构建并运行**：
