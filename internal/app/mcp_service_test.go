@@ -336,7 +336,7 @@ func TestMCPServiceProtocolAndWorkspaceTools(t *testing.T) {
 		t.Fatalf("new instance IP = %q", inst["ip_address"])
 	}
 	if inst["running"] != false || inst["memory_mb"] != float64(512) || inst["image"] != "go-linux 基础系统" ||
-		inst["jit"] != "no" || inst["network_name"] != "lab-net" || len(mcpArray(t, inst["aliases"], "aliases")) != 2 {
+		inst["jit"] != "auto" || inst["network_name"] != "lab-net" || len(mcpArray(t, inst["aliases"], "aliases")) != 2 {
 		t.Fatalf("created instance view = %+v", inst)
 	}
 

@@ -25,7 +25,7 @@ func (b *mcpBackend) registerLifecycleTools(s *mcp.Server) {
 			"network":   propString("可选内部网络名称或 ID，默认 default；空字符串或 none 表示不接入网络"),
 			"aliases":   propStringArray("可选内部网络别名列表，例如 [\"db\", \"postgres\"]"),
 			"env":       propStringArray("可选实例环境变量列表，每项 KEY=value，例如 [\"APP_ENV=production\", \"PORT=8080\"]；会覆盖镜像 ENV，修改后重启生效"),
-			"jit":       propStringEnum("可选处理器加速模式；no 是默认解释执行，region/basic 仅在 arm64 Linux/macOS 宿主可能生效", "no", "region", "basic"),
+			"jit":       propStringEnum("可选处理器加速模式；auto 是默认（arm64 Linux/macOS 宿主启用 BasicBlock JIT，其他宿主解释执行），no 强制解释执行，region/basic 仅在 arm64 Linux/macOS 宿主可能生效", "auto", "no", "region", "basic"),
 			"start":     propBool("是否创建后立即启动，默认 true。false 时只保存实例配置，稍后可用 vessel_start_instance 启动"),
 		}),
 		Handler: toolHandler(func(ctx context.Context, args *createInstanceArgs) (any, error) {
@@ -144,11 +144,11 @@ func (b *mcpBackend) createInstance(ctx context.Context, args *createInstanceArg
 	}
 	jit := strings.TrimSpace(args.JIT)
 	switch jit {
-	case "", "no":
+	case "", "auto":
 		jit = ""
-	case "region", "basic":
+	case "no", "region", "basic":
 	default:
-		return nil, fmt.Errorf("jit 必须是 no、region 或 basic，得到 %q", args.JIT)
+		return nil, fmt.Errorf("jit 必须是 auto、no、region 或 basic，得到 %q", args.JIT)
 	}
 	aliases, err := core.ParseAliases(strings.Join(args.Aliases, " "))
 	if err != nil {

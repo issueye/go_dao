@@ -254,3 +254,28 @@ func TestBuildEgressShapes(t *testing.T) {
 		t.Fatalf("allow=%d deny=%d", len(allow), len(deny))
 	}
 }
+
+func TestParseJITAuto(t *testing.T) {
+	cases := []struct {
+		setting, goos, goarch string
+		want                  string
+	}{
+		{"", "darwin", "arm64", "BasicBlockJIT"},
+		{"auto", "linux", "arm64", "BasicBlockJIT"},
+		{"", "windows", "amd64", "NoJIT"},
+		{"", "windows", "arm64", "NoJIT"},
+		{"", "linux", "amd64", "NoJIT"},
+		{"no", "darwin", "arm64", "NoJIT"},
+		{"region", "linux", "amd64", "RegionJIT"},
+		{"basic", "linux", "amd64", "BasicBlockJIT"},
+	}
+	for _, tc := range cases {
+		jit, err := parseJITFor(tc.setting, tc.goos, tc.goarch)
+		if err != nil || jit.String() != tc.want {
+			t.Fatalf("parseJITFor(%q, %s, %s) = %v, %v; want %s", tc.setting, tc.goos, tc.goarch, jit, err, tc.want)
+		}
+	}
+	if _, err := parseJITFor("turbo", "linux", "arm64"); err == nil {
+		t.Fatal("unknown JIT mode should error")
+	}
+}

@@ -81,6 +81,14 @@ MySQL 等会切换到专用用户、再对数据目录文件执行 `chmod` 的�
 - 测试：`mount_owner_test.go` 验证挂载文件报告 `999:999`，并验证该 UID
   可以对该文件执行 `chmod 600`。
 
+## 6. Exec 输出捕获的宿主侧微优化
+
+`cmd.go` 的流拷贝缓冲从 32 KiB 提到 64 KiB（会话帧载荷上限），
+`limitedBuffer` 首次写入时按预算预分配至多 256 KiB，避免大输出
+收集时反复扩容拷贝。宿主捕获本身只占 Exec 大输出耗时的约 1%，
+瓶颈在 Guest 解释执行；arm64 宿主靠默认开启的 BasicBlock JIT
+（Vessel 应用层 `parseJITFor` 的 auto 模式）获得数倍提升。
+
 ## 验证
 
 在本目录运行：

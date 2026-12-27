@@ -185,3 +185,46 @@ func BenchmarkRuntimeExecThroughput(b *testing.B) {
 		}
 	}
 }
+
+// BenchmarkRuntimeExecGuestGenerate isolates guest-side generation cost:
+// the same 1 MiB is produced but discarded inside the guest, so nothing
+// crosses the session channel. Compare with ExecThroughput to split
+// guest CPU from transport/capture cost.
+func BenchmarkRuntimeExecGuestGenerate(b *testing.B) {
+	m := benchManager(b)
+	ctx := context.Background()
+	spec := testSpec("m-bench-gen", "bench-gen")
+	if _, err := m.Start(ctx, spec); err != nil {
+		b.Fatal(err)
+	}
+	defer m.Stop(spec.ID)
+	b.SetBytes(1 << 20)
+	b.ResetTimer()
+	for b.Loop() {
+		res, err := m.Exec(ctx, spec.ID, "head -c 1048576 /dev/zero > /dev/null")
+		if err != nil || res.ExitCode != 0 {
+			b.Fatalf("exec: %v %+v", err, res)
+		}
+	}
+}
+
+// BenchmarkRuntimeExecThroughputRaw captures 1 MiB of zeros without the
+// guest-side tr transform.
+func BenchmarkRuntimeExecThroughputRaw(b *testing.B) {
+	m := benchManager(b)
+	ctx := context.Background()
+	spec := testSpec("m-bench-raw", "bench-raw")
+	if _, err := m.Start(ctx, spec); err != nil {
+		b.Fatal(err)
+	}
+	defer m.Stop(spec.ID)
+	const bytes = 1 << 20
+	b.SetBytes(bytes)
+	b.ResetTimer()
+	for b.Loop() {
+		res, err := m.Exec(ctx, spec.ID, "head -c 1048576 /dev/zero")
+		if err != nil || len(res.Stdout) != bytes {
+			b.Fatalf("exec: %v stdout=%d", err, len(res.Stdout))
+		}
+	}
+}

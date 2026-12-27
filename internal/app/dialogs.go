@@ -148,7 +148,7 @@ func (a *app) createDialog(c *ui.Context) {
 
 		ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(3)).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-				formField(c, "处理器加速", "JIT 只在 arm64 Linux / macOS 宿主生效；其他宿主自动使用解释器。", func() {
+				formField(c, "处理器加速", "自动模式在 arm64 Linux / macOS 宿主启用 BasicBlock JIT，其他宿主使用解释器。", func() {
 					idx := jitIndex(f.JIT)
 					sel := components.Select(c, &idx)
 					sel.Trigger.Label("处理器加速").FillWidth()

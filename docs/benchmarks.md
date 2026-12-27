@@ -36,7 +36,9 @@ GitHub Actions 的 Benchmarks 工作流每周在 Ubuntu runner 上跑微基准
 | `BenchmarkOverviewFrame20Machines` | 20 实例概览页整帧渲染（无头） | internal/app |
 | `BenchmarkRuntimeStartStop` | 实例冷启动+停止全周期 | internal/core（门控） |
 | `BenchmarkRuntimeExecEcho` | 单次 Exec 往返延迟 | internal/core（门控） |
-| `BenchmarkRuntimeExecThroughput` | Exec 输出捕获吞吐（1 MiB） | internal/core（门控） |
+| `BenchmarkRuntimeExecThroughput` | Exec 输出捕获吞吐（1 MiB，含 guest `tr` 变换） | internal/core（门控） |
+| `BenchmarkRuntimeExecThroughputRaw` | Exec 输出捕获吞吐（1 MiB 原始字节） | internal/core（门控） |
+| `BenchmarkRuntimeExecGuestGenerate` | guest 内生成 1 MiB 并丢弃（隔离 guest CPU） | internal/core（门控） |
 
 ## 基线（2026-12-27）
 
@@ -56,13 +58,18 @@ Go 1.27.3、MyGo v0.11.1。微基准 `-benchtime 100x`，运行时基准
 | RuntimeStartStop | 265 ms/op |
 | RuntimeExecEcho | 4.6 ms/op |
 | RuntimeExecThroughput | 2.28 MB/s |
+| RuntimeExecThroughputRaw | 3.20 MB/s |
+| RuntimeExecGuestGenerate | 3.42 MB/s（不跨通道） |
 
 观察：
 
 - 实例冷启动约 0.27 秒，Exec 往返约 5 毫秒，交互延迟健康。
-- Exec 输出捕获吞吐只有约 2.3 MB/s，是当前最明显的性能短板；
-  大输出场景应优先走终端或文件通道，优化时先定位在 guest 执行、
-  通道传输还是宿主捕获哪一段。
+- Exec 大输出的瓶颈不在通道或宿主捕获：guest 内生成 1 MiB 并丢弃
+  就要约 0.30 秒，跨通道捕获只多约 0.02 秒；CPU profile 显示约
+  80% 时间在 wasm2go 解释执行 guest 代码，宿主捕获约占 1%。
+  amd64 宿主没有 JIT，guest 始终解释执行，这是当前吞吐上限。
+  arm64 Linux/macOS 宿主默认（auto）启用 BasicBlock JIT，CPU 密集
+  型 guest 程序预计快数倍；显式选择「解释执行」可关闭。
 - 状态保存 13.8 毫秒主要花在 fsync 上；高频保存路径（如资源采样
   触发的活动记录）应避免无条件落盘。
 

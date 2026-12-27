@@ -83,8 +83,8 @@ func newTerminalState() *terminalState {
 }
 
 var memoryChoices = []int{256, 512, 1024, 2048}
-var jitChoices = []string{"", "region", "basic"}
-var jitLabels = []string{"解释执行（默认）", "Region JIT", "BasicBlock JIT"}
+var jitChoices = []string{"", "no", "region", "basic"}
+var jitLabels = []string{"自动（默认）", "解释执行", "Region JIT", "BasicBlock JIT"}
 var imagePresets = []string{"", "alpine:3.22", "redis:7-alpine", "nginx:1.29-alpine"}
 
 func memoryIndex(mb int) int {

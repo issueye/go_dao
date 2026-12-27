@@ -150,8 +150,8 @@ tar.gz / deb / rpm 由 `mygo build` 自动打入，Windows 的 zip 由
 3. **内存**、**内部网络**、**处理器加速**、**网络别名**。
 4. 点击「创建并启动」。创建后直接进入实例详情；内存快照仅对运行中的实例可用。
 
-JIT 选项（Region / BasicBlock）只在 arm64 Linux / macOS 宿主生效，其他宿主自动使用
-解释器。Vessel 还会为所有实例启用 go-linux 的地址空间随机化。
+处理器加速默认为自动：arm64 Linux / macOS 宿主启用 BasicBlock JIT，其他宿主使用
+解释器；也可显式选择解释执行、Region 或 BasicBlock。Vessel 还会为所有实例启用 go-linux 的地址空间随机化。
 
 ### 2. 连接 Linux
 
@@ -679,7 +679,7 @@ $env:VESSEL_WRITE_PREVIEWS="1"; go test -run TestVisualPageTour -count=1 ./inter
 - **不是强沙箱**：go-linux 在同一进程中运行 Linux 内核与翻译器；Windows 宿主还没有
   内存 guard，只有尽力而为的保护。需要强隔离时请再加外部 VM / 进程边界。
 - **默认安全**：Vessel 不传递宿主环境变量，默认不挂载任何宿主目录；添加文件夹映射时
-  默认只读。出站默认拒绝；内部网络仅进程内可达；并开启地址空间随机化。JIT 默认关闭。
+  默认只读。出站默认拒绝；内部网络仅进程内可达；并开启地址空间随机化。JIT 默认自动（仅 arm64 Linux/macOS 宿主启用）。
 - **文件夹映射范围**：读写映射允许 Linux 修改或删除所选宿主文件夹内的文件；只读映射
   拒绝写入。无论哪种模式，go-linux 的 HostDir 都会把访问限制在该目录内，阻止 `..` 和
   符号链接逃逸。不要把含敏感文件的目录映射给不可信代码。

@@ -502,12 +502,14 @@ func formatUptime(d time.Duration) string {
 
 func jitLabel(jit string) string {
 	switch jit {
+	case "no":
+		return "解释执行"
 	case "region":
 		return "Region JIT"
 	case "basic":
 		return "BasicBlock JIT"
 	default:
-		return "解释执行"
+		return "自动加速"
 	}
 }
 

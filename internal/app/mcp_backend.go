@@ -268,7 +268,7 @@ type mcpArtifactView struct {
 
 func mcpJITLabel(jit string) string {
 	if jit == "" {
-		return "no"
+		return "auto"
 	}
 	return jit
 }

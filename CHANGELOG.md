@@ -11,6 +11,11 @@
 
 - 长期路线图（docs/roadmap.md）与发布工程：tag 触发的 Release 工作流、
   打包脚本、发布清单。
+- 处理器加速默认改为自动：arm64 Linux/macOS 宿主默认启用
+  BasicBlock JIT（此前默认解释执行），其他宿主仍用解释器；新建实例
+  表单与 MCP `jit` 参数新增 auto/no 区分，显式 no 强制解释执行。
+  Exec 输出捕获的宿主侧缓冲同步优化。定位结论：amd64 上 Exec 大
+  输出瓶颈是 guest 解释执行而非通道传输，见 docs/benchmarks.md。
 - 性能基准套件：core 微基准、UI 渲染基准与门控的运行时基准
   （实例启停、Exec 延迟与吞吐），每周 CI 定时跑并留档，基线见
   docs/benchmarks.md。

@@ -358,7 +358,7 @@ func (c *Cmd) copy(dst io.Writer, src io.Reader, pipe *io.PipeWriter) {
 		if pipe != nil {
 			defer pipe.Close() //nolint:errcheck // an io.PipeWriter's Close returns nil
 		}
-		buf := make([]byte, 32<<10)
+		buf := make([]byte, 64<<10)
 		for {
 			n, readErr := src.Read(buf)
 			if n > 0 {
@@ -515,6 +515,17 @@ type limitedBuffer struct {
 func (l *limitedBuffer) Write(p []byte) (int, error) {
 	n, err := l.budget.take(len(p))
 	l.mu.Lock()
+	if l.buf.Cap() == 0 {
+		// First write: pre-size for a typical large output so collecting
+		// it does not repeatedly reallocate and copy (Vessel fork).
+		grow := 256 << 10
+		if l.budget.limited && l.budget.left < int64(grow) {
+			grow = int(l.budget.left)
+		}
+		if grow > 0 {
+			l.buf.Grow(grow)
+		}
+	}
 	l.buf.Write(p[:n])
 	l.mu.Unlock()
 	return n, err

@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"os"
 	"path"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -340,8 +341,22 @@ func openMountDirs(specs []MountSpec) (mounts []golinux.Mount, dirs []*golinux.H
 }
 
 func parseJIT(s string) (golinux.JIT, error) {
+	return parseJITFor(s, runtime.GOOS, runtime.GOARCH)
+}
+
+// parseJITFor resolves a machine's JIT setting. The empty setting is
+// "auto": BasicBlock JIT where go-linux supports it (arm64 Linux/macOS,
+// where CPU-bound guest code runs several times faster than the
+// interpreter) and the interpreter everywhere else. An explicit "no"
+// always interprets, for hosts that must not map executable memory.
+func parseJITFor(s, goos, goarch string) (golinux.JIT, error) {
 	switch s {
-	case "", "no":
+	case "", "auto":
+		if goarch == "arm64" && (goos == "linux" || goos == "darwin") {
+			return golinux.BasicBlockJIT, nil
+		}
+		return golinux.NoJIT, nil
+	case "no":
 		return golinux.NoJIT, nil
 	case "region":
 		return golinux.RegionJIT, nil
