@@ -34,19 +34,20 @@ type SpecEgress struct {
 }
 
 type SpecInstance struct {
-	Name     string            `yaml:"name"`
-	Image    string            `yaml:"image,omitempty"`
-	MemoryMB int               `yaml:"memoryMB,omitempty"`
-	JIT      string            `yaml:"jit,omitempty"`
-	Network  string            `yaml:"network,omitempty"`
-	Aliases  []string          `yaml:"aliases,omitempty"`
-	Env      map[string]string `yaml:"env,omitempty"`
-	Egress   []SpecEgress      `yaml:"egress,omitempty"`
-	Ports    []SpecPort        `yaml:"ports,omitempty"`
-	Mounts   []SpecMount       `yaml:"mounts,omitempty"`
-	Start    bool              `yaml:"start,omitempty"`
-	Restart  string            `yaml:"restart,omitempty"`
-	Health   *SpecHealth       `yaml:"healthcheck,omitempty"`
+	Name      string            `yaml:"name"`
+	Image     string            `yaml:"image,omitempty"`
+	MemoryMB  int               `yaml:"memoryMB,omitempty"`
+	JIT       string            `yaml:"jit,omitempty"`
+	Network   string            `yaml:"network,omitempty"`
+	Aliases   []string          `yaml:"aliases,omitempty"`
+	Env       map[string]string `yaml:"env,omitempty"`
+	Egress    []SpecEgress      `yaml:"egress,omitempty"`
+	Ports     []SpecPort        `yaml:"ports,omitempty"`
+	Mounts    []SpecMount       `yaml:"mounts,omitempty"`
+	Start     bool              `yaml:"start,omitempty"`
+	Restart   string            `yaml:"restart,omitempty"`
+	AutoStart bool              `yaml:"autoStart,omitempty"`
+	Health    *SpecHealth       `yaml:"healthcheck,omitempty"`
 }
 
 type SpecHealth struct {
@@ -209,7 +210,7 @@ func ApplySpec(state *State, spec *Spec) (SpecApplyResult, error) {
 				MemoryMB: memory, JIT: si.JIT, NetworkID: netID,
 				Aliases: append([]string(nil), si.Aliases...), Env: env,
 				Egress: specEgress(si.Egress), Ports: ports, Mounts: mounts,
-				RestartPolicy: si.Restart, HealthCheck: specHealth(si.Health),
+				RestartPolicy: si.Restart, HealthCheck: specHealth(si.Health), AutoStart: si.AutoStart,
 				CreatedAt: now,
 			}
 			state.Machines = append(state.Machines, spec2)
@@ -233,6 +234,7 @@ func ApplySpec(state *State, spec *Spec) (SpecApplyResult, error) {
 			m.Ports = ports
 			m.Mounts = mounts
 			m.RestartPolicy = si.Restart
+			m.AutoStart = si.AutoStart
 			m.HealthCheck = specHealth(si.Health)
 			result.UpdatedInstances = append(result.UpdatedInstances, si.Name)
 			if si.Start {
@@ -260,7 +262,7 @@ func ExportSpec(state *State) (string, error) {
 	for _, m := range state.Machines {
 		si := SpecInstance{
 			Name: m.Name, Image: m.ImageRef, MemoryMB: m.MemoryMB, JIT: m.JIT,
-			Network: netName[m.NetworkID], Aliases: m.Aliases, Restart: m.RestartPolicy,
+			Network: netName[m.NetworkID], Aliases: m.Aliases, Restart: m.RestartPolicy, AutoStart: m.AutoStart,
 		}
 		if m.HealthCheck != nil {
 			si.Health = &SpecHealth{Command: m.HealthCheck.Command, IntervalSec: m.HealthCheck.IntervalSec, Retries: m.HealthCheck.Retries}

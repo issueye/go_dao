@@ -53,6 +53,7 @@ type State struct {
 	// Registry is the optional Docker Hub pull/mirror address passed to
 	// oci.Pull. Empty uses the official registry-1.docker.io endpoint.
 	Registry     string        `json:"registry,omitempty"`
+	AutoStart    bool          `json:"autoStart,omitempty"`
 	MCP          MCPSettings   `json:"mcp"`
 	Machines     []MachineSpec `json:"machines"`
 	Networks     []NetworkSpec `json:"networks"`
@@ -92,6 +93,7 @@ type MachineSpec struct {
 	// RestartPolicy: "" or "never" (default), "on-failure" (restart
 	// after unexpected stop or failed health checks), "always".
 	RestartPolicy string       `json:"restartPolicy,omitempty"`
+	AutoStart     bool         `json:"autoStart,omitempty"`
 	HealthCheck   *HealthCheck `json:"healthCheck,omitempty"`
 	CreatedAt     time.Time    `json:"createdAt"`
 }

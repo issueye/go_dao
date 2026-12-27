@@ -33,6 +33,7 @@ instances:
         guest: /data
         readOnly: true
     start: true              # 应用后启动
+    autoStart: true          # 随 Vessel 启动
     restart: on-failure      # 自动重启: on-failure / always，省略为不重启
     healthcheck:             # 健康检查（可选）
       command: wget -qO- http://127.0.0.1/ || exit 1

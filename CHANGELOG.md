@@ -11,6 +11,10 @@
 
 - 长期路线图（docs/roadmap.md）与发布工程：tag 触发的 Release 工作流、
   打包脚本、发布清单。
+- 开机自启：设置页开关注册登录自启（Windows 注册表 Run 项、
+  macOS LaunchAgent、Linux autostart 桌面文件）；实例可标记
+  「随 Vessel 启动」（创建表单或 vessel.yaml autoStart），
+  应用启动时自动拉起。
 - .vesselpack 分享增强：打包可填说明并剥离环境变量值（保护
   密钥，键保留）；manifest 记录镜像 SHA-256，导入时校验防损坏/
   篡改；导入前先预览清单（实例/镜像/说明）再确认。

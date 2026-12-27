@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -132,6 +133,7 @@ func (a *app) submitCreate() {
 		NetworkID:     f.NetworkID,
 		Aliases:       aliases,
 		RestartPolicy: f.Restart,
+		AutoStart:     f.AutoStart,
 		CreatedAt:     time.Now(),
 	}
 	if cmd := strings.TrimSpace(f.HealthCmd); cmd != "" {
@@ -971,4 +973,21 @@ func (a *app) importImage() {
 		a.toast(components.ToastSuccess, "镜像已导入", info.DisplayName())
 		a.reloadImages()
 	})
+}
+
+func (a *app) setAutostart(enabled bool) {
+	exe, err := os.Executable()
+	if err == nil {
+		err = core.SetAutostart(enabled, exe)
+	}
+	if err != nil {
+		a.toast(components.ToastError, "设置开机自启失败", shortErr(err, 180))
+		a.refresh()
+		return
+	}
+	a.state.AutoStart = enabled
+	a.saveState()
+	a.record("system", "info", "开机自启已"+map[bool]string{true: "开启", false: "关闭"}[enabled], exe)
+	a.toast(components.ToastSuccess, "开机自启已"+map[bool]string{true: "开启", false: "关闭"}[enabled], "")
+	a.refresh()
 }

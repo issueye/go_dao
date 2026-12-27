@@ -44,6 +44,17 @@ func (a *app) viewSettings(c *ui.Context) {
 				FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Wrap()
 		})
 
+		autostart := panel(c)
+		autostart.Children(func() {
+			sectionHeading(c, "开机自启",
+				"登录系统后自动启动 Vessel；标记为「随应用启动」的实例会一并启动。Windows 写注册表 Run 项，macOS 写 LaunchAgent，Linux 写 autostart 桌面文件。", nil)
+			enabled := a.state.AutoStart
+			components.Checkbox(c, &enabled, "登录时自动启动 Vessel")
+			if enabled != a.state.AutoStart {
+				a.setAutostart(enabled)
+			}
+		})
+
 		registry := panel(c)
 		registry.Children(func() {
 			sectionHeading(c, "OCI 镜像拉取地址",
