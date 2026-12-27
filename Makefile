@@ -1,5 +1,7 @@
 GO ?= go
 export CGO_ENABLED ?= 0
+VERSION ?= 0.1.0
+LDFLAGS := -s -w -X vessel/internal/core.AppVersion=$(VERSION)
 
 ifeq ($(OS),Windows_NT)
 EXE := .exe
@@ -39,21 +41,21 @@ run:
 
 build:
 	mkdir -p dist
-	$(GO) build -trimpath -ldflags="-s -w" -o dist/vessel$(EXE) .
+	$(GO) build -trimpath -ldflags="$(LDFLAGS)" -o dist/vessel$(EXE) .
 
 build-linux:
 	mkdir -p dist
-	GOOS=linux GOARCH=amd64 $(GO) build -trimpath -ldflags="-s -w" -o dist/vessel-linux-amd64 .
+	GOOS=linux GOARCH=amd64 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o dist/vessel-linux-amd64 .
 
 build-windows:
 	mkdir -p dist
-	GOOS=windows GOARCH=amd64 $(GO) build -trimpath -ldflags="-s -w" -o dist/vessel-windows-amd64.exe .
+	GOOS=windows GOARCH=amd64 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o dist/vessel-windows-amd64.exe .
 
 package-windows:
-	$(GO) tool mygo build -platform windows/amd64 -skip-installer
+	MYGO_LDFLAGS="-X vessel/internal/core.AppVersion=$(VERSION)" $(GO) tool mygo build -platform windows/amd64 -skip-installer -version $(VERSION)
 
 package-linux:
-	$(GO) tool mygo build -platform linux/amd64
+	MYGO_LDFLAGS="-X vessel/internal/core.AppVersion=$(VERSION)" $(GO) tool mygo build -platform linux/amd64 -version $(VERSION)
 
 clean:
 	rm -rf dist

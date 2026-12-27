@@ -1,0 +1,97 @@
+name: Release
+
+# Tag push (v0.2.0) builds, packages and publishes a GitHub Release.
+# Manual dispatch is a dry run: it builds and uploads workflow artifacts
+# only, without creating a Release. See docs/release.md.
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build for the dry run (without the v prefix)"
+        required: true
+        default: "0.1.0"
+
+permissions:
+  contents: write
+
+env:
+  CGO_ENABLED: "0"
+
+jobs:
+  release:
+    name: Build and package
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            version="${{ inputs.version }}"
+          else
+            version="${GITHUB_REF_NAME#v}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building Vessel $version"
+
+      - name: Vet and test
+        run: |
+          go vet -p=2 ./...
+          go tool mygo vet .
+          go test -count=1 -timeout 10m ./...
+
+      - name: Build Windows and Linux packages
+        env:
+          MYGO_LDFLAGS: -X vessel/internal/core.AppVersion=${{ steps.version.outputs.version }}
+        run: |
+          go tool mygo build -platform windows/amd64 -skip-installer -version "${{ steps.version.outputs.version }}"
+          go tool mygo build -platform linux/amd64 -version "${{ steps.version.outputs.version }}"
+
+      - name: Collect release assets
+        run: scripts/package-release.sh "${{ steps.version.outputs.version }}"
+
+      - name: Upload dry-run artifacts
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: vessel-${{ steps.version.outputs.version }}-release-assets
+          path: dist/release/
+
+      - name: Extract release notes from CHANGELOG
+        if: github.event_name != 'workflow_dispatch'
+        shell: bash
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          awk -v ver="$version" '
+            $0 ~ "^## \\[" ver "\\]" { found=1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "Vessel $version" > release-notes.md
+          fi
+          cat release-notes.md
+
+      - name: Create GitHub Release
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          prerelease=""
+          case "${{ steps.version.outputs.version }}" in
+            *-*) prerelease="--prerelease" ;;
+          esac
+          gh release create "$GITHUB_REF_NAME" dist/release/* \
+            --title "Vessel ${{ steps.version.outputs.version }}" \
+            --notes-file release-notes.md \
+            $prerelease

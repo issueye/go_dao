@@ -1,0 +1,34 @@
+# Changelog
+
+本文件记录 Vessel 的重要变更，格式参考
+[Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循
+[语义化版本](https://semver.org/lang/zh-CN/)。发布流程见
+[docs/release.md](docs/release.md)。
+
+## [Unreleased]
+
+### 新增
+
+- 长期路线图（docs/roadmap.md）与发布工程：tag 触发的 Release 工作流、
+  打包脚本、发布清单。
+
+### 变更
+
+- MyGo 升级到 v0.11.1；应用层代码重组到 `internal/app`，根目录只保留
+  薄入口；新增 GitHub Actions CI、Makefile、架构与贡献文档。
+- Onevra `IconButton` 换成本地 `iconButton`，修复 MyGo v0.11 下关闭
+  对话框时元素句柄过期导致的 panic。
+- 字体与皮肤许可证随安装包分发（`resources/licenses/`）。
+
+## [0.1.0] - 2026-12-20
+
+首个功能闭环版本：
+
+- 本地 Linux 实例的创建、启停、删除与资源监控，PTY 终端与启动命令
+  自动执行、输出回放。
+- 内部网络、固定 IP 与别名、双层出站防火墙、TCP/UDP 端口发布、
+  文件夹映射、环境变量。
+- OCI 镜像拉取转换、Vesselfile 构建、`.img` 导出、`.snap` 快照、
+  `.vesselpack` 运行时包。
+- 内置 MCP 服务（28 个工具，Streamable HTTP，仅回环）。
+- Bowel 纸墨主题与 17 套内置皮肤、系统托盘、单实例运行。

@@ -74,3 +74,16 @@ jobs:
         run: |
           mkdir -p dist/ci
           go build -trimpath -ldflags="-s -w" -o "${{ matrix.output }}" .
+
+  vuln:
+    name: Vulnerability scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
