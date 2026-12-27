@@ -76,6 +76,12 @@ func (a *app) machineTerminalTab(c *ui.Context, m *core.MachineSpec, st core.Run
 
 		a.terminalTabBar(c, m)
 		ts := a.term(m.ID)
+		if terminalAlive(ts.term) && (c.Shortcut(ui.Cmd, ui.KeyF) || c.Shortcut(ui.Ctrl, ui.KeyF)) {
+			ts.searchOpen = !ts.searchOpen
+			if !ts.searchOpen {
+				ts.term.EndSearch()
+			}
+		}
 		if !terminalAlive(ts.term) {
 			if a.jobs[terminalConnectKey(m.ID, ts)] {
 				a.terminalConnectingPanel(c, m)
@@ -92,6 +98,9 @@ func (a *app) machineTerminalTab(c *ui.Context, m *core.MachineSpec, st core.Run
 			a.terminalHeader(c, m, ts)
 			if ts.term != term {
 				return // disconnected by the header button in this pass
+			}
+			if ts.searchOpen {
+				a.terminalSearchBar(c, ts)
 			}
 			if !ts.attached {
 				a.terminalQuickBar(c, m, ts)
@@ -160,6 +169,15 @@ func (a *app) terminalHeader(c *ui.Context, m *core.MachineSpec, ts *terminalSta
 			FontWeight(500).TextColor(tc.text).SingleLine()
 		terminalDot(c, tc.green)
 		components.Text(c, stateText).FontSize(paperPx(t, paperTextMeta)).TextColor(tc.muted)
+		search := iconButton(c, lucide.Search(), "查找 (Ctrl+F)", true)
+		search.TextColor(tc.muted)
+		if search.Clicked() {
+			ts.searchOpen = !ts.searchOpen
+			if !ts.searchOpen {
+				ts.term.EndSearch()
+				ts.viewHandle.Focus(c)
+			}
+		}
 		disconnect := iconButton(c, lucide.Unplug(), "断开会话", true)
 		disconnect.TextColor(tc.muted)
 		if disconnect.Clicked() {
@@ -254,4 +272,54 @@ func (a *app) terminalTabBar(c *ui.Context, m *core.MachineSpec) {
 			a.newTerminalTab(m.ID)
 		}
 	})
+}
+
+// terminalSearchBar is the find bar over the terminal: it drives the
+// terminal plugin's scrollback search (highlight, count, jump).
+func (a *app) terminalSearchBar(c *ui.Context, ts *terminalState) {
+	t := c.Theme()
+	tc := currentTerminalColors()
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).
+		Padding(t.Space(1.5), t.Space(3.5)).Background(tc.text.Alpha(.04)).Children(func() {
+		input := components.TextBox(c, &ts.searchQuery, components.TextBoxOptions{LeadingIcon: lucide.Search()}).
+			Label("终端查找").Placeholder("在终端输出中查找…")
+		input.Grow(1).MinWidth(0).AutoFocus()
+		if input.Changed() {
+			ts.term.Search(ts.searchQuery)
+		}
+		if input.Submitted() {
+			ts.term.SearchNext()
+		}
+		status := ts.term.SearchStatus()
+		count := "无匹配"
+		if status.Total > 0 {
+			count = itoa(status.Selected) + " / " + itoa(status.Total)
+			if status.Searching {
+				count += "…"
+			}
+		} else if ts.searchQuery == "" {
+			count = ""
+		}
+		components.Text(c, count).FontSize(paperPx(t, paperTextLabel)).TextColor(tc.muted).SingleLine()
+		prev := iconButton(c, lucide.ChevronUp(), "上一个匹配", true)
+		prev.TextColor(tc.muted)
+		prev.Disabled(status.Total == 0)
+		if prev.Clicked() {
+			ts.term.SearchPrevious()
+		}
+		next := iconButton(c, lucide.ChevronDown(), "下一个匹配", true)
+		next.TextColor(tc.muted)
+		next.Disabled(status.Total == 0)
+		if next.Clicked() {
+			ts.term.SearchNext()
+		}
+		closeBtn := iconButton(c, lucide.X(), "关闭查找", true)
+		closeBtn.TextColor(tc.muted)
+		if closeBtn.Clicked() {
+			ts.searchOpen = false
+			ts.term.EndSearch()
+			ts.viewHandle.Focus(c)
+		}
+	})
+	ui.Divider(c)
 }

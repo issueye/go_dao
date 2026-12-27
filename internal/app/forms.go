@@ -83,6 +83,8 @@ type terminalState struct {
 	autoConnect bool
 	attached    bool // viewing a running image ENTRYPOINT/CMD
 	shellOnly   bool // always a fresh shell, never the startup attach
+	searchOpen  bool
+	searchQuery string
 }
 
 // machineTerminals holds a machine's terminal tabs.
