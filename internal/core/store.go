@@ -411,3 +411,12 @@ func (s *State) NetworkNameExists(name, exceptID string) bool {
 	}
 	return false
 }
+
+// NewMCPToken returns a fresh 256-bit bearer token for MCP auth.
+func NewMCPToken() string {
+	var b [32]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return fmt.Sprintf("vessel-%x", time.Now().UnixNano())
+	}
+	return "vessel-" + hex.EncodeToString(b[:])
+}

@@ -127,12 +127,14 @@ type app struct {
 	tray     *trayController
 	quitting bool
 
-	mcpMu           sync.Mutex
-	mcpRuntime      *mcpServerRuntime
-	mcpErr          string
-	mcpEnabledDraft bool
-	mcpPortDraft    string
-	mcpSaveErr      string
+	mcpMu            sync.Mutex
+	mcpRuntime       *mcpServerRuntime
+	mcpErr           string
+	mcpEnabledDraft  bool
+	mcpAuthDraft     bool
+	mcpReadOnlyDraft bool
+	mcpPortDraft     string
+	mcpSaveErr       string
 }
 
 func newApp(st core.State, store *core.Store, mgr *core.Manager) *app {
@@ -162,6 +164,8 @@ func newApp(st core.State, store *core.Store, mgr *core.Manager) *app {
 	}
 	a.registryDraft = mgr.Registry()
 	a.mcpEnabledDraft = st.MCP.Enabled
+	a.mcpAuthDraft = st.MCP.RequireAuth
+	a.mcpReadOnlyDraft = st.MCP.ReadOnly
 	a.mcpPortDraft = itoa(st.MCP.Port)
 	if st.FindNetwork(a.networkID) == nil {
 		if st.FindNetwork(core.DefaultNetworkID) != nil {

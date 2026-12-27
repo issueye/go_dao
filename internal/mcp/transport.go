@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"crypto/subtle"
 	"errors"
 	"io"
 	"log"
@@ -25,6 +26,9 @@ const (
 // that port. It is required and exists to defeat DNS-rebinding requests.
 type HTTPOptions struct {
 	Port int
+	// Token, when non-empty, requires Authorization: Bearer <token>
+	// (constant-time compared) on every request.
+	Token string
 }
 
 // HTTPHandler returns a stateless MCP Streamable HTTP endpoint at /mcp.
@@ -42,6 +46,18 @@ func (s *Server) HTTPHandler(opts HTTPOptions) http.Handler {
 		if !validHostHeader(r.Host, opts.Port) {
 			http.Error(w, "Forbidden: Host 必须是本机回环地址与当前 MCP 端口", http.StatusForbidden)
 			return
+		}
+		if opts.Token != "" {
+			header := strings.TrimSpace(r.Header.Get("Authorization"))
+			got := ""
+			if rest, ok := strings.CutPrefix(header, "Bearer "); ok {
+				got = strings.TrimSpace(rest)
+			}
+			if subtle.ConstantTimeCompare([]byte(got), []byte(opts.Token)) != 1 {
+				w.Header().Set("WWW-Authenticate", `Bearer realm="vessel-mcp"`)
+				http.Error(w, "Unauthorized: 需要 Authorization: Bearer <令牌>（在 Vessel 设置中查看）", http.StatusUnauthorized)
+				return
+			}
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")

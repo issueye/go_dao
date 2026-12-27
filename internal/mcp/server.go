@@ -131,6 +131,17 @@ type Server struct {
 
 	mu     sync.Mutex
 	active map[string][]*activeCall
+
+	readOnly bool
+}
+
+// SetReadOnly restricts the server to tools annotated ReadOnlyHint:
+// tools/list hides the rest and tools/call rejects them. Call before
+// serving.
+func (s *Server) SetReadOnly(v bool) { s.readOnly = v }
+
+func toolReadOnly(t Tool) bool {
+	return t.Annotations != nil && t.Annotations.ReadOnlyHint
 }
 
 // NewServer creates a server with protocol scaffolding but no tools yet.
@@ -377,7 +388,16 @@ func (s *Server) listTools(params json.RawMessage) (any, *rpcError) {
 	if err := checkEmptyCursor(params); err != nil {
 		return nil, &rpcError{Code: codeInvalidParams, Message: err.Error()}
 	}
-	return map[string]any{"tools": s.tools}, nil
+	if !s.readOnly {
+		return map[string]any{"tools": s.tools}, nil
+	}
+	tools := make([]Tool, 0, len(s.tools))
+	for _, t := range s.tools {
+		if toolReadOnly(t) {
+			tools = append(tools, t)
+		}
+	}
+	return map[string]any{"tools": tools}, nil
 }
 
 func (s *Server) listResources(params json.RawMessage) (any, *rpcError) {
@@ -448,6 +468,9 @@ func (s *Server) callTool(ctx context.Context, id json.RawMessage, params json.R
 		return nil, &rpcError{Code: codeInvalidParams, Message: "tools/call 的 arguments 必须是 JSON 对象"}
 	}
 	tool := s.tools[index]
+	if s.readOnly && !toolReadOnly(tool) {
+		return nil, &rpcError{Code: codeInvalidParams, Message: "只读模式：工具 " + tool.Name + " 不可用（在 Vessel 设置中关闭只读模式后重试）"}
+	}
 	if tool.Handler == nil {
 		return nil, &rpcError{Code: codeInternalError, Message: "工具未实现: " + tool.Name}
 	}

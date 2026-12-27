@@ -66,8 +66,11 @@ type State struct {
 // server. Existing workspaces are migrated with it enabled on DefaultMCPPort;
 // Vessel only serves the port while the desktop application is running.
 type MCPSettings struct {
-	Enabled bool `json:"enabled"`
-	Port    int  `json:"port"`
+	Enabled     bool   `json:"enabled"`
+	Port        int    `json:"port"`
+	RequireAuth bool   `json:"requireAuth,omitempty"`
+	Token       string `json:"token,omitempty"`
+	ReadOnly    bool   `json:"readOnly,omitempty"`
 }
 
 // MachineSpec is the durable description of a Linux instance.

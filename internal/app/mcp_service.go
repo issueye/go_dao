@@ -68,12 +68,17 @@ func (a *app) startMCPService(port int) error {
 	}
 	actualPort := listener.Addr().(*net.TCPAddr).Port
 	server := newVesselMCPServer(a)
+	server.SetReadOnly(a.state.MCP.ReadOnly)
 	rt := &mcpServerRuntime{
 		endpoint: fmt.Sprintf("http://127.0.0.1:%d/mcp", actualPort),
 		port:     actualPort,
 	}
 	mux := http.NewServeMux()
-	mux.Handle("/mcp", server.HTTPHandler(mcp.HTTPOptions{Port: actualPort}))
+	token := ""
+	if a.state.MCP.RequireAuth {
+		token = a.state.MCP.Token
+	}
+	mux.Handle("/mcp", server.HTTPHandler(mcp.HTTPOptions{Port: actualPort, Token: token}))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			w.Header().Set("Allow", http.MethodGet)
@@ -162,7 +167,16 @@ func (a *app) saveMCPSettings() {
 	enabled := a.mcpEnabledDraft
 	a.mcpPortDraft = strconv.Itoa(port)
 	previous := a.state.MCP
-	next := core.MCPSettings{Enabled: enabled, Port: port}
+	next := core.MCPSettings{
+		Enabled: enabled, Port: port,
+		RequireAuth: a.mcpAuthDraft, Token: previous.Token, ReadOnly: a.mcpReadOnlyDraft,
+	}
+	if next.RequireAuth && next.Token == "" {
+		next.Token = core.NewMCPToken()
+	}
+	// startMCPService reads auth/read-only from state, so stage next
+	// before binding; rollback restores previous.
+	a.state.MCP = next
 	a.stopMCPService()
 	a.mcpMu.Lock()
 	a.mcpErr = ""
@@ -182,7 +196,6 @@ func (a *app) saveMCPSettings() {
 			return
 		}
 	}
-	a.state.MCP = next
 	a.saveState()
 	detail := fmt.Sprintf("已关闭本地 MCP 服务 · 端口 %d", port)
 	if enabled {
@@ -201,4 +214,30 @@ func (a *app) mcpConfiguredEndpoint() string {
 		port = core.DefaultMCPPort
 	}
 	return fmt.Sprintf("http://127.0.0.1:%d/mcp", port)
+}
+
+// regenerateMCPToken rotates the bearer token and restarts the service
+// so the old token stops working immediately.
+func (a *app) regenerateMCPToken() {
+	a.state.MCP.Token = core.NewMCPToken()
+	a.state.MCP.RequireAuth = true
+	a.mcpAuthDraft = true
+	a.saveState()
+	if a.state.MCP.Enabled {
+		if err := a.startMCPService(a.state.MCP.Port); err != nil {
+			a.toast(components.ToastError, "令牌已更换但服务重启失败", shortErr(err, 180))
+			a.refresh()
+			return
+		}
+	}
+	a.record("system", "info", "更换 MCP 访问令牌", "旧令牌立即失效")
+	a.toast(components.ToastSuccess, "MCP 令牌已更换", "请把新令牌同步到 MCP 客户端。")
+	a.refresh()
+}
+
+func maskedToken(token string) string {
+	if len(token) <= 12 {
+		return "••••"
+	}
+	return token[:10] + "…" + token[len(token)-4:]
 }

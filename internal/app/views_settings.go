@@ -121,6 +121,28 @@ func (a *app) viewSettings(c *ui.Context) {
 					a.toast(components.ToastSuccess, "已复制 MCP 地址", mcpEndpoint)
 				}
 			})
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(3)).Wrap().Children(func() {
+				components.Switch(c, &a.mcpAuthDraft, "要求访问令牌（Bearer）")
+				components.Switch(c, &a.mcpReadOnlyDraft, "只读模式")
+				if a.state.MCP.ReadOnly {
+					components.Badge(c, "只读", components.BadgeOptions{Tone: components.BadgeWarning, Icon: lucide.Lock()})
+				}
+			})
+			if a.state.MCP.Token != "" {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Wrap().Children(func() {
+					components.Text(c, "访问令牌："+maskedToken(a.state.MCP.Token)).
+						Font(paperMono).FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).Grow(1).MinWidth(0).Wrap()
+					copyToken := a.secondaryButton(c, "复制令牌", lucide.Copy())
+					if copyToken.Clicked() {
+						c.WriteClipboard(a.state.MCP.Token)
+						a.toast(components.ToastSuccess, "已复制 MCP 令牌", "在客户端配置 Authorization: Bearer <令牌>。")
+					}
+					regen := a.secondaryButton(c, "更换令牌", lucide.RefreshCw())
+					if regen.Clicked() {
+						a.regenerateMCPToken()
+					}
+				})
+			}
 			if a.mcpSaveErr != "" {
 				notice(c, "danger", "无法保存 MCP 设置", a.mcpSaveErr, nil)
 			}
@@ -128,7 +150,7 @@ func (a *app) viewSettings(c *ui.Context) {
 				notice(c, "warning", "MCP 服务当前不可用", mcpStatus.Error, nil)
 			}
 			if mcpStatus.Running {
-				components.Text(c, "服务运行中 · 仅监听本机回环 127.0.0.1 · 无内置身份认证，请勿把端口转发给不可信来源。").
+				components.Text(c, "服务运行中 · 仅监听本机回环 127.0.0.1。开启访问令牌后客户端必须携带 Authorization: Bearer 令牌；只读模式只暴露查询类工具。请勿把端口转发给不可信来源。").
 					FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap()
 			} else if !a.state.MCP.Enabled {
 				components.Text(c, "服务已停用。修改开关或端口后点击「保存 MCP 设置」立即生效，并持久化到工作区。").
