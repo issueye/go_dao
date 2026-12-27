@@ -11,9 +11,11 @@ package app
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/oneo-me/onevra/source/components"
+	"github.com/oneo-me/onevra/source/icons/lucide"
 )
 
 const skinGalleryColumns = 4
@@ -31,7 +33,7 @@ func (a *app) viewAppearance(c *ui.Context) {
 			components.Text(c, "当前 · "+current.name()).FontSize(paperPx(t, paperTextMeta)).
 				FontWeight(500).TextColor(t.TextMuted).SingleLine()
 			ui.Spacer(c)
-			components.Text(c, fmt.Sprintf("内置皮肤 · %d 套", len(skins()))).
+			components.Text(c, fmt.Sprintf("内置皮肤 · %d 套", len(builtinSkinOrder))).
 				FontSize(paperPx(t, paperTextLabel)).FontWeight(600).LetterSpacing(paperTrackLabel).
 				TextColor(t.TextMuted)
 		})
@@ -66,6 +68,58 @@ func (a *app) viewAppearance(c *ui.Context) {
 		})
 
 		a.appearancePreferencePanel(c)
+		a.skinImportPanel(c)
+	})
+}
+
+func (a *app) skinImportPanel(c *ui.Context) {
+	t := c.Theme()
+	p := panel(c)
+	p.Children(func() {
+		sectionHeading(c, "导入皮肤",
+			"导入 Bowel 格式的 skin.json 皮肤包（调色板、字体、圆角与主题色）；导入后出现在上面的画廊中，保存在工作区 skins 目录。", nil)
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+			input := components.TextBox(c, &a.skinImportPath, components.TextBoxOptions{LeadingIcon: lucide.Palette()}).
+				Label("skin.json 路径").Placeholder("例如 /Users/me/Downloads/my-skin.json")
+			input.Grow(1).MinWidth(0)
+			imp := a.primaryButton(c, "导入皮肤", lucide.Upload())
+			imp.Disabled(strings.TrimSpace(a.skinImportPath) == "")
+			if imp.Clicked() || input.Submitted() {
+				def, err := a.importSkinFile(a.skinImportPath)
+				if err != nil {
+					a.skinImportErr = err.Error()
+					a.toast(components.ToastError, "导入皮肤失败", shortErr(err, 180))
+				} else {
+					a.skinImportErr = ""
+					a.skinImportPath = ""
+					a.setSkin(def.ID)
+					a.toast(components.ToastSuccess, "皮肤已导入", def.Name)
+				}
+				a.refresh()
+			}
+		})
+		if a.skinImportErr != "" {
+			notice(c, "danger", "无法导入皮肤", a.skinImportErr, nil)
+		}
+		for _, def := range skins() {
+			if !def.Custom {
+				continue
+			}
+			def := def
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+				components.Text(c, def.Name+"（自定义 · "+def.ID+"）").FontSize(paperPx(t, paperTextMeta)).
+					TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine()
+				del := paperButton(c, "删除", lucide.Trash(), components.ButtonGhost)
+				if del.Clicked() {
+					if err := a.removeCustomSkin(def.ID); err != nil {
+						a.toast(components.ToastError, "删除皮肤失败", shortErr(err, 180))
+					} else {
+						a.toast(components.ToastInfo, "自定义皮肤已删除", def.Name)
+					}
+					a.refresh()
+				}
+			})
+		}
 	})
 }
 

@@ -50,6 +50,7 @@ func bootstrapHeadless() (*app, func(), error) {
 	a := newApp(st, store, mgr)
 	a.workspaceDir = dataDir
 	a.logPath = logPath
+	_ = loadCustomSkins(a.customSkinsDir())
 	// No window: UI mutations run inline, serialized because stdio
 	// requests may arrive concurrently.
 	var uiMu sync.Mutex

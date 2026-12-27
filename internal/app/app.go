@@ -78,6 +78,8 @@ type app struct {
 	paletteIndex    int
 	tagFor          string
 	specDraft       string
+	skinImportPath  string
+	skinImportErr   string
 	health          map[string]*healthState
 	intentionalStop map[string]bool
 	specErr         string

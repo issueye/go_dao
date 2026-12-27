@@ -113,6 +113,9 @@ func bootstrap() (*app, error) {
 	}
 	a := newApp(st, store, mgr)
 	a.workspaceDir = dataDir
+	for _, err := range loadCustomSkins(a.customSkinsDir()) {
+		log.Printf("Vessel: 自定义皮肤加载失败: %v", err)
+	}
 	a.logPath = logPath
 	a.setTheme = func(value string) { mygo.Theme.SetSource(mygo.ThemeSource(value)) }
 	mygo.Theme.SetSource(mygo.ThemeSource(a.effectiveAppearance()))

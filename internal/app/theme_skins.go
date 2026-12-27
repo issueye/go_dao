@@ -148,6 +148,7 @@ type skinDef struct {
 	Look   skinLook
 	Light  *skinPalette
 	Dark   *skinPalette
+	Custom bool
 }
 
 func (d *skinDef) name() string { return d.Name }
