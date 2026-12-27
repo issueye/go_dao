@@ -34,6 +34,10 @@ func (a *app) sidebarView(c *ui.Context) {
 			if create.Clicked() && !a.busy("create") {
 				a.openCreateDialog()
 			}
+			palette := a.secondaryButton(c, "命令面板  Ctrl+K", lucide.Search()).FillWidth()
+			if palette.Clicked() {
+				a.openPalette()
+			}
 
 			components.Sidebar(c).Grow(1).MinHeight(0).Children(func() {
 				components.SidebarSection(c, "工作台", func() {

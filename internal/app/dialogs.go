@@ -17,6 +17,7 @@ func (a *app) buildDialogs(c *ui.Context) {
 	a.buildDialog(c)
 	a.deleteMachineAlert(c)
 	a.deleteNetworkAlert(c)
+	a.paletteDialog(c)
 }
 
 func formField(c *ui.Context, label, hint string, body func()) {

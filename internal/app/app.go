@@ -73,6 +73,9 @@ type app struct {
 	probeErrs    map[string]string
 	terms        map[string]*machineTerminals
 	files        fileBrowserState
+	paletteOpen  bool
+	paletteQuery string
+	paletteIndex int
 	sessionEpoch map[string]int
 
 	createOpen   bool
