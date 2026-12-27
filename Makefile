@@ -9,7 +9,7 @@ else
 EXE :=
 endif
 
-.PHONY: fmt fmt-check vet mygo-vet test check tidy run build build-linux build-windows package-windows package-linux clean
+.PHONY: fmt fmt-check vet mygo-vet test check bench bench-runtime tidy run build build-linux build-windows package-windows package-linux clean
 
 fmt:
 	gofmt -w main.go cmd internal
@@ -32,6 +32,12 @@ test:
 	$(GO) test -count=1 -timeout 10m ./...
 
 check: fmt-check vet mygo-vet test
+
+bench:
+	$(GO) test -run '^$$' -bench . -benchmem ./internal/core ./internal/app
+
+bench-runtime:
+	VESSEL_BENCH_RUNTIME=1 $(GO) test -run '^$$' -bench Runtime -benchtime 3x -timeout 10m ./internal/core
 
 tidy:
 	$(GO) mod tidy

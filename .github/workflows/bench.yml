@@ -1,0 +1,49 @@
+name: Benchmarks
+
+# Weekly micro-benchmarks on a consistent runner; results are uploaded as
+# an artifact for trend comparison (see docs/benchmarks.md). Runtime
+# benchmarks boot real go-linux instances and run only on manual dispatch.
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      runtime:
+        description: "Also run runtime benchmarks (boots real instances)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CGO_ENABLED: "0"
+
+jobs:
+  bench:
+    name: Benchmarks (ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Micro benchmarks
+        run: |
+          go test -run '^$' -bench . -benchmem -count=3 ./internal/core ./internal/app \
+            | tee bench-micro.txt
+      - name: Runtime benchmarks
+        if: github.event_name == 'workflow_dispatch' && inputs.runtime
+        env:
+          VESSEL_BENCH_RUNTIME: "1"
+        run: |
+          go test -run '^$' -bench Runtime -benchtime 3x -timeout 10m ./internal/core \
+            | tee bench-runtime.txt
+      - name: Upload results
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-results-${{ github.run_number }}
+          path: bench-*.txt
+          retention-days: 90

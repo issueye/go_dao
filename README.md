@@ -518,7 +518,8 @@ Streamable HTTP 的 AI 客户端直接操作当前工作区里的真实 Linux �
 
 工程分层、依赖规则和新增功能的落点见 [docs/architecture.md](docs/architecture.md)；
 中长期优化与功能计划见 [docs/roadmap.md](docs/roadmap.md)，发布流程见
-[docs/release.md](docs/release.md)，变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+[docs/release.md](docs/release.md)，性能基准见
+[docs/benchmarks.md](docs/benchmarks.md)，变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ```text
 .
