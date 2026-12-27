@@ -69,6 +69,7 @@ func (a *app) buildDialog(c *ui.Context) {
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 				formField(c, "构建期网络", "默认关闭；需要 RUN 下载软件包时再勾选。", func() {
 					components.Checkbox(c, &f.AllowNetwork, "允许构建机访问外网")
+					components.Checkbox(c, &f.NoCache, "不使用构建缓存")
 				})
 			})
 		})

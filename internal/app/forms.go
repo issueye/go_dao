@@ -52,6 +52,7 @@ type buildForm struct {
 	ContextDir   string
 	Args         string
 	AllowNetwork bool
+	NoCache      bool
 	MemoryMB     int
 	Err          string
 }

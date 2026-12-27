@@ -68,7 +68,7 @@ func (a *app) openBuildDialog(id string) {
 			}
 			f = buildForm{
 				Name: r.Name, Vesselfile: r.Vesselfile, ContextDir: r.ContextDir,
-				Args: strings.Join(args, "\n"), AllowNetwork: r.AllowNetwork,
+				Args: strings.Join(args, "\n"), AllowNetwork: r.AllowNetwork, NoCache: r.NoCache,
 				MemoryMB: r.MemoryMB,
 			}
 			a.buildEditing = id
@@ -155,6 +155,7 @@ func (a *app) submitBuild(alsoBuild bool) {
 	recipe.ContextDir = strings.TrimSpace(f.ContextDir)
 	recipe.Args = args
 	recipe.AllowNetwork = f.AllowNetwork
+	recipe.NoCache = f.NoCache
 	recipe.MemoryMB = f.MemoryMB
 	recipe.UpdatedAt = now
 	id := recipe.ID
@@ -192,7 +193,7 @@ func (a *app) startBuild(id string) {
 		defer cancel()
 		return a.engine.BuildVesselfile(ctx, recipeCopy.Vesselfile, core.VesselfileBuildOptions{
 			ContextDir: recipeCopy.ContextDir, Args: args,
-			AllowNetwork: recipeCopy.AllowNetwork, MemoryMB: recipeCopy.MemoryMB,
+			AllowNetwork: recipeCopy.AllowNetwork, NoCache: recipeCopy.NoCache, MemoryMB: recipeCopy.MemoryMB,
 			ImageFile: imageFile,
 			Progress: func(ev core.VesselfileProgress) {
 				a.postUI(func() {

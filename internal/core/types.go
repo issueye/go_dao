@@ -111,6 +111,7 @@ type BuildRecipe struct {
 	ContextDir   string            `json:"contextDir,omitempty"`
 	Args         map[string]string `json:"args,omitempty"`
 	AllowNetwork bool              `json:"allowNetwork,omitempty"`
+	NoCache      bool              `json:"noCache,omitempty"`
 	MemoryMB     int               `json:"memoryMB,omitempty"`
 	CreatedAt    time.Time         `json:"createdAt"`
 	UpdatedAt    time.Time         `json:"updatedAt"`

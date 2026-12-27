@@ -86,6 +86,7 @@ func (b *mcpBackend) registerPackageTools(s *mcp.Server) {
 			"context_dir":   propString("可选 COPY 源目录的绝对路径；省略时使用 Vessel 进程当前工作目录。COPY 源必须是此目录内相对路径"),
 			"args":          map[string]any{"type": "object", "description": "可选构建参数，例如 {\"WHO\":\"world\"}；只有 Vesselfile 的 ARG 声明的名称生效", "additionalProperties": map[string]any{"type": "string"}},
 			"allow_network": propBool("是否允许构建机访问外网，默认 false；只有 RUN 需要下载软件包时启用"),
+			"no_cache":      propBool("true 时跳过整构建缓存，默认 false；相同输入的构建默认复用缓存镜像"),
 			"memory_mb":     propInt("构建机内存（MB），默认 512，可选 256–2048", 256, 2048),
 		}),
 		Handler: toolHandler(func(ctx context.Context, args *buildImageArgs) (any, error) {
@@ -104,6 +105,7 @@ type buildImageArgs struct {
 	ContextDir   string            `json:"context_dir,omitempty"`
 	Args         map[string]string `json:"args,omitempty"`
 	AllowNetwork bool              `json:"allow_network,omitempty"`
+	NoCache      bool              `json:"no_cache,omitempty"`
 	MemoryMB     int               `json:"memory_mb,omitempty"`
 }
 
@@ -544,7 +546,7 @@ func (b *mcpBackend) buildImage(ctx context.Context, args *buildImageArgs) (any,
 	defer cancel()
 	res, buildErr := a.engine.BuildVesselfile(workCtx, vesselfile, core.VesselfileBuildOptions{
 		ContextDir: contextDir, Args: copyMCPStringMap(buildArgs),
-		AllowNetwork: args.AllowNetwork, MemoryMB: memoryMB, ImageFile: imageFile,
+		AllowNetwork: args.AllowNetwork, NoCache: args.NoCache, MemoryMB: memoryMB, ImageFile: imageFile,
 		Progress: func(ev core.VesselfileProgress) {
 			_ = b.onUI(func() {
 				if p := a.buildProgress[recipeID]; p != nil {
@@ -610,7 +612,7 @@ func (b *mcpBackend) buildImage(ctx context.Context, args *buildImageArgs) (any,
 	return map[string]any{
 		"status": "success", "recipe_id": recipeID, "recipe_name": recipeName,
 		"build_id": recordID, "image_file": res.ImageFile, "image_digest": res.ImageDigest,
-		"image_size_bytes": res.ImageSize, "duration_ms": res.Duration.Milliseconds(),
+		"image_size_bytes": res.ImageSize, "duration_ms": res.Duration.Milliseconds(), "cached": res.Cached,
 		"steps": res.Steps, "base": res.Base, "config": res.Config,
 		"log": logText, "log_truncated": logTruncated,
 	}, nil

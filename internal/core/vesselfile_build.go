@@ -20,6 +20,7 @@ type VesselfileBuildOptions struct {
 	ContextDir   string
 	Args         map[string]string
 	AllowNetwork bool
+	NoCache      bool
 	MemoryMB     int
 	ImageFile    string
 	Progress     func(VesselfileProgress)
@@ -57,6 +58,7 @@ type VesselfileBuildResult struct {
 	Steps       int
 	Duration    time.Duration
 	Base        string
+	Cached      bool
 }
 
 // BuildVesselfile parses text, runs its instructions in a temporary go-linux
@@ -105,6 +107,28 @@ func (m *Manager) BuildVesselfile(ctx context.Context, text string, opts Vesself
 
 	report(0, "准备基础镜像 "+plan.Base, false)
 	addLog("==> 基础镜像 %s", plan.Base)
+
+	cacheKey := ""
+	if opts.NoCache {
+		addLog("==> 构建缓存: 已禁用（NoCache）")
+	} else if opts.AllowNetwork {
+		addLog("==> 构建缓存: 允许外网的构建不使用缓存")
+	} else if key, keyErr := m.buildCacheKey(plan, opts, contextDir); keyErr != nil {
+		addLog("==> 构建缓存: 计算缓存键失败，跳过缓存: %v", keyErr)
+	} else {
+		cacheKey = key
+		if entry, hit := m.lookupBuildCache(key, opts.ImageFile); hit {
+			result.ImageFile = opts.ImageFile
+			result.ImageSize = entry.Size
+			result.ImageDigest = entry.Digest
+			result.Config = entry.Config
+			result.Cached = true
+			addLog("==> 构建缓存命中 %s，跳过构建机", key[:12])
+			report(total, "构建缓存命中", true)
+			return result, nil
+		}
+		addLog("==> 构建缓存未命中 %s", key[:12])
+	}
 
 	var baseImage golinux.Image
 	baseConfig := golinux.ImageConfig{WorkingDir: "/"}
@@ -330,6 +354,7 @@ func (m *Manager) BuildVesselfile(ctx context.Context, text string, opts Vesself
 	result.ImageFile = opts.ImageFile
 	result.ImageSize = n
 	result.ImageDigest = digest
+	m.storeBuildCache(cacheKey, result)
 	report(total, "构建完成", true)
 	addLog("构建完成: %d 字节, %s", n, digest)
 	return result, nil
