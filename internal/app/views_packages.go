@@ -73,6 +73,32 @@ func (a *app) packagesImagesTab(c *ui.Context) {
 			FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap()
 	})
 
+	imp := panel(c)
+	imp.Children(func() {
+		sectionHeading(c, "导入本地镜像",
+			"从本机文件导入：docker save / podman save 的 tar、OCI 布局目录，或 Vessel 导出的 .img。只接受 linux/arm64 变体；引用留空时按文件名生成 <名称>:imported。", nil)
+		busy := a.busy("images-import")
+		pathInput := components.TextBox(c, &a.importPath, components.TextBoxOptions{LeadingIcon: lucide.FileArchive()}).
+			Label("本地镜像路径").Placeholder("例如 D:\\images\\alpine.tar 或 /home/me/alpine.img")
+		pathInput.FillWidth().Disabled(busy)
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+			refInput := components.TextBox(c, &a.importRef, components.TextBoxOptions{LeadingIcon: lucide.Tag()}).
+				Label("导入为引用（可选）").Placeholder("例如 my-alpine:3.22")
+			refInput.Grow(1).MinWidth(0).Disabled(busy)
+			impBtn := a.primaryButton(c, "导入镜像", lucide.Import())
+			impBtn.Disabled(busy || strings.TrimSpace(a.importPath) == "")
+			if impBtn.Clicked() && !busy {
+				a.importImage()
+			}
+		})
+		if busy {
+			ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
+				components.Spinner(c, components.SpinnerRing).Size(16, 16).Label("正在导入镜像")
+				components.Text(c, "正在校验并转换镜像，请稍候…").FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted)
+			})
+		}
+	})
+
 	cache := panel(c)
 	cache.Children(func() {
 		sectionHeading(c, fmt.Sprintf("本地镜像缓存 · %d", len(a.images)),

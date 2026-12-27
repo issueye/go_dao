@@ -99,6 +99,8 @@ type app struct {
 	imagesLoaded bool
 	imagesErr    string
 	pullRef      string
+	importPath   string
+	importRef    string
 	snapMachine  string
 	packMachine  string
 

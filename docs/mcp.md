@@ -107,7 +107,7 @@ curl.exe -s http://127.0.0.1:47821/mcp -H "Content-Type: application/json" `
 
 ## 工具参考
 
-共 **30 个工具**，全部名为 `vessel_*`，与 README 的工具表及代码注册数量一致。`instance` 接受实例名称
+共 **31 个工具**，全部名为 `vessel_*`，与 README 的工具表及代码注册数量一致。`instance` 接受实例名称
 （不区分大小写）或 ID；`network` 接受网络名称（不区分大小写）或 ID。工具参数拒绝未知字段，避免
 拼写错误被静默忽略。
 以下参数均用仓库内实际 JSON Schema 校验；表中列出常用项。
@@ -235,6 +235,7 @@ curl.exe -s http://127.0.0.1:47821/mcp -H "Content-Type: application/json" `
 | `vessel_export_image` | `image` | — | 把已缓存镜像导出为 `.img` 产物 |
 | `vessel_build_image` | `name`、`vesselfile` | `context_dir`、`args`、`allow_network`、`memory_mb` | 保存/更新 Vesselfile 配方并构建镜像 |
 | `vessel_snapshot_instance` | `instance` | — | 为运行中实例创建 `.snap` 完整内存快照 |
+| `vessel_import_image` | `path` | `ref` | 导入本地 tar / OCI 布局 / .img 到镜像缓存 |
 | `vessel_pack_runtime` | `instance` | — | 生成可携带 `.vesselpack` 运行时包 |
 
 - **拉取/移除/导出**：`vessel_pull_image` 成功后返回 `pulled` 与最新 `images` 列表，并更新

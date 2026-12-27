@@ -267,3 +267,93 @@ func blobDocument(f files, d digest, into any) ([]byte, error) {
 	}
 	return raw, nil
 }
+
+// LoadAs is Load that also records ref as a name of the imported image,
+// so Open, Find and List know it by that reference (Vessel fork). An
+// empty ref records nothing, as Load.
+func LoadAs(name, ref string, opts Options) (*Image, error) {
+	files, err := openFiles(name)
+	if err != nil {
+		return nil, fmt.Errorf("oci: %w", err)
+	}
+	defer files.Close() //nolint:errcheck // only read, and the image is made
+	src, key, err := archiveSource(files)
+	if err != nil {
+		return nil, fmt.Errorf("oci: %s: %w", name, err)
+	}
+	image, err := cached(key, opts, func() (*source, error) { return src, nil })
+	if err != nil {
+		return nil, fmt.Errorf("oci: %s: %w", name, err)
+	}
+	if ref != "" {
+		parsed, err := parseReference(ref)
+		if err != nil {
+			image.Close()
+			return nil, err
+		}
+		if err := remember(opts, parsed, ref, key); err != nil {
+			image.Close()
+			return nil, err
+		}
+	}
+	return image, nil
+}
+
+// LoadConverted imports a converted image file (as WriteTo writes and
+// Read reads, e.g. a .img export) into the cache under ref, so it can
+// be opened by that reference like a pulled image (Vessel fork). The
+// file is validated before anything is stored; its content hash names
+// the cache entry.
+func LoadConverted(name, ref string, opts Options) (*Image, error) {
+	parsed, err := parseReference(ref)
+	if err != nil {
+		return nil, err
+	}
+	file, err := os.Open(name)
+	if err != nil {
+		return nil, fmt.Errorf("oci: %w", err)
+	}
+	defer file.Close()
+	image, err := Read(file)
+	if err != nil {
+		return nil, fmt.Errorf("oci: %s: %w", name, err)
+	}
+	// Hash the exact bytes WriteTo would emit (file system + trailer).
+	hash := sha256.New()
+	if _, err := image.WriteTo(hash); err != nil {
+		return nil, err
+	}
+	key := digest("sha256:" + hex.EncodeToString(hash.Sum(nil)))
+	dir, err := cacheDir(opts)
+	if err != nil {
+		return nil, err
+	}
+	id, err := key.hex()
+	if err != nil {
+		return nil, err
+	}
+	path := filepath.Join(dir, id+imageSuffix)
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		out, err := os.CreateTemp(dir, id+".*.part")
+		if err != nil {
+			return nil, fmt.Errorf("oci: %w", err)
+		}
+		defer os.Remove(out.Name()) //nolint:errcheck // gone after the rename
+		if _, err := image.WriteTo(out); err != nil {
+			out.Close()
+			return nil, err
+		}
+		if err := out.Close(); err != nil {
+			return nil, fmt.Errorf("oci: %w", err)
+		}
+		if err := replaceFile(out.Name(), path); err != nil {
+			return nil, fmt.Errorf("oci: %w", err)
+		}
+	} else if err != nil {
+		return nil, fmt.Errorf("oci: %w", err)
+	}
+	if err := remember(opts, parsed, ref, key); err != nil {
+		return nil, err
+	}
+	return open(path)
+}

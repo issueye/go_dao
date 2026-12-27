@@ -164,3 +164,61 @@ func SafeStem(s string) string {
 	}
 	return out
 }
+
+// ImportImage imports a local image file into the cache under ref and
+// returns its cache entry. Supported inputs: a Docker/Podman save tar
+// or OCI image layout (file or directory) containing a linux/arm64
+// variant, and a converted .img file exported by Vessel/go-linux. An
+// empty ref derives "<filename-stem>:imported".
+func (m *Manager) ImportImage(path, ref string) (ImageInfo, error) {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return ImageInfo{}, errors.New("请提供本地镜像文件路径")
+	}
+	ref = strings.TrimSpace(ref)
+	if ref == "" {
+		ref = importRefFor(path)
+	}
+	var img *oci.Image
+	var err error
+	if strings.HasSuffix(strings.ToLower(path), ".img") {
+		img, err = oci.LoadConverted(path, ref, m.ociOptions())
+	} else {
+		img, err = oci.LoadAs(path, ref, m.ociOptions())
+	}
+	if err != nil {
+		return ImageInfo{}, fmt.Errorf("导入镜像失败: %w", err)
+	}
+	img.Close()
+	cached, err := oci.FindReference(ref, m.ociOptions())
+	if err != nil {
+		return ImageInfo{}, fmt.Errorf("导入后读取镜像缓存失败: %w", err)
+	}
+	return ImageInfo{
+		ID:         cached.ID,
+		References: append([]string(nil), cached.References...),
+		Size:       cached.Size,
+		Converted:  cached.Converted,
+	}, nil
+}
+
+// importRefFor derives a reference from a file name: the sanitized stem
+// with an "imported" tag, e.g. alpine-3.22.tar -> alpine-3.22:imported.
+func importRefFor(path string) string {
+	base := path
+	if i := strings.LastIndexAny(base, `/\`); i >= 0 {
+		base = base[i+1:]
+	}
+	for _, suffix := range []string{".tar.gz", ".tgz", ".tar", ".img", ".oci"} {
+		if strings.HasSuffix(strings.ToLower(base), suffix) {
+			base = base[:len(base)-len(suffix)]
+			break
+		}
+	}
+	stem := strings.ToLower(SafeStem(base))
+	stem = strings.Trim(stem, ".-_")
+	if stem == "" {
+		stem = "image"
+	}
+	return stem + ":imported"
+}

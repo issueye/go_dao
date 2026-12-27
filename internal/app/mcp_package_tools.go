@@ -37,6 +37,17 @@ func (b *mcpBackend) registerPackageTools(s *mcp.Server) {
 		}),
 	})
 	s.AddTool(mcp.Tool{
+		Name: "vessel_import_image", Title: "导入本地镜像",
+		Description: "从宿主本地路径导入镜像到缓存：docker save / podman save 的 tar、OCI 布局目录，或 Vessel 导出的 .img。只接受 linux/arm64 变体。ref 省略时按文件名生成 <名称>:imported；导入后可用该引用创建实例。",
+		InputSchema: schemaObject([]string{"path"}, map[string]any{
+			"path": propString("宿主上的本地镜像文件或 OCI 布局目录绝对路径"),
+			"ref":  propString("可选导入引用，例如 my-alpine:3.22"),
+		}),
+		Handler: toolHandler(func(ctx context.Context, args *importImageArgs) (any, error) {
+			return b.importImage(ctx, args.Path, args.Ref)
+		}),
+	})
+	s.AddTool(mcp.Tool{
 		Name: "vessel_snapshot_instance", Title: "创建实例内存快照",
 		Description: "为运行中的实例创建完整内存快照并写入工作区 artifacts 目录（.snap 产物），返回产物路径与大小。快照只可由相同构建版本的 go-linux 读取；外部镜像、挂载与网络连接不进入快照。实例停止时拒绝。",
 		InputSchema: schemaObject([]string{"instance"}, map[string]any{
@@ -603,4 +614,34 @@ func (b *mcpBackend) buildImage(ctx context.Context, args *buildImageArgs) (any,
 		"steps": res.Steps, "base": res.Base, "config": res.Config,
 		"log": logText, "log_truncated": logTruncated,
 	}, nil
+}
+
+type importImageArgs struct {
+	Path string `json:"path"`
+	Ref  string `json:"ref,omitempty"`
+}
+
+func (b *mcpBackend) importImage(ctx context.Context, path, ref string) (any, error) {
+	a := b.app
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return nil, fmt.Errorf("请提供本地镜像路径（path）")
+	}
+	info, err := a.engine.ImportImage(path, strings.TrimSpace(ref))
+	if err != nil {
+		_ = b.onUI(func() {
+			a.record("image", "error", "导入本地镜像失败", err.Error())
+			a.toast(components.ToastError, "导入镜像失败", shortErr(err, 200))
+			a.refresh()
+		})
+		return nil, err
+	}
+	_ = b.onUI(func() {
+		a.record("image", "success", "已导入本地镜像 "+info.DisplayName(), path)
+		a.toast(components.ToastSuccess, "镜像已导入", info.DisplayName())
+		a.imagesLoaded = false
+		a.reloadImages()
+		a.refresh()
+	})
+	return map[string]any{"image": mcpImageViewOf(info)}, nil
 }

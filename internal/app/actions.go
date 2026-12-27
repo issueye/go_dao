@@ -933,3 +933,31 @@ func (a *app) setAppearance(value string) {
 func (a *app) installThemeSetter(fn func(string)) {
 	a.setTheme = fn
 }
+
+func (a *app) importImage() {
+	path := strings.Trim(strings.TrimSpace(a.importPath), "\"")
+	if path == "" {
+		a.toast(components.ToastWarning, "请填写本地镜像路径", "支持 docker save 的 tar、OCI 布局目录与 .img 文件")
+		return
+	}
+	if a.busy("images-import") {
+		return
+	}
+	ref := strings.TrimSpace(a.importRef)
+	a.imagesErr = ""
+	a.job("images-import", func() (any, error) {
+		return a.engine.ImportImage(path, ref)
+	}, func(v any, err error) {
+		if err != nil {
+			a.imagesErr = shortErr(err, 600)
+			a.toast(components.ToastError, "导入镜像失败", shortErr(err, 180))
+			return
+		}
+		info, _ := v.(core.ImageInfo)
+		a.importPath = ""
+		a.importRef = ""
+		a.record("image", "success", "已导入本地镜像 "+info.DisplayName(), path)
+		a.toast(components.ToastSuccess, "镜像已导入", info.DisplayName())
+		a.reloadImages()
+	})
+}
