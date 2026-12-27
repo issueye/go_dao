@@ -11,8 +11,8 @@ func (b *mcpBackend) registerSpecTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_apply_spec", Title: "应用声明式规格",
 		Description: "应用 vessel.yaml 声明式规格：按名称创建或更新网络与实例（不删除未声明条目），start:true 的实例会被启动。",
-		InputSchema: schemaObject([]string{"yaml"}, map[string]any{
-			"yaml": propString("vessel.yaml 全文（networks / instances）"),
+		InputSchema: mcp.SchemaObject([]string{"yaml"}, map[string]any{
+			"yaml": mcp.PropString("vessel.yaml 全文（networks / instances）"),
 		}),
 		Handler: toolHandler(func(ctx context.Context, args *struct {
 			YAML string `json:"yaml"`
@@ -34,9 +34,9 @@ func (b *mcpBackend) registerSpecTools(s *mcp.Server) {
 		}),
 	})
 	s.AddTool(mcp.Tool{
-		Name: "vessel_export_spec", Title: "导出声明式规格", Annotations: readOnlyAnnotations(),
+		Name: "vessel_export_spec", Title: "导出声明式规格", Annotations: mcp.ReadOnlyAnnotations(),
 		Description: "把当前工作区的网络与实例导出为 vessel.yaml 文本。",
-		InputSchema: schemaObject(nil, map[string]any{}),
+		InputSchema: mcp.SchemaObject(nil, map[string]any{}),
 		Handler: toolHandler(func(ctx context.Context, args *struct{}) (any, error) {
 			var text string
 			var exportErr error
@@ -53,9 +53,9 @@ func (b *mcpBackend) registerSpecTools(s *mcp.Server) {
 
 func (b *mcpBackend) registerTemplateTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
-		Name: "vessel_list_templates", Title: "列出内置模板", Annotations: readOnlyAnnotations(),
+		Name: "vessel_list_templates", Title: "列出内置模板", Annotations: mcp.ReadOnlyAnnotations(),
 		Description: "列出内置模板库（ID、名称、分类、说明与 vessel.yaml 内容）。",
-		InputSchema: schemaObject(nil, map[string]any{}),
+		InputSchema: mcp.SchemaObject(nil, map[string]any{}),
 		Handler: toolHandler(func(ctx context.Context, args *struct{}) (any, error) {
 			templates := core.Templates()
 			out := make([]map[string]any, len(templates))
@@ -71,8 +71,8 @@ func (b *mcpBackend) registerTemplateTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_apply_template", Title: "应用内置模板",
 		Description: "按 ID 或名称应用一个内置模板（等价于应用其 vessel.yaml）。",
-		InputSchema: schemaObject([]string{"template"}, map[string]any{
-			"template": propString("模板 ID 或名称，先用 vessel_list_templates 查看"),
+		InputSchema: mcp.SchemaObject([]string{"template"}, map[string]any{
+			"template": mcp.PropString("模板 ID 或名称，先用 vessel_list_templates 查看"),
 		}),
 		Handler: toolHandler(func(ctx context.Context, args *struct {
 			Template string `json:"template"`

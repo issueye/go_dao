@@ -112,7 +112,8 @@ v0.11 后可以评估换回。
 1. 已抽取纯函数叶子包：`internal/formatx`（显示格式化）、
    `internal/fuzzy`（命令面板匹配）、`internal/skinpack`
    （皮肤包解析与校验，app 只做调色板解析与注册）。
-2. 下一步候选：MCP 工具层（`mcp_*.go` → `internal/app/mcpui`，需先把 app
-   依赖收敛为接口）、视图层保持在 app 内（与 app 状态强耦合，
-   拆分收益低）。
+2. MCP 层：schema 助手与使用指南已移入 `internal/mcp`，实例/网络
+   解析移入 `internal/core`；工具实现与 app 状态（state/engine/
+   toast/record）在 onUI 闭包内强耦合，完整接口化需先把状态访问
+   收敛为 Host 接口，收益待评估。视图层保持在 app 内。
 3. 原则：新纯逻辑直接进叶子包；app 只保留状态、动作与视图。

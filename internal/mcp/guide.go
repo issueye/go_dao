@@ -1,10 +1,10 @@
-package app
+package mcp
 
-const mcpServerInstructions = `你是通过 Vessel 内置的本地 MCP 服务操作 Vessel Linux 运行时。实例参数 instance 可传实例名称（不区分大小写）或 ID；网络参数 network 可传网络名称或 ID。所有工具直接作用于当前桌面应用的工作区：变更会立即反映在界面并持久化到 state.json，产生的后台任务与桌面按钮使用同一套引擎。
+const ServerInstructions = `你是通过 Vessel 内置的本地 MCP 服务操作 Vessel Linux 运行时。实例参数 instance 可传实例名称（不区分大小写）或 ID；网络参数 network 可传网络名称或 ID。所有工具直接作用于当前桌面应用的工作区：变更会立即反映在界面并持久化到 state.json，产生的后台任务与桌面按钮使用同一套引擎。
 
 推荐流程：先用 vessel_get_overview 或 vessel_list_instances 了解现状；创建实例用 vessel_create_instance（默认创建并启动）；在运行中的实例里执行非交互命令用 vessel_exec；修改防火墙、端口或文件夹映射后，对运行中的实例调用 vessel_restart_instance 使其生效；临时实例用 vessel_delete_instance 删除。工具返回 isError=true 时阅读错误文本修正参数或状态后重试。不要并行启动/停止同一个实例。详细说明可读取资源 vessel://guide。`
 
-const mcpGuide = `# Vessel MCP 使用指南
+const Guide = `# Vessel MCP 使用指南
 
 Vessel 是一个本地 Linux 运行时工作台。内置 MCP 服务让模型或本地客户端通过标准
 Model Context Protocol 管理当前 Vessel 工作区里的真实 Linux 实例、内部网络、

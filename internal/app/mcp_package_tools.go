@@ -21,8 +21,8 @@ func (b *mcpBackend) registerPackageTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_pull_image", Title: "拉取 OCI 镜像", Annotations: &mcp.ToolAnnotations{OpenWorldHint: true},
 		Description: "从注册表拉取镜像的 linux/arm64 变体并转换为 Vessel 可启动的本地缓存。Docker Hub 引用受 vessel_set_registry 的拉取地址影响；需要联网，可能耗时较长，可取消。",
-		InputSchema: schemaObject([]string{"image"}, map[string]any{
-			"image": propString("OCI 镜像引用，例如 alpine:3.22、redis:7-alpine、ghcr.io/owner/name:tag"),
+		InputSchema: mcp.SchemaObject([]string{"image"}, map[string]any{
+			"image": mcp.PropString("OCI 镜像引用，例如 alpine:3.22、redis:7-alpine、ghcr.io/owner/name:tag"),
 		}),
 		Handler: toolHandler(func(ctx context.Context, args *imageArgs) (any, error) {
 			return b.pullImage(ctx, args.Image)
@@ -31,8 +31,8 @@ func (b *mcpBackend) registerPackageTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_remove_image", Title: "从缓存移除镜像", Annotations: &mcp.ToolAnnotations{DestructiveHint: true},
 		Description: "按引用或缓存 ID 从本地 OCI 镜像缓存移除一个镜像。运行中的实例保持自己的已打开句柄；之后再次启动可能需要重新拉取。不会删除 .img 打包产物。",
-		InputSchema: schemaObject([]string{"image"}, map[string]any{
-			"image": propString("镜像引用或缓存 ID（可用 vessel_list_images 查询）"),
+		InputSchema: mcp.SchemaObject([]string{"image"}, map[string]any{
+			"image": mcp.PropString("镜像引用或缓存 ID（可用 vessel_list_images 查询）"),
 		}),
 		Handler: toolHandler(func(_ context.Context, args *imageArgs) (any, error) {
 			return b.removeImage(args.Image)
@@ -41,9 +41,9 @@ func (b *mcpBackend) registerPackageTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_import_image", Title: "导入本地镜像",
 		Description: "从宿主本地路径导入镜像到缓存：docker save / podman save 的 tar、OCI 布局目录，或 Vessel 导出的 .img。只接受 linux/arm64 变体。ref 省略时按文件名生成 <名称>:imported；导入后可用该引用创建实例。",
-		InputSchema: schemaObject([]string{"path"}, map[string]any{
-			"path": propString("宿主上的本地镜像文件或 OCI 布局目录绝对路径"),
-			"ref":  propString("可选导入引用，例如 my-alpine:3.22"),
+		InputSchema: mcp.SchemaObject([]string{"path"}, map[string]any{
+			"path": mcp.PropString("宿主上的本地镜像文件或 OCI 布局目录绝对路径"),
+			"ref":  mcp.PropString("可选导入引用，例如 my-alpine:3.22"),
 		}),
 		Handler: toolHandler(func(ctx context.Context, args *importImageArgs) (any, error) {
 			return b.importImage(ctx, args.Path, args.Ref)
@@ -52,9 +52,9 @@ func (b *mcpBackend) registerPackageTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_tag_image", Title: "给缓存镜像打标签",
 		Description: "给本地缓存镜像添加一个新引用（类似 docker tag），之后可用新引用创建实例或导出。",
-		InputSchema: schemaObject([]string{"image", "ref"}, map[string]any{
-			"image": propString("已有镜像引用或缓存 ID"),
-			"ref":   propString("新引用，例如 my-alpine:latest"),
+		InputSchema: mcp.SchemaObject([]string{"image", "ref"}, map[string]any{
+			"image": mcp.PropString("已有镜像引用或缓存 ID"),
+			"ref":   mcp.PropString("新引用，例如 my-alpine:latest"),
 		}),
 		Handler: toolHandler(func(ctx context.Context, args *tagImageArgs) (any, error) {
 			return b.tagImage(ctx, args.Image, args.Ref)
@@ -63,7 +63,7 @@ func (b *mcpBackend) registerPackageTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_prune_images", Title: "清理未使用镜像", Annotations: &mcp.ToolAnnotations{DestructiveHint: true},
 		Description: "移除本地缓存中未被任何实例或构建配方引用的镜像，返回移除列表与释放字节数。运行中实例的已打开句柄不受影响。",
-		InputSchema: schemaObject(nil, map[string]any{}),
+		InputSchema: mcp.SchemaObject(nil, map[string]any{}),
 		Handler: toolHandler(func(ctx context.Context, args *struct{}) (any, error) {
 			return b.pruneImages(ctx)
 		}),
@@ -71,8 +71,8 @@ func (b *mcpBackend) registerPackageTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_snapshot_instance", Title: "创建实例内存快照",
 		Description: "为运行中的实例创建完整内存快照并写入工作区 artifacts 目录（.snap 产物），返回产物路径与大小。快照只可由相同构建版本的 go-linux 读取；外部镜像、挂载与网络连接不进入快照。实例停止时拒绝。",
-		InputSchema: schemaObject([]string{"instance"}, map[string]any{
-			"instance": propString("运行中的实例名称或 ID"),
+		InputSchema: mcp.SchemaObject([]string{"instance"}, map[string]any{
+			"instance": mcp.PropString("运行中的实例名称或 ID"),
 		}),
 		Handler: toolHandler(func(ctx context.Context, args *instanceArgs) (any, error) {
 			return b.snapshotInstance(ctx, args.Instance)
@@ -81,8 +81,8 @@ func (b *mcpBackend) registerPackageTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_pack_runtime", Title: "生成运行时包",
 		Description: "把一个实例的配置和（如使用 OCI 镜像）镜像文件封装成可携带的 .vesselpack ZIP，写入 artifacts 目录并记录为产物。实例可运行或已停止；宿主文件夹映射不会进入包，网络 IP 在导入时重新分配。",
-		InputSchema: schemaObject([]string{"instance"}, map[string]any{
-			"instance": propString("实例名称或 ID"),
+		InputSchema: mcp.SchemaObject([]string{"instance"}, map[string]any{
+			"instance": mcp.PropString("实例名称或 ID"),
 		}),
 		Handler: toolHandler(func(ctx context.Context, args *instanceArgs) (any, error) {
 			return b.packRuntime(ctx, args.Instance)
@@ -91,8 +91,8 @@ func (b *mcpBackend) registerPackageTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_export_image", Title: "导出缓存镜像为 .img",
 		Description: "把本地缓存中已转换的镜像导出为单个 .img 产物并记录到产物列表。可用引用或缓存 ID 指定；不会从网络拉取。",
-		InputSchema: schemaObject([]string{"image"}, map[string]any{
-			"image": propString("已缓存的镜像引用或缓存 ID（可用 vessel_list_images 查询）"),
+		InputSchema: mcp.SchemaObject([]string{"image"}, map[string]any{
+			"image": mcp.PropString("已缓存的镜像引用或缓存 ID（可用 vessel_list_images 查询）"),
 		}),
 		Handler: toolHandler(func(ctx context.Context, args *imageArgs) (any, error) {
 			return b.exportImage(ctx, args.Image)
@@ -101,14 +101,14 @@ func (b *mcpBackend) registerPackageTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_build_image", Title: "用 Vesselfile 构建镜像", Annotations: &mcp.ToolAnnotations{OpenWorldHint: true},
 		Description: "保存（同名配方则更新）并用 Vesselfile 在一次性 Linux 构建机里构建新 OCI 镜像，生成可追溯的构建记录并返回 build_id；可把 build_id 传给 vessel_create_instance。Vesselfile 支持 FROM、ARG、ENV、WORKDIR、RUN、COPY、USER、EXPOSE、CMD、ENTRYPOINT。默认不允许构建期外网；FROM 非 vessel-base 可能需要访问注册表。构建可能耗时较长，可取消；失败时错误文本包含记录 ID 与日志尾部。",
-		InputSchema: schemaObject([]string{"name", "vesselfile"}, map[string]any{
-			"name":          propString("配方名称，最长 64 字符；同名（不区分大小写）会更新并重新构建"),
-			"vesselfile":    propString("Vesselfile 文本，每行一条指令，例如 FROM vessel-base\\nRUN echo hello > /hello.txt\\nCMD [\"cat\", \"/hello.txt\"]"),
-			"context_dir":   propString("可选 COPY 源目录的绝对路径；省略时使用 Vessel 进程当前工作目录。COPY 源必须是此目录内相对路径"),
+		InputSchema: mcp.SchemaObject([]string{"name", "vesselfile"}, map[string]any{
+			"name":          mcp.PropString("配方名称，最长 64 字符；同名（不区分大小写）会更新并重新构建"),
+			"vesselfile":    mcp.PropString("Vesselfile 文本，每行一条指令，例如 FROM vessel-base\\nRUN echo hello > /hello.txt\\nCMD [\"cat\", \"/hello.txt\"]"),
+			"context_dir":   mcp.PropString("可选 COPY 源目录的绝对路径；省略时使用 Vessel 进程当前工作目录。COPY 源必须是此目录内相对路径"),
 			"args":          map[string]any{"type": "object", "description": "可选构建参数，例如 {\"WHO\":\"world\"}；只有 Vesselfile 的 ARG 声明的名称生效", "additionalProperties": map[string]any{"type": "string"}},
-			"allow_network": propBool("是否允许构建机访问外网，默认 false；只有 RUN 需要下载软件包时启用"),
-			"no_cache":      propBool("true 时跳过整构建缓存，默认 false；相同输入的构建默认复用缓存镜像"),
-			"memory_mb":     propInt("构建机内存（MB），默认 512，可选 256–2048", 256, 2048),
+			"allow_network": mcp.PropBool("是否允许构建机访问外网，默认 false；只有 RUN 需要下载软件包时启用"),
+			"no_cache":      mcp.PropBool("true 时跳过整构建缓存，默认 false；相同输入的构建默认复用缓存镜像"),
+			"memory_mb":     mcp.PropInt("构建机内存（MB），默认 512，可选 256–2048", 256, 2048),
 		}),
 		Handler: toolHandler(func(ctx context.Context, args *buildImageArgs) (any, error) {
 			return b.buildImage(ctx, args)
@@ -258,7 +258,7 @@ func (b *mcpBackend) snapshotInstance(ctx context.Context, identifier string) (a
 	reserved := false
 	key := ""
 	if uiErr := b.onUI(func() {
-		m, resolveErr := resolveMachine(&a.state, identifier)
+		m, resolveErr := core.ResolveMachine(&a.state, identifier)
 		if resolveErr != nil {
 			err = resolveErr
 			return
@@ -327,7 +327,7 @@ func (b *mcpBackend) packRuntime(ctx context.Context, identifier string) (any, e
 	reserved := false
 	key := ""
 	if uiErr := b.onUI(func() {
-		m, resolveErr := resolveMachine(&a.state, identifier)
+		m, resolveErr := core.ResolveMachine(&a.state, identifier)
 		if resolveErr != nil {
 			err = resolveErr
 			return

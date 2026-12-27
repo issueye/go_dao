@@ -20,9 +20,9 @@ func (b *mcpBackend) registerConfigTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_create_network", Title: "创建内部网络",
 		Description: "创建一个内部网络，由 Vessel 自动从 172.30.0.0/16 分配独立 /24 子网。网络内实例可按名称/别名互访；同一实例同一时间只加入一个内部网络。",
-		InputSchema: schemaObject([]string{"name"}, map[string]any{
-			"name":        propString("网络名称：小写字母、数字和连字符，以字母或数字开头，最长 32 字符，唯一"),
-			"description": propString("可选说明文字"),
+		InputSchema: mcp.SchemaObject([]string{"name"}, map[string]any{
+			"name":        mcp.PropString("网络名称：小写字母、数字和连字符，以字母或数字开头，最长 32 字符，唯一"),
+			"description": mcp.PropString("可选说明文字"),
 		}),
 		Handler: toolHandler(func(_ context.Context, args *createNetworkArgs) (any, error) {
 			return b.createNetwork(args)
@@ -31,8 +31,8 @@ func (b *mcpBackend) registerConfigTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_delete_network", Title: "删除内部网络", Annotations: &mcp.ToolAnnotations{DestructiveHint: true},
 		Description: "删除一个空的非默认内部网络。仍有实例成员（无论运行还是停止）或目标是内置 default 网络时拒绝删除。",
-		InputSchema: schemaObject([]string{"network"}, map[string]any{
-			"network": propString("网络名称或 ID，例如 lab-net"),
+		InputSchema: mcp.SchemaObject([]string{"network"}, map[string]any{
+			"network": mcp.PropString("网络名称或 ID，例如 lab-net"),
 		}),
 		Handler: toolHandler(func(_ context.Context, args *deleteNetworkArgs) (any, error) {
 			return b.deleteNetwork(args.Network)
@@ -41,13 +41,13 @@ func (b *mcpBackend) registerConfigTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_add_egress_rule", Title: "添加出站防火墙规则",
 		Description: "为实例（instance）或整个内部网络（network）添加一条出站 allow/deny 规则，二者必须且只能指定一个。生效策略为：任一 deny 优先，否则任一 allow 放行；未命中则默认拒绝。不会自动重启运行中的实例；对运行中实例或含运行成员的网络，改动的 restart_required 为 true，需要 vessel_restart_instance 后生效。",
-		InputSchema: schemaObject([]string{"effect", "host"}, map[string]any{
-			"instance":      propString("实例名称或 ID；与 network 互斥"),
-			"network":       propString("网络名称或 ID；与 instance 互斥"),
-			"effect":        propStringEnum("allow 允许或 deny 拒绝；deny 始终优先", "allow", "deny"),
-			"host":          propString("主机名、通配符/域名、IP 或 CIDR；* 匹配所有主机，例如 example.com、*.example.com、1.1.1.1、10.0.0.0/8"),
-			"ports":         propIntArray("可选端口列表（1–65535）；省略或空数组表示所有端口"),
-			"allow_private": propBool("仅 allow 有效：是否允许访问私网/loopback 地址；默认 false"),
+		InputSchema: mcp.SchemaObject([]string{"effect", "host"}, map[string]any{
+			"instance":      mcp.PropString("实例名称或 ID；与 network 互斥"),
+			"network":       mcp.PropString("网络名称或 ID；与 instance 互斥"),
+			"effect":        mcp.PropStringEnum("allow 允许或 deny 拒绝；deny 始终优先", "allow", "deny"),
+			"host":          mcp.PropString("主机名、通配符/域名、IP 或 CIDR；* 匹配所有主机，例如 example.com、*.example.com、1.1.1.1、10.0.0.0/8"),
+			"ports":         mcp.PropIntArray("可选端口列表（1–65535）；省略或空数组表示所有端口"),
+			"allow_private": mcp.PropBool("仅 allow 有效：是否允许访问私网/loopback 地址；默认 false"),
 		}),
 		Handler: toolHandler(func(_ context.Context, args *addEgressRuleArgs) (any, error) {
 			return b.addEgressRule(args)
@@ -56,10 +56,10 @@ func (b *mcpBackend) registerConfigTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_remove_egress_rule", Title: "移除出站防火墙规则", Annotations: &mcp.ToolAnnotations{DestructiveHint: true},
 		Description: "按 rule_id 从实例或内部网络移除一条出站规则，二者必须且只能指定一个。规则 ID 来自 vessel_get_instance 的 egress 或 vessel_list_networks 的 egress。运行中的实例需重启才能应用移除后的策略。",
-		InputSchema: schemaObject([]string{"rule_id"}, map[string]any{
-			"instance": propString("实例名称或 ID；与 network 互斥"),
-			"network":  propString("网络名称或 ID；与 instance 互斥"),
-			"rule_id":  propString("要移除的规则 ID，例如 rule-xxxx"),
+		InputSchema: mcp.SchemaObject([]string{"rule_id"}, map[string]any{
+			"instance": mcp.PropString("实例名称或 ID；与 network 互斥"),
+			"network":  mcp.PropString("网络名称或 ID；与 instance 互斥"),
+			"rule_id":  mcp.PropString("要移除的规则 ID，例如 rule-xxxx"),
 		}),
 		Handler: toolHandler(func(_ context.Context, args *removeEgressRuleArgs) (any, error) {
 			return b.removeEgressRule(args)
@@ -68,12 +68,12 @@ func (b *mcpBackend) registerConfigTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_add_port_mapping", Title: "发布实例端口到宿主机",
 		Description: "把一个 TCP 或 UDP 实例端口映射到宿主机监听端口。实例运行时立即发布并返回 live_endpoint（实际监听地址）；已停止时仅保存配置，下次启动生效。host_port 为 0 时由宿主自动选择可用端口，该实际端口只保证在本次运行期间有效。默认只监听 127.0.0.1。",
-		InputSchema: schemaObject([]string{"instance", "guest_port"}, map[string]any{
-			"instance":   propString("实例名称或 ID"),
-			"guest_port": propInt("实例内监听端口，1–65535，例如 8080", 1, 65535),
-			"proto":      propStringEnum("协议，默认 tcp", "tcp", "udp"),
-			"host_ip":    propString("宿主机监听 IP，默认 127.0.0.1；0.0.0.0 会暴露到局域网，请谨慎"),
-			"host_port":  propInt("宿主机监听端口，0–65535；省略或 0 表示自动选择", 0, 65535),
+		InputSchema: mcp.SchemaObject([]string{"instance", "guest_port"}, map[string]any{
+			"instance":   mcp.PropString("实例名称或 ID"),
+			"guest_port": mcp.PropInt("实例内监听端口，1–65535，例如 8080", 1, 65535),
+			"proto":      mcp.PropStringEnum("协议，默认 tcp", "tcp", "udp"),
+			"host_ip":    mcp.PropString("宿主机监听 IP，默认 127.0.0.1；0.0.0.0 会暴露到局域网，请谨慎"),
+			"host_port":  mcp.PropInt("宿主机监听端口，0–65535；省略或 0 表示自动选择", 0, 65535),
 		}),
 		Handler: toolHandler(func(_ context.Context, args *addPortMappingArgs) (any, error) {
 			return b.addPortMapping(args)
@@ -82,9 +82,9 @@ func (b *mcpBackend) registerConfigTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_remove_port_mapping", Title: "移除端口映射", Annotations: &mcp.ToolAnnotations{DestructiveHint: true},
 		Description: "按 port_id 移除实例的端口映射。实例运行时会立即关闭对应的宿主监听套接字，并同步更新配置。port_id 来自 vessel_get_instance 的 ports。",
-		InputSchema: schemaObject([]string{"instance", "port_id"}, map[string]any{
-			"instance": propString("实例名称或 ID"),
-			"port_id":  propString("要移除的端口映射 ID，例如 port-xxxx"),
+		InputSchema: mcp.SchemaObject([]string{"instance", "port_id"}, map[string]any{
+			"instance": mcp.PropString("实例名称或 ID"),
+			"port_id":  mcp.PropString("要移除的端口映射 ID，例如 port-xxxx"),
 		}),
 		Handler: toolHandler(func(_ context.Context, args *removePortMappingArgs) (any, error) {
 			return b.removePortMapping(args)
@@ -93,12 +93,12 @@ func (b *mcpBackend) registerConfigTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_add_mount", Title: "映射宿主机文件夹",
 		Description: "把一个已存在的宿主机绝对路径文件夹映射到 Linux 实例内的绝对路径。默认只读；设 read_only:false 允许客户机修改/删除该目录内文件，请仅在信任客户机代码时使用。不自动重启，运行中的实例需重启生效。不能映射到根目录 /，同一 guest_path 不可重复。",
-		InputSchema: schemaObject([]string{"instance", "host_path", "guest_path"}, map[string]any{
-			"instance":   propString("实例名称或 ID"),
-			"host_path":  propString("宿主机上已存在的文件夹绝对路径，例如 E:\\projects\\app 或 /home/me/app"),
-			"guest_path": propString("Linux 实例内的绝对路径，例如 /work；不能是 /"),
-			"read_only":  propBool("是否只读挂载，默认 true；显式传 false 才允许写入"),
-			"owner":      propString("可选 guest 文件属主 UID:GID，例如 MySQL 的 mysql 用户常为 999:999；留空使用默认 1000:1000"),
+		InputSchema: mcp.SchemaObject([]string{"instance", "host_path", "guest_path"}, map[string]any{
+			"instance":   mcp.PropString("实例名称或 ID"),
+			"host_path":  mcp.PropString("宿主机上已存在的文件夹绝对路径，例如 E:\\projects\\app 或 /home/me/app"),
+			"guest_path": mcp.PropString("Linux 实例内的绝对路径，例如 /work；不能是 /"),
+			"read_only":  mcp.PropBool("是否只读挂载，默认 true；显式传 false 才允许写入"),
+			"owner":      mcp.PropString("可选 guest 文件属主 UID:GID，例如 MySQL 的 mysql 用户常为 999:999；留空使用默认 1000:1000"),
 		}),
 		Handler: toolHandler(func(_ context.Context, args *addMountArgs) (any, error) {
 			return b.addMount(args)
@@ -107,9 +107,9 @@ func (b *mcpBackend) registerConfigTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_remove_mount", Title: "移除文件夹映射", Annotations: &mcp.ToolAnnotations{DestructiveHint: true},
 		Description: "按 mount_id 移除实例的宿主机文件夹映射；不会删除宿主或客户机里的文件。运行中的实例需重启后生效。mount_id 来自 vessel_get_instance 的 mounts。",
-		InputSchema: schemaObject([]string{"instance", "mount_id"}, map[string]any{
-			"instance": propString("实例名称或 ID"),
-			"mount_id": propString("要移除的文件夹映射 ID，例如 mount-xxxx"),
+		InputSchema: mcp.SchemaObject([]string{"instance", "mount_id"}, map[string]any{
+			"instance": mcp.PropString("实例名称或 ID"),
+			"mount_id": mcp.PropString("要移除的文件夹映射 ID，例如 mount-xxxx"),
 		}),
 		Handler: toolHandler(func(_ context.Context, args *removeMountArgs) (any, error) {
 			return b.removeMount(args)
@@ -118,8 +118,8 @@ func (b *mcpBackend) registerConfigTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_set_registry", Title: "设置 OCI 拉取地址",
 		Description: "设置或清除 Docker Hub 的 OCI 镜像拉取/加速地址并立即应用、持久化。address 为空字符串恢复官方 registry-1.docker.io；其他注册表的显式引用（如 ghcr.io/...）不受影响。",
-		InputSchema: schemaObject([]string{"address"}, map[string]any{
-			"address": propString("拉取地址，如 https://mirror.example.com/hub 或 http://127.0.0.1:5000；空字符串恢复官方地址"),
+		InputSchema: mcp.SchemaObject([]string{"address"}, map[string]any{
+			"address": mcp.PropString("拉取地址，如 https://mirror.example.com/hub 或 http://127.0.0.1:5000；空字符串恢复官方地址"),
 		}),
 		Handler: toolHandler(func(_ context.Context, args *setRegistryArgs) (any, error) {
 			return b.setRegistry(args.Address)
@@ -218,7 +218,7 @@ func (b *mcpBackend) deleteNetwork(identifier string) (any, error) {
 	var id, name string
 	var err error
 	if uiErr := b.onUI(func() {
-		n, resolveErr := resolveNetwork(&a.state, identifier)
+		n, resolveErr := core.ResolveNetwork(&a.state, identifier)
 		if resolveErr != nil {
 			err = resolveErr
 			return
@@ -297,7 +297,7 @@ func (b *mcpBackend) addEgressRule(args *addEgressRuleArgs) (any, error) {
 	if instance != "" {
 		var view mcpInstanceView
 		if uiErr := b.onUI(func() {
-			m, resolveErr := resolveMachine(&a.state, instance)
+			m, resolveErr := core.ResolveMachine(&a.state, instance)
 			if resolveErr != nil {
 				err = resolveErr
 				return
@@ -331,7 +331,7 @@ func (b *mcpBackend) addEgressRule(args *addEgressRuleArgs) (any, error) {
 	var view mcpNetworkView
 	affected := 0
 	if uiErr := b.onUI(func() {
-		n, resolveErr := resolveNetwork(&a.state, network)
+		n, resolveErr := core.ResolveNetwork(&a.state, network)
 		if resolveErr != nil {
 			err = resolveErr
 			return
@@ -380,7 +380,7 @@ func (b *mcpBackend) removeEgressRule(args *removeEgressRuleArgs) (any, error) {
 	if instance != "" {
 		var view mcpInstanceView
 		if uiErr := b.onUI(func() {
-			m, resolveErr := resolveMachine(&a.state, instance)
+			m, resolveErr := core.ResolveMachine(&a.state, instance)
 			if resolveErr != nil {
 				err = resolveErr
 				return
@@ -421,7 +421,7 @@ func (b *mcpBackend) removeEgressRule(args *removeEgressRuleArgs) (any, error) {
 	var view mcpNetworkView
 	affected := 0
 	if uiErr := b.onUI(func() {
-		n, resolveErr := resolveNetwork(&a.state, network)
+		n, resolveErr := core.ResolveNetwork(&a.state, network)
 		if resolveErr != nil {
 			err = resolveErr
 			return
@@ -486,7 +486,7 @@ func (b *mcpBackend) addPortMapping(args *addPortMappingArgs) (any, error) {
 	var view mcpInstanceView
 	publishedNow := false
 	if uiErr := b.onUI(func() {
-		m, resolveErr := resolveMachine(&a.state, args.Instance)
+		m, resolveErr := core.ResolveMachine(&a.state, args.Instance)
 		if resolveErr != nil {
 			err = resolveErr
 			return
@@ -540,7 +540,7 @@ func (b *mcpBackend) removePortMapping(args *removePortMappingArgs) (any, error)
 	var view mcpInstanceView
 	wasRunning := false
 	if uiErr := b.onUI(func() {
-		m, resolveErr := resolveMachine(&a.state, args.Instance)
+		m, resolveErr := core.ResolveMachine(&a.state, args.Instance)
 		if resolveErr != nil {
 			err = resolveErr
 			return
@@ -617,7 +617,7 @@ func (b *mcpBackend) addMount(args *addMountArgs) (any, error) {
 	var viewErr error
 	var restartRequired bool
 	if uiErr := b.onUI(func() {
-		m, resolveErr := resolveMachine(&a.state, args.Instance)
+		m, resolveErr := core.ResolveMachine(&a.state, args.Instance)
 		if resolveErr != nil {
 			viewErr = resolveErr
 			return
@@ -671,7 +671,7 @@ func (b *mcpBackend) removeMount(args *removeMountArgs) (any, error) {
 	var view mcpInstanceView
 	var err error
 	if uiErr := b.onUI(func() {
-		m, resolveErr := resolveMachine(&a.state, args.Instance)
+		m, resolveErr := core.ResolveMachine(&a.state, args.Instance)
 		if resolveErr != nil {
 			err = resolveErr
 			return

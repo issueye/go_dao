@@ -7,6 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"vessel/internal/core"
 	"vessel/internal/mcp"
 )
 
@@ -24,9 +25,9 @@ func (b *mcpBackend) registerFileTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_list_files", Title: "列举 guest 目录", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Description: "列举运行中实例 guest 文件系统的一个目录（默认 /），返回名称、大小、权限、修改时间与符号链接目标，目录在前。",
-		InputSchema: schemaObject([]string{"instance"}, map[string]any{
-			"instance": propString("运行中的实例名称或 ID"),
-			"path":     propString("guest 绝对路径，默认 /"),
+		InputSchema: mcp.SchemaObject([]string{"instance"}, map[string]any{
+			"instance": mcp.PropString("运行中的实例名称或 ID"),
+			"path":     mcp.PropString("guest 绝对路径，默认 /"),
 		}),
 		Handler: toolHandler(func(ctx context.Context, args *listFilesArgs) (any, error) {
 			return b.listFiles(ctx, args.Instance, args.Path)
@@ -35,9 +36,9 @@ func (b *mcpBackend) registerFileTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_read_file", Title: "读取 guest 文件", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		Description: "读取运行中实例 guest 文件的文本内容，最多 128 KiB，超出时 truncated=true；二进制文件拒绝并提示改用终端或下载。",
-		InputSchema: schemaObject([]string{"instance", "path"}, map[string]any{
-			"instance": propString("运行中的实例名称或 ID"),
-			"path":     propString("guest 文件绝对路径"),
+		InputSchema: mcp.SchemaObject([]string{"instance", "path"}, map[string]any{
+			"instance": mcp.PropString("运行中的实例名称或 ID"),
+			"path":     mcp.PropString("guest 文件绝对路径"),
 		}),
 		Handler: toolHandler(func(ctx context.Context, args *readFileArgs) (any, error) {
 			return b.readFile(ctx, args.Instance, args.Path)
@@ -50,7 +51,7 @@ func (b *mcpBackend) resolveRunning(identifier string) (string, string, error) {
 	var id, name string
 	var err error
 	if uiErr := b.onUI(func() {
-		m, resolveErr := resolveMachine(&a.state, identifier)
+		m, resolveErr := core.ResolveMachine(&a.state, identifier)
 		if resolveErr != nil {
 			err = resolveErr
 			return

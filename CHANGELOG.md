@@ -11,6 +11,8 @@
 
 - 长期路线图（docs/roadmap.md）与发布工程：tag 触发的 Release 工作流、
   打包脚本、发布清单。
+- MCP 层接口化起步：schema 助手与指南移入 internal/mcp，
+  实例/网络解析移入 internal/core。
 - 子包拆分继续：皮肤包解析与校验抽取为 internal/skinpack，
   app 只保留调色板解析与注册。
 - 阶段四子包拆分起步：抽取 internal/formatx（显示格式化）与

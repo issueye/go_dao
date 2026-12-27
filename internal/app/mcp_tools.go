@@ -17,7 +17,7 @@ func newVesselMCPServer(a *app) *mcp.Server {
 	backend := &mcpBackend{app: a}
 	server := mcp.NewServer(mcp.Implementation{
 		Name: "vessel", Title: "Vessel Linux 运行时", Version: core.AppVersion,
-	}, mcpServerInstructions)
+	}, mcp.ServerInstructions)
 	backend.registerReadTools(server)
 	backend.registerLifecycleTools(server)
 	backend.registerConfigTools(server)
@@ -31,7 +31,7 @@ func newVesselMCPServer(a *app) *mcp.Server {
 		Description: "面向模型的操作说明、工具工作流、错误处理与本地安全边界。",
 		MIMEType:    "text/markdown",
 		Read: func(context.Context) (string, error) {
-			return mcpGuide, nil
+			return mcp.Guide, nil
 		},
 	})
 	return server
@@ -45,60 +45,60 @@ func toolHandler[T any](fn func(context.Context, *T) (any, error)) mcp.HandlerFu
 
 func (b *mcpBackend) registerReadTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
-		Name: "vessel_get_overview", Title: "Vessel 工作区概览", Annotations: readOnlyAnnotations(),
+		Name: "vessel_get_overview", Title: "Vessel 工作区概览", Annotations: mcp.ReadOnlyAnnotations(),
 		Description: "查看 Vessel 版本、工作区目录、OCI 镜像加速地址、MCP 服务状态，以及实例/网络/产物数量。开始操作前可用它确认工作区和运行服务。",
-		InputSchema: schemaObject(nil, map[string]any{}),
+		InputSchema: mcp.SchemaObject(nil, map[string]any{}),
 		Handler: toolHandler(func(ctx context.Context, _ *emptyArgs) (any, error) {
 			return b.getOverview(ctx)
 		}),
 	})
 	s.AddTool(mcp.Tool{
-		Name: "vessel_list_instances", Title: "列出 Linux 实例", Annotations: readOnlyAnnotations(),
+		Name: "vessel_list_instances", Title: "列出 Linux 实例", Annotations: mcp.ReadOnlyAnnotations(),
 		Description: "列出工作区中的所有 Linux 实例，包括配置、运行状态、固定 IP、生效的出站规则、端口映射和实时 CPU/内存/磁盘采样。默认包含已停止的实例。",
-		InputSchema: schemaObject(nil, map[string]any{}),
+		InputSchema: mcp.SchemaObject(nil, map[string]any{}),
 		Handler: toolHandler(func(_ context.Context, _ *emptyArgs) (any, error) {
 			return b.listInstances()
 		}),
 	})
 	s.AddTool(mcp.Tool{
-		Name: "vessel_get_instance", Title: "查看 Linux 实例详情", Annotations: readOnlyAnnotations(),
+		Name: "vessel_get_instance", Title: "查看 Linux 实例详情", Annotations: mcp.ReadOnlyAnnotations(),
 		Description: "按实例名称（不区分大小写）或 ID 查看一个实例的完整配置与实时状态，包括内嵌启动命令的退出码与输出、实时资源、端口实际监听地址，以及是否需要重启来应用改动。",
-		InputSchema: schemaObject([]string{"instance"}, map[string]any{
-			"instance": propString("实例名称或 ID，例如 http-server-01 或 m-xxxx"),
+		InputSchema: mcp.SchemaObject([]string{"instance"}, map[string]any{
+			"instance": mcp.PropString("实例名称或 ID，例如 http-server-01 或 m-xxxx"),
 		}),
 		Handler: toolHandler(func(_ context.Context, args *instanceArgs) (any, error) {
 			return b.getInstance(args.Instance)
 		}),
 	})
 	s.AddTool(mcp.Tool{
-		Name: "vessel_list_networks", Title: "列出内部网络", Annotations: readOnlyAnnotations(),
+		Name: "vessel_list_networks", Title: "列出内部网络", Annotations: mcp.ReadOnlyAnnotations(),
 		Description: "列出所有内部网络：子网、网络总出站防火墙、成员及其固定 IP/运行状态。也包含默认网络 default。",
-		InputSchema: schemaObject(nil, map[string]any{}),
+		InputSchema: mcp.SchemaObject(nil, map[string]any{}),
 		Handler: toolHandler(func(_ context.Context, _ *emptyArgs) (any, error) {
 			return b.listNetworks()
 		}),
 	})
 	s.AddTool(mcp.Tool{
-		Name: "vessel_list_images", Title: "列出本地镜像缓存", Annotations: readOnlyAnnotations(),
+		Name: "vessel_list_images", Title: "列出本地镜像缓存", Annotations: mcp.ReadOnlyAnnotations(),
 		Description: "列出已经拉取并转换为 linux/arm64 可启动格式的 OCI 镜像缓存条目。",
-		InputSchema: schemaObject(nil, map[string]any{}),
+		InputSchema: mcp.SchemaObject(nil, map[string]any{}),
 		Handler: toolHandler(func(_ context.Context, _ *emptyArgs) (any, error) {
 			return b.listImages()
 		}),
 	})
 	s.AddTool(mcp.Tool{
-		Name: "vessel_list_artifacts", Title: "列出打包产物", Annotations: readOnlyAnnotations(),
+		Name: "vessel_list_artifacts", Title: "列出打包产物", Annotations: mcp.ReadOnlyAnnotations(),
 		Description: "列出工作区产物（.img 导出的镜像、.snap 内存快照、.vesselpack 运行时包），包含路径、大小、来源实例以及文件当前是否存在。",
-		InputSchema: schemaObject(nil, map[string]any{}),
+		InputSchema: mcp.SchemaObject(nil, map[string]any{}),
 		Handler: toolHandler(func(_ context.Context, _ *emptyArgs) (any, error) {
 			return b.listArtifacts()
 		}),
 	})
 	s.AddTool(mcp.Tool{
-		Name: "vessel_get_activity", Title: "查看操作动态", Annotations: readOnlyAnnotations(),
+		Name: "vessel_get_activity", Title: "查看操作动态", Annotations: mcp.ReadOnlyAnnotations(),
 		Description: "读取工作区最近的操作记录（最新在前），可用于确认 MCP 调用对桌面界面与持久化状态的影响。",
-		InputSchema: schemaObject(nil, map[string]any{
-			"limit": propInt("最多返回的记录条数，默认 20，范围 1–100", 1, 100),
+		InputSchema: mcp.SchemaObject(nil, map[string]any{
+			"limit": mcp.PropInt("最多返回的记录条数，默认 20，范围 1–100", 1, 100),
 		}),
 		Handler: toolHandler(func(_ context.Context, args *activityArgs) (any, error) {
 			return b.getActivity(args.Limit)
@@ -194,7 +194,7 @@ func (b *mcpBackend) getInstance(identifier string) (any, error) {
 	var err error
 	uiErr := b.onUI(func() {
 		a := b.app
-		m, resolveErr := resolveMachine(&a.state, identifier)
+		m, resolveErr := core.ResolveMachine(&a.state, identifier)
 		if resolveErr != nil {
 			err = resolveErr
 			return

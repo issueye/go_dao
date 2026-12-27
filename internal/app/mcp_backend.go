@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"strings"
 	"time"
 
 	"vessel/internal/core"
@@ -58,78 +57,6 @@ func decodeMCPArgs[T any](ctx context.Context, raw json.RawMessage, fn func(cont
 		return nil, err
 	}
 	return fn(ctx, &args)
-}
-
-func schemaObject(required []string, properties map[string]any) map[string]any {
-	s := map[string]any{
-		"type":                 "object",
-		"properties":           properties,
-		"additionalProperties": false,
-	}
-	if len(required) > 0 {
-		s["required"] = required
-	}
-	return s
-}
-
-func propString(description string) map[string]any {
-	return map[string]any{"type": "string", "description": description}
-}
-
-func propStringEnum(description string, values ...string) map[string]any {
-	return map[string]any{"type": "string", "description": description, "enum": values}
-}
-
-func propInt(description string, minimum, maximum int) map[string]any {
-	return map[string]any{"type": "integer", "description": description, "minimum": minimum, "maximum": maximum}
-}
-
-func propBool(description string) map[string]any {
-	return map[string]any{"type": "boolean", "description": description}
-}
-
-func propStringArray(description string) map[string]any {
-	return map[string]any{"type": "array", "description": description, "items": map[string]any{"type": "string"}}
-}
-
-func propIntArray(description string) map[string]any {
-	return map[string]any{"type": "array", "description": description, "items": map[string]any{"type": "integer"}}
-}
-
-func readOnlyAnnotations() *mcp.ToolAnnotations {
-	return &mcp.ToolAnnotations{ReadOnlyHint: true}
-}
-
-func resolveMachine(st *core.State, identifier string) (*core.MachineSpec, error) {
-	identifier = strings.TrimSpace(identifier)
-	if identifier == "" {
-		return nil, errors.New("请提供实例名称或 ID（instance）")
-	}
-	if m := st.FindMachine(identifier); m != nil {
-		return m, nil
-	}
-	for i := range st.Machines {
-		if strings.EqualFold(st.Machines[i].Name, identifier) {
-			return &st.Machines[i], nil
-		}
-	}
-	return nil, errors.New("找不到实例：" + identifier + "（请使用实例名称或 ID）")
-}
-
-func resolveNetwork(st *core.State, identifier string) (*core.NetworkSpec, error) {
-	identifier = strings.TrimSpace(identifier)
-	if identifier == "" {
-		return nil, errors.New("请提供网络名称或 ID（network）")
-	}
-	if n := st.FindNetwork(identifier); n != nil {
-		return n, nil
-	}
-	for i := range st.Networks {
-		if strings.EqualFold(st.Networks[i].Name, identifier) {
-			return &st.Networks[i], nil
-		}
-	}
-	return nil, errors.New("找不到内部网络：" + identifier + "（请使用网络名称或 ID）")
 }
 
 type mcpEgressView struct {

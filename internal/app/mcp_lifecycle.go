@@ -19,16 +19,16 @@ func (b *mcpBackend) registerLifecycleTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_create_instance", Title: "创建 Linux 实例",
 		Description: "新建一个 Linux 实例并默认立即启动。可用内置 go-linux 基础系统，或指定 OCI 镜像（必须含 linux/arm64），也可用 build_id 从 Vesselfile 构建结果创建。未指定 network 时加入 default；传入 network:\"\" 或 \"none\" 可创建不联网实例。start:false 仅保存配置不启动。",
-		InputSchema: schemaObject([]string{"name"}, map[string]any{
-			"name":      propString("实例名称，同时作为内部网络主机名；以字母或数字开头，可含 . _ -，最长 63 字符，工作区内唯一"),
-			"image":     propString("可选 OCI 镜像引用，如 alpine:3.22；留空使用内置 go-linux 基础系统"),
-			"build_id":  propString("可选 Vesselfile 构建记录 ID（vessel_build_image 返回的 build_id）；与 image 互斥"),
-			"memory_mb": propInt("内存配额（MB），默认 256，可选 256–2048", 256, 2048),
-			"network":   propString("可选内部网络名称或 ID，默认 default；空字符串或 none 表示不接入网络"),
-			"aliases":   propStringArray("可选内部网络别名列表，例如 [\"db\", \"postgres\"]"),
-			"env":       propStringArray("可选实例环境变量列表，每项 KEY=value，例如 [\"APP_ENV=production\", \"PORT=8080\"]；会覆盖镜像 ENV，修改后重启生效"),
-			"jit":       propStringEnum("可选处理器加速模式；auto 是默认（arm64 Linux/macOS 宿主启用 BasicBlock JIT，其他宿主解释执行），no 强制解释执行，region/basic 仅在 arm64 Linux/macOS 宿主可能生效", "auto", "no", "region", "basic"),
-			"start":     propBool("是否创建后立即启动，默认 true。false 时只保存实例配置，稍后可用 vessel_start_instance 启动"),
+		InputSchema: mcp.SchemaObject([]string{"name"}, map[string]any{
+			"name":      mcp.PropString("实例名称，同时作为内部网络主机名；以字母或数字开头，可含 . _ -，最长 63 字符，工作区内唯一"),
+			"image":     mcp.PropString("可选 OCI 镜像引用，如 alpine:3.22；留空使用内置 go-linux 基础系统"),
+			"build_id":  mcp.PropString("可选 Vesselfile 构建记录 ID（vessel_build_image 返回的 build_id）；与 image 互斥"),
+			"memory_mb": mcp.PropInt("内存配额（MB），默认 256，可选 256–2048", 256, 2048),
+			"network":   mcp.PropString("可选内部网络名称或 ID，默认 default；空字符串或 none 表示不接入网络"),
+			"aliases":   mcp.PropStringArray("可选内部网络别名列表，例如 [\"db\", \"postgres\"]"),
+			"env":       mcp.PropStringArray("可选实例环境变量列表，每项 KEY=value，例如 [\"APP_ENV=production\", \"PORT=8080\"]；会覆盖镜像 ENV，修改后重启生效"),
+			"jit":       mcp.PropStringEnum("可选处理器加速模式；auto 是默认（arm64 Linux/macOS 宿主启用 BasicBlock JIT，其他宿主解释执行），no 强制解释执行，region/basic 仅在 arm64 Linux/macOS 宿主可能生效", "auto", "no", "region", "basic"),
+			"start":     mcp.PropBool("是否创建后立即启动，默认 true。false 时只保存实例配置，稍后可用 vessel_start_instance 启动"),
 		}),
 		Handler: toolHandler(func(ctx context.Context, args *createInstanceArgs) (any, error) {
 			return b.createInstance(ctx, args)
@@ -37,8 +37,8 @@ func (b *mcpBackend) registerLifecycleTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_start_instance", Title: "启动 Linux 实例", Annotations: &mcp.ToolAnnotations{IdempotentHint: true},
 		Description: "启动一个已保存但未运行的 Linux 实例，等待内核与内嵌 ENTRYPOINT/CMD 启动完成，返回最新状态。实例已在运行时直接返回当前状态。镜像未缓存时可能自动拉取，耗时较长；可被取消通知中断。",
-		InputSchema: schemaObject([]string{"instance"}, map[string]any{
-			"instance": propString("实例名称或 ID"),
+		InputSchema: mcp.SchemaObject([]string{"instance"}, map[string]any{
+			"instance": mcp.PropString("实例名称或 ID"),
 		}),
 		Handler: toolHandler(func(ctx context.Context, args *instanceArgs) (any, error) {
 			return b.startInstance(ctx, args.Instance)
@@ -47,8 +47,8 @@ func (b *mcpBackend) registerLifecycleTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_stop_instance", Title: "停止 Linux 实例", Annotations: &mcp.ToolAnnotations{IdempotentHint: true, DestructiveHint: true},
 		Description: "停止一个正在运行的实例，释放其内核、内存、PTY 与宿主端口，但保留实例配置、固定 IP 和产物。已停止时直接返回 stopped 状态。",
-		InputSchema: schemaObject([]string{"instance"}, map[string]any{
-			"instance": propString("实例名称或 ID"),
+		InputSchema: mcp.SchemaObject([]string{"instance"}, map[string]any{
+			"instance": mcp.PropString("实例名称或 ID"),
 		}),
 		Handler: toolHandler(func(ctx context.Context, args *instanceArgs) (any, error) {
 			return b.stopInstance(args.Instance)
@@ -57,8 +57,8 @@ func (b *mcpBackend) registerLifecycleTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_restart_instance", Title: "重启 Linux 实例",
 		Description: "停止后重新启动实例，使网络规则、端口、文件夹映射和镜像启动命令重新生效。停止的实例也可用它启动。",
-		InputSchema: schemaObject([]string{"instance"}, map[string]any{
-			"instance": propString("实例名称或 ID"),
+		InputSchema: mcp.SchemaObject([]string{"instance"}, map[string]any{
+			"instance": mcp.PropString("实例名称或 ID"),
 		}),
 		Handler: toolHandler(func(ctx context.Context, args *instanceArgs) (any, error) {
 			return b.restartInstance(ctx, args.Instance)
@@ -67,8 +67,8 @@ func (b *mcpBackend) registerLifecycleTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_delete_instance", Title: "删除 Linux 实例", Annotations: &mcp.ToolAnnotations{DestructiveHint: true},
 		Description: "停止并永久删除一个实例的工作区记录。已生成的 .img/.snap/.vesselpack 产物与镜像缓存保留。此操作不可撤销。",
-		InputSchema: schemaObject([]string{"instance"}, map[string]any{
-			"instance": propString("实例名称或 ID"),
+		InputSchema: mcp.SchemaObject([]string{"instance"}, map[string]any{
+			"instance": mcp.PropString("实例名称或 ID"),
 		}),
 		Handler: toolHandler(func(_ context.Context, args *instanceArgs) (any, error) {
 			return b.deleteInstance(args.Instance)
@@ -77,10 +77,10 @@ func (b *mcpBackend) registerLifecycleTools(s *mcp.Server) {
 	s.AddTool(mcp.Tool{
 		Name: "vessel_exec", Title: "在实例中执行命令",
 		Description: "在运行中的 Linux 实例内用 /bin/sh -c 执行非交互命令并等待结束，返回 stdout、stderr、exit_code。命令非零退出不是 MCP 工具错误；超时、实例未运行或执行失败才是 isError。每次调用是独立进程，不保留 cd/环境变量；输出上限约 1 MiB；实时交互请用桌面终端。",
-		InputSchema: schemaObject([]string{"instance", "command"}, map[string]any{
-			"instance":        propString("运行中的实例名称或 ID"),
-			"command":         propString("交给 /bin/sh -c 执行的命令，例如 uname -a 或 cat /etc/os-release"),
-			"timeout_seconds": propInt("命令超时秒数，默认 30，范围 1–600", 1, 600),
+		InputSchema: mcp.SchemaObject([]string{"instance", "command"}, map[string]any{
+			"instance":        mcp.PropString("运行中的实例名称或 ID"),
+			"command":         mcp.PropString("交给 /bin/sh -c 执行的命令，例如 uname -a 或 cat /etc/os-release"),
+			"timeout_seconds": mcp.PropInt("命令超时秒数，默认 30，范围 1–600", 1, 600),
 		}),
 		Handler: toolHandler(func(ctx context.Context, args *execArgs) (any, error) {
 			return b.execInInstance(ctx, args)
@@ -187,7 +187,7 @@ func (b *mcpBackend) createInstance(ctx context.Context, args *createInstanceArg
 		} else {
 			raw := strings.TrimSpace(*args.Network)
 			if raw != "" && !strings.EqualFold(raw, "none") {
-				n, err := resolveNetwork(&a.state, raw)
+				n, err := core.ResolveNetwork(&a.state, raw)
 				if err != nil {
 					validationErr = err
 					return
@@ -296,7 +296,7 @@ func (b *mcpBackend) startInstance(ctx context.Context, identifier string) (any,
 	key := ""
 	if uiErr := b.onUI(func() {
 		var m *core.MachineSpec
-		m, err = resolveMachine(&a.state, identifier)
+		m, err = core.ResolveMachine(&a.state, identifier)
 		if err != nil {
 			return
 		}
@@ -378,7 +378,7 @@ func (b *mcpBackend) stopInstance(identifier string) (any, error) {
 	id := ""
 	name := ""
 	if uiErr := b.onUI(func() {
-		m, resolveErr := resolveMachine(&a.state, identifier)
+		m, resolveErr := core.ResolveMachine(&a.state, identifier)
 		if resolveErr != nil {
 			err = resolveErr
 			return
@@ -445,7 +445,7 @@ func (b *mcpBackend) restartInstance(ctx context.Context, identifier string) (an
 	reserved := false
 	key := ""
 	if uiErr := b.onUI(func() {
-		m, resolveErr := resolveMachine(&a.state, identifier)
+		m, resolveErr := core.ResolveMachine(&a.state, identifier)
 		if resolveErr != nil {
 			err = resolveErr
 			return
@@ -512,7 +512,7 @@ func (b *mcpBackend) deleteInstance(identifier string) (any, error) {
 	reserved := false
 	key := ""
 	if uiErr := b.onUI(func() {
-		m, resolveErr := resolveMachine(&a.state, identifier)
+		m, resolveErr := core.ResolveMachine(&a.state, identifier)
 		if resolveErr != nil {
 			err = resolveErr
 			return
@@ -574,7 +574,7 @@ func (b *mcpBackend) execInInstance(ctx context.Context, args *execArgs) (any, e
 	var id, name string
 	var err error
 	if uiErr := b.onUI(func() {
-		m, resolveErr := resolveMachine(&a.state, args.Instance)
+		m, resolveErr := core.ResolveMachine(&a.state, args.Instance)
 		if resolveErr != nil {
 			err = resolveErr
 			return
