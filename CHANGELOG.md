@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-27
+
 ### 新增
 
 - 长期路线图（docs/roadmap.md）与发布工程：tag 触发的 Release 工作流、

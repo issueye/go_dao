@@ -1,6 +1,6 @@
 GO ?= go
 export CGO_ENABLED ?= 0
-VERSION ?= 0.1.0
+VERSION ?= 0.2.0
 LDFLAGS := -s -w -X vessel/internal/core.AppVersion=$(VERSION)
 
 ifeq ($(OS),Windows_NT)

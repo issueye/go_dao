@@ -15,7 +15,7 @@ const AppName = "Vessel"
 // -ldflags "-X vessel/internal/core.AppVersion=<version>"
 // (mygo build takes it through MYGO_LDFLAGS). Keep the default in sync with
 // mygo.json and CHANGELOG.md when cutting a release.
-var AppVersion = "0.1.0"
+var AppVersion = "0.2.0"
 
 const (
 	// DefaultNetworkID is the built-in private network every new instance
