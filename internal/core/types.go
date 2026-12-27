@@ -89,7 +89,35 @@ type MachineSpec struct {
 	Egress     []EgressRule `json:"egress,omitempty"`
 	Ports      []PortSpec   `json:"ports,omitempty"`
 	Mounts     []MountSpec  `json:"mounts,omitempty"`
-	CreatedAt  time.Time    `json:"createdAt"`
+	// RestartPolicy: "" or "never" (default), "on-failure" (restart
+	// after unexpected stop or failed health checks), "always".
+	RestartPolicy string       `json:"restartPolicy,omitempty"`
+	HealthCheck   *HealthCheck `json:"healthCheck,omitempty"`
+	CreatedAt     time.Time    `json:"createdAt"`
+}
+
+// HealthCheck is a guest command run periodically while the instance
+// runs; Retries consecutive non-zero exits mark it unhealthy.
+type HealthCheck struct {
+	Command     string `json:"command"`
+	IntervalSec int    `json:"intervalSec,omitempty"`
+	Retries     int    `json:"retries,omitempty"`
+}
+
+// HealthInterval returns the probe interval with defaults applied.
+func (h *HealthCheck) HealthInterval() time.Duration {
+	if h == nil || h.IntervalSec < 5 {
+		return 30 * time.Second
+	}
+	return time.Duration(h.IntervalSec) * time.Second
+}
+
+// HealthRetries returns the failure threshold with defaults applied.
+func (h *HealthCheck) HealthRetries() int {
+	if h == nil || h.Retries < 1 {
+		return 3
+	}
+	return h.Retries
 }
 
 // ImageText is the human-facing name of the machine's root file system.

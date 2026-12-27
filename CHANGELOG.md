@@ -11,6 +11,10 @@
 
 - 长期路线图（docs/roadmap.md）与发布工程：tag 触发的 Release 工作流、
   打包脚本、发布清单。
+- 健康检查与自动重启：实例可配置健康检查命令（间隔/连续失败
+  阈值）与重启策略（失败时/总是），监控循环探活、检测意外停止，
+  带冷却与每小时上限的自动重启；创建表单、实例详情与
+  vessel.yaml（restart/healthcheck）均可配置。
 - CLI：vessel list/create/rm/exec/images/pull/apply/
   export-spec/templates/apply-template/version 无头子命令，
   与桌面共享工作区；exec 为一次性启动执行并透传退出码。

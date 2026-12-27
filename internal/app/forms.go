@@ -13,6 +13,8 @@ type machineForm struct {
 	NetworkID string
 	Aliases   string
 	JIT       string
+	Restart   string
+	HealthCmd string
 	Err       string
 }
 

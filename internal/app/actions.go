@@ -124,14 +124,18 @@ func (a *app) submitCreate() {
 		return
 	}
 	spec := core.MachineSpec{
-		ID:        core.NewID("m"),
-		Name:      name,
-		ImageRef:  imageRef,
-		MemoryMB:  f.MemoryMB,
-		JIT:       f.JIT,
-		NetworkID: f.NetworkID,
-		Aliases:   aliases,
-		CreatedAt: time.Now(),
+		ID:            core.NewID("m"),
+		Name:          name,
+		ImageRef:      imageRef,
+		MemoryMB:      f.MemoryMB,
+		JIT:           f.JIT,
+		NetworkID:     f.NetworkID,
+		Aliases:       aliases,
+		RestartPolicy: f.Restart,
+		CreatedAt:     time.Now(),
+	}
+	if cmd := strings.TrimSpace(f.HealthCmd); cmd != "" {
+		spec.HealthCheck = &core.HealthCheck{Command: cmd, IntervalSec: 30, Retries: 3}
 	}
 	if buildRecord != nil {
 		spec.ImageFile = buildRecord.ImageFile
@@ -196,6 +200,9 @@ func (a *app) effectiveEgress(m *core.MachineSpec) []core.EgressRule {
 }
 
 func (a *app) startMachine(id string) {
+	if a.intentionalStop != nil {
+		delete(a.intentionalStop, id)
+	}
 	if a.machineBusy(id) {
 		return
 	}
@@ -225,6 +232,10 @@ func (a *app) startMachine(id string) {
 }
 
 func (a *app) stopMachine(id string) {
+	if a.intentionalStop == nil {
+		a.intentionalStop = map[string]bool{}
+	}
+	a.intentionalStop[id] = true
 	if a.machineBusy(id) || !a.engine.Running(id) {
 		return
 	}

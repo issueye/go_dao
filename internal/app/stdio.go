@@ -57,6 +57,7 @@ func bootstrapHeadless() (*app, func(), error) {
 	a.postUI = func(fn func()) { uiMu.Lock(); defer uiMu.Unlock(); fn() }
 	a.runUI = func(fn func()) { uiMu.Lock(); defer uiMu.Unlock(); fn() }
 	a.invalidate = func() {}
+	a.startHealthMonitor()
 
 	return a, mgr.Shutdown, nil
 }

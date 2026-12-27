@@ -173,6 +173,39 @@ func (a *app) createDialog(c *ui.Context) {
 			})
 		})
 
+		ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(t.Space(3)).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+				formField(c, "自动重启", "意外停止或健康检查失败时自动重启（有冷却与上限）。", func() {
+					labels := []string{"不自动重启", "失败时重启", "总是重启"}
+					values := []string{"", "on-failure", "always"}
+					idx := 0
+					for i, v := range values {
+						if v == f.Restart {
+							idx = i
+						}
+					}
+					sel := components.Select(c, &idx)
+					sel.Trigger.Label("自动重启").FillWidth()
+					sel.Trigger.Children(func() { components.Text(c, labels[idx]).SingleLine() })
+					sel.Popup(func(pop ui.Element) {
+						for i := range labels {
+							it := sel.Item(i)
+							it.Children(func() { components.Text(c, labels[i]).SingleLine() })
+						}
+					})
+					if sel.Trigger.Changed() {
+						f.Restart = values[idx]
+					}
+				})
+			})
+			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+				formField(c, "健康检查命令（可选）", "每 30 秒在实例内执行，连续失败 3 次标记不健康。", func() {
+					components.TextBox(c, &f.HealthCmd, components.TextBoxOptions{}).
+						Label("健康检查命令").Placeholder("例如 wget -qO- http://127.0.0.1/ || exit 1")
+				})
+			})
+		})
+
 		if f.Err != "" {
 			notice(c, "danger", "无法创建实例", f.Err, nil)
 		}

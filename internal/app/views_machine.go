@@ -239,6 +239,22 @@ func (a *app) machineStatusPanel(c *ui.Context, m *core.MachineSpec, st core.Run
 			machineMeta(c, lucide.MemoryStick(), fmt.Sprintf("%d MB 内存", m.MemoryMB))
 			machineMeta(c, lucide.Container(), "独立内核")
 		})
+		if m.HealthCheck != nil || m.RestartPolicy != "" {
+			health := "健康检查未配置"
+			if m.HealthCheck != nil {
+				health = "健康检查: " + m.HealthCheck.Command
+				if hs := a.health[m.ID]; hs != nil && st.Running {
+					if hs.healthy {
+						health += "（健康）"
+					} else {
+						health += "（不健康）"
+					}
+				}
+			}
+			restart := map[string]string{"": "不自动重启", "never": "不自动重启", "on-failure": "失败时自动重启", "always": "总是自动重启"}[m.RestartPolicy]
+			components.Text(c, health+" · "+restart).FontSize(paperPx(t, paperTextMeta)).
+				TextColor(t.TextMuted).Wrap()
+		}
 		if st.Running {
 			usageStrip(c, st.Usage)
 		}

@@ -145,5 +145,6 @@ func bootstrap() (*app, error) {
 	a.attachWindow(shell.Window())
 	a.setupTray()
 	a.startConfiguredMCPService()
+	a.startHealthMonitor()
 	return a, nil
 }

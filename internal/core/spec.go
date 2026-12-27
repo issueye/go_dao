@@ -45,6 +45,14 @@ type SpecInstance struct {
 	Ports    []SpecPort        `yaml:"ports,omitempty"`
 	Mounts   []SpecMount       `yaml:"mounts,omitempty"`
 	Start    bool              `yaml:"start,omitempty"`
+	Restart  string            `yaml:"restart,omitempty"`
+	Health   *SpecHealth       `yaml:"healthcheck,omitempty"`
+}
+
+type SpecHealth struct {
+	Command     string `yaml:"command"`
+	IntervalSec int    `yaml:"intervalSec,omitempty"`
+	Retries     int    `yaml:"retries,omitempty"`
 }
 
 type SpecPort struct {
@@ -98,6 +106,13 @@ type SpecApplyResult struct {
 	CreatedInstances []string
 	UpdatedInstances []string
 	StartInstances   []string // instance IDs with start: true
+}
+
+func specHealth(in *SpecHealth) *HealthCheck {
+	if in == nil || in.Command == "" {
+		return nil
+	}
+	return &HealthCheck{Command: in.Command, IntervalSec: in.IntervalSec, Retries: in.Retries}
 }
 
 func specEgress(in []SpecEgress) []EgressRule {
@@ -194,6 +209,7 @@ func ApplySpec(state *State, spec *Spec) (SpecApplyResult, error) {
 				MemoryMB: memory, JIT: si.JIT, NetworkID: netID,
 				Aliases: append([]string(nil), si.Aliases...), Env: env,
 				Egress: specEgress(si.Egress), Ports: ports, Mounts: mounts,
+				RestartPolicy: si.Restart, HealthCheck: specHealth(si.Health),
 				CreatedAt: now,
 			}
 			state.Machines = append(state.Machines, spec2)
@@ -216,6 +232,8 @@ func ApplySpec(state *State, spec *Spec) (SpecApplyResult, error) {
 			m.Egress = specEgress(si.Egress)
 			m.Ports = ports
 			m.Mounts = mounts
+			m.RestartPolicy = si.Restart
+			m.HealthCheck = specHealth(si.Health)
 			result.UpdatedInstances = append(result.UpdatedInstances, si.Name)
 			if si.Start {
 				result.StartInstances = append(result.StartInstances, m.ID)
@@ -242,7 +260,10 @@ func ExportSpec(state *State) (string, error) {
 	for _, m := range state.Machines {
 		si := SpecInstance{
 			Name: m.Name, Image: m.ImageRef, MemoryMB: m.MemoryMB, JIT: m.JIT,
-			Network: netName[m.NetworkID], Aliases: m.Aliases,
+			Network: netName[m.NetworkID], Aliases: m.Aliases, Restart: m.RestartPolicy,
+		}
+		if m.HealthCheck != nil {
+			si.Health = &SpecHealth{Command: m.HealthCheck.Command, IntervalSec: m.HealthCheck.IntervalSec, Retries: m.HealthCheck.Retries}
 		}
 		if len(m.Env) > 0 {
 			si.Env = map[string]string{}

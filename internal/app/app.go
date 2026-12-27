@@ -67,20 +67,22 @@ type app struct {
 	envDraft       string
 	envErr         string
 
-	jobs         map[string]bool
-	dirty        map[string]bool
-	probes       map[string]probeInfo
-	probeErrs    map[string]string
-	terms        map[string]*machineTerminals
-	files        fileBrowserState
-	paletteOpen  bool
-	paletteQuery string
-	paletteIndex int
-	tagFor       string
-	specDraft    string
-	specErr      string
-	tagDraft     string
-	sessionEpoch map[string]int
+	jobs            map[string]bool
+	dirty           map[string]bool
+	probes          map[string]probeInfo
+	probeErrs       map[string]string
+	terms           map[string]*machineTerminals
+	files           fileBrowserState
+	paletteOpen     bool
+	paletteQuery    string
+	paletteIndex    int
+	tagFor          string
+	specDraft       string
+	health          map[string]*healthState
+	intentionalStop map[string]bool
+	specErr         string
+	tagDraft        string
+	sessionEpoch    map[string]int
 
 	createOpen   bool
 	createForm   machineForm
