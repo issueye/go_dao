@@ -7,6 +7,7 @@ require (
 	github.com/goccy/go-linux v0.1.2-0.20261214005452-3d98a3e2f75b
 	github.com/oneo-me/onevra/source v0.2026.19
 	golang.org/x/sys v0.50.0
+	gopkg.in/yaml.v3 v3.0.1
 )
 
 require (

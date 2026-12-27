@@ -77,6 +77,8 @@ type app struct {
 	paletteQuery string
 	paletteIndex int
 	tagFor       string
+	specDraft    string
+	specErr      string
 	tagDraft     string
 	sessionEpoch map[string]int
 

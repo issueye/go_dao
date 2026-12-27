@@ -128,6 +128,8 @@ IP、CIDR 或 ` + "`*`" + `，` + "`ports`" + ` 省略表示所有端口。实�
 | ` + "`vessel_read_file`" + ` | 读取 guest 文本文件（≤128 KiB） |
 | ` + "`vessel_tag_image`" + ` | 给缓存镜像打标签 |
 | ` + "`vessel_prune_images`" + ` | 清理未使用镜像 |
+| ` + "`vessel_apply_spec`" + ` | 应用 vessel.yaml 声明式规格（按名称 upsert） |
+| ` + "`vessel_export_spec`" + ` | 导出当前工作区为 vessel.yaml |
 | ` + "`vessel_pack_runtime`" + ` | 把实例配置与镜像打包成 .vesselpack |
 
 **从源码构建并运行**：

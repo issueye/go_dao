@@ -11,6 +11,10 @@
 
 - 长期路线图（docs/roadmap.md）与发布工程：tag 触发的 Release 工作流、
   打包脚本、发布清单。
+- vessel.yaml 声明式规格：网络与实例按名称 upsert（保留 ID/IP，
+  不删除未声明条目），严格解析；打包页新增「声明式规格」标签
+  （应用/导出/保存），MCP 新增 vessel_apply_spec /
+  vessel_export_spec（共 37 个工具），格式见 docs/spec.md。
 - MCP stdio 传输：`vessel --mcp-stdio` 无头模式在
   stdin/stdout 提供同一套工具，只读模式设置同样生效。
 - MCP 鉴权与只读模式：设置页可开启 Bearer 访问令牌（256 位
