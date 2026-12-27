@@ -3,7 +3,7 @@
 What the `golinux` binaries of go-linux's releases carry that is not
 go-linux's own, under which license, and where its source is. Every
 program built with go-linux carries the same. go-linux's own code is
-MIT licensed ([LICENSE](LICENSE)).
+MIT licensed ([licenses/go-linux-LICENSE.txt](licenses/go-linux-LICENSE.txt)).
 
 ## The kernel
 
@@ -12,9 +12,9 @@ is the Linux kernel and initramfs that
 [unkernel](https://github.com/pithings/unkernel) builds for WebAssembly,
 translated into Go by [wasm2go](https://github.com/goccy/wasm2go). It is
 licensed GPL-2.0-only as a whole: the full text is
-[licenses/unkernel/LICENSE](licenses/unkernel/LICENSE), and unkernel's
+[licenses/unkernel-GPL-2.0.txt](licenses/unkernel-GPL-2.0.txt), and unkernel's
 own notices for what it carries are
-[licenses/unkernel/THIRD-PARTY.md](licenses/unkernel/THIRD-PARTY.md).
+[licenses/unkernel-THIRD-PARTY.md](licenses/unkernel-THIRD-PARTY.md).
 
 It holds:
 
@@ -30,9 +30,9 @@ It holds:
   and **Zig**'s own libc and compiler_rt, which stand in for part of
   musl.
 - **musl** is MIT licensed
-  ([licenses/musl/COPYRIGHT](licenses/musl/COPYRIGHT), musl 1.2.5's; the
+  ([licenses/musl-COPYRIGHT.txt](licenses/musl-COPYRIGHT.txt), musl 1.2.5's; the
   later releases' differ in a contributor's name), and so is **Zig**
-  ([licenses/zig/LICENSE](licenses/zig/LICENSE), Zig 0.16.0's).
+  ([licenses/zig-LICENSE.txt](licenses/zig-LICENSE.txt), Zig 0.16.0's).
 
 Its complete source, at the revisions built:
 
@@ -63,7 +63,7 @@ Its complete source, at the revisions built:
 `internal/zstd` holds source files of the Go standard library, and every
 Go program carries the Go runtime and standard library: they are under
 the Go project's BSD-style license,
-[licenses/go/LICENSE](licenses/go/LICENSE).
+[licenses/go-LICENSE.txt](licenses/go-LICENSE.txt).
 
 ## PTY terminal
 
@@ -83,3 +83,14 @@ no curl. The binary includes curl, OpenSSL, zlib-ng, brotli, zstd, c-ares,
 libidn2, libunistring, libpsl, libssh2, nghttp2, ngtcp2, nghttp3 and an
 embedded CA certificate bundle. Their license notices are in
 `licenses/curl/` next to this file.
+
+## Fonts and skins
+
+Vessel embeds three font families in its binary: Raise Sans, IBM Plex Mono
+and Jost, each under the SIL Open Font License 1.1. Their license texts ship
+in `licenses/raise-sans-OFL.txt`, `licenses/ibm-plex-mono-OFL.txt` and
+`licenses/jost-OFL.txt` next to this file.
+
+The 17 built-in skin packs are unmodified copies of Bowel's built-in packs,
+published under the MIT license declared in each pack. Their notice ships in
+`licenses/bowel-skins-NOTICE.txt` next to this file.

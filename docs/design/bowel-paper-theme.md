@@ -3,9 +3,9 @@
 Vessel 的默认外观取自 [Bowel](https://github.com/21stware/bowel) 的默认皮肤
 **纸墨（paper）**。本文先拆解那套主题，再逐项说明它在 Vessel 里的落点：颜色、
 字体、字号、控件、状态色与终端。通用主题引擎在
-[`theme_skins.go`](../../theme_skins.go)，纸墨的参考令牌与字号常量在
-[`theme_paper.go`](../../theme_paper.go)，自绘部件在 [`widgets.go`](../../widgets.go)，
-契约测试见 [`theme_paper_test.go`](../../theme_paper_test.go)。
+[`theme_skins.go`](../../internal/app/theme_skins.go)，纸墨的参考令牌与字号常量在
+[`theme_paper.go`](../../internal/app/theme_paper.go)，自绘部件在 [`widgets.go`](../../internal/app/widgets.go)，
+契约测试见 [`theme_paper_test.go`](../../internal/app/theme_paper_test.go)。
 
 > 纸墨是 Vessel 的默认，也是通用皮肤引擎的第一个实例。Bowel 另外十六套内置皮肤、
 > 皮肤库卡片页面、固定深色外观与程序化背景氛围见配套文档
@@ -103,7 +103,7 @@ Bowel 的纸墨皮肤 `look.font = sans`，对应它自己的界面字体栈
 `Raise Sans, PingFang SC, system-ui`。Raise Sans 基于 Figtree 与思源系中文字体，覆盖
 Vessel 界面需要的中文与拉丁文；等宽处使用 IBM Plex Mono 的常规、中等、半粗、粗四个
 字重。两族字体都是 SIL Open Font License 1.1，许可证与字体一起放在
-[`resources/fonts/`](../../resources/fonts/)；后来为 The Machine 的大字又加入了
+[`internal/app/resources/fonts/`](../../internal/app/resources/fonts/)；后来为 The Machine 的大字又加入了
 Jost（同一许可证），详见[皮肤文档](bowel-skins.md)。
 
 Vessel 之前依赖系统字体。这里把两族字体随程序嵌入（`fonts.go` 的 `go:embed` 加
@@ -201,7 +201,7 @@ Bowel 深色纸墨的色值：石墨底 `#171615`、
 - **Bowel 的信息架构与页面造型。** 路由总控、地图、节点抽屉、手机/TV 布局都不属于
   Vessel；Vessel 保留自己的页面、导航、对话框与工作流，只改变它们被如何绘制。
 - **Bowel 的装饰图层与动效。** 纸墨本身没有纹理或光晕；其他皮肤的底纹由
-  [`skin_art.go`](../../skin_art.go) 用 MyGo 画笔画成静态、确定的程序化氛围，不是
+  [`skin_art.go`](../../internal/app/skin_art.go) 用 MyGo 画笔画成静态、确定的程序化氛围，不是
   Bowel 纹理/粒子渲染器的逐像素移植。没有引入帧动画、鼠标跟随光效或额外粒子系统；
   保留 MyGo/Onevra 的控件过渡与减弱动态效果支持。
 - **字体按用途携带三族。** Raise Sans 与 IBM Plex Mono 服务纸墨及大多数皮肤，Jost
@@ -211,10 +211,10 @@ Bowel 深色纸墨的色值：石墨底 `#171615`、
 ## 7. 如何验证
 
 ```powershell
-go test -run 'TestPaper|TestUsagePairFormatting' -count=1 -v .   # 纸墨令牌、对比度、偏好、字体
-go test -run 'TestBuiltinSkinPacks|TestSkinTheme|TestSkinGallerySelection' -count=1 -v .   # 皮肤功能
+go test -run 'TestPaper|TestUsagePairFormatting' -count=1 -v ./internal/app   # 纸墨令牌、对比度、偏好、字体
+go test -run 'TestBuiltinSkinPacks|TestSkinTheme|TestSkinGallerySelection' -count=1 -v ./internal/app   # 皮肤功能
 $env:VESSEL_WRITE_PREVIEWS = '1'
-go test -run 'TestEmptyOverviewSmoke|TestOverviewWithMachineSmoke|TestDialogsOpenSmoke|TestVisualPageTour' -count=1 .
+go test -run 'TestEmptyOverviewSmoke|TestOverviewWithMachineSmoke|TestDialogsOpenSmoke|TestVisualPageTour' -count=1 ./internal/app
 go test -count=1 -timeout 10m ./...
 go vet ./...
 go tool mygo vet .

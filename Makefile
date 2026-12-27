@@ -1,0 +1,59 @@
+GO ?= go
+export CGO_ENABLED ?= 0
+
+ifeq ($(OS),Windows_NT)
+EXE := .exe
+else
+EXE :=
+endif
+
+.PHONY: fmt fmt-check vet mygo-vet test check tidy run build build-linux build-windows package-windows package-linux clean
+
+fmt:
+	gofmt -w main.go cmd internal
+
+fmt-check:
+	@files="$$(gofmt -l main.go cmd internal)"; \
+	if [ -n "$$files" ]; then \
+		echo "These files need gofmt:"; \
+		echo "$$files"; \
+		exit 1; \
+	fi
+
+vet:
+	$(GO) vet -p=2 ./...
+
+mygo-vet:
+	$(GO) tool mygo vet .
+
+test:
+	$(GO) test -count=1 -timeout 10m ./...
+
+check: fmt-check vet mygo-vet test
+
+tidy:
+	$(GO) mod tidy
+
+run:
+	$(GO) run .
+
+build:
+	mkdir -p dist
+	$(GO) build -trimpath -ldflags="-s -w" -o dist/vessel$(EXE) .
+
+build-linux:
+	mkdir -p dist
+	GOOS=linux GOARCH=amd64 $(GO) build -trimpath -ldflags="-s -w" -o dist/vessel-linux-amd64 .
+
+build-windows:
+	mkdir -p dist
+	GOOS=windows GOARCH=amd64 $(GO) build -trimpath -ldflags="-s -w" -o dist/vessel-windows-amd64.exe .
+
+package-windows:
+	$(GO) tool mygo build -platform windows/amd64 -skip-installer
+
+package-linux:
+	$(GO) tool mygo build -platform linux/amd64
+
+clean:
+	rm -rf dist

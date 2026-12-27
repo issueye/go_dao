@@ -6,6 +6,11 @@ dist/
 *.exe
 *.test
 *.log
+/vessel
+/vessel-linux-amd64
+/vessel-windows-amd64
+coverage.out
+coverage.html
 examples/http-server/vessel-http-server
 
 # Locally staged images copied into release packages by mygo build

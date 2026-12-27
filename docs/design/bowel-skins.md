@@ -46,9 +46,9 @@ Bowel 自己「内置的在上、下载的在下」的分层对应，Vessel 当�
 
 ## 2. 一套皮肤由什么决定
 
-`resources/skins/<id>/skin.json` 是 Bowel 内置皮肤包的原样副本（各包声明 MIT，
-详见 [`resources/skins/NOTICE.txt`](../../resources/skins/NOTICE.txt)）。Vessel 在编译时用
-`go:embed` 嵌入，启动时解析成 [`theme_skins.go`](../../theme_skins.go) 里的 `skinDef`：
+`internal/app/resources/skins/<id>/skin.json` 是 Bowel 内置皮肤包的原样副本（各包声明 MIT，
+详见 [`internal/app/resources/skins/NOTICE.txt`](../../internal/app/resources/skins/NOTICE.txt)）。Vessel 在编译时用
+`go:embed` 嵌入，启动时解析成 [`theme_skins.go`](../../internal/app/theme_skins.go) 里的 `skinDef`：
 
 - **两套或一套调色板**：`paper`/`paper2`/`card`/`sheet` 四层纸面，`ink`/`ink2`/`mute`/`faint`
   四级墨，`hair`/`hair2`/`hover` 半透明线与悬停，`signal`/`good`/`warn` 状态色，
@@ -80,7 +80,7 @@ Bowel 自己「内置的在上、下载的在下」的分层对应，Vessel 当�
 | `Radius` | `7 × look.round`：报刊约 2.1 的利落小角，纸墨 7，樱 11.2，等宽终端皮肤为 0 直角 |
 | `Font` | `look.font` 对应的字体栈：Raise Sans、IBM Plex Mono、Jost、Georgia/Songti、系统圆体等 |
 
-`skinInkOn`（[`theme_skins.go`](../../theme_skins.go)）移植了 Bowel 的取墨算法：在填充色
+`skinInkOn`（[`theme_skins.go`](../../internal/app/theme_skins.go)）移植了 Bowel 的取墨算法：在填充色
 上比较黑白对比度；亮底用带一点色相的近白或该色相的深色；深底让文本保持 4.5:1 以上，
 一般目标 7:1。因此霓虹的品红按钮是深墨字，报刊的朱红按钮是暖白字，极光的薄荷绿按钮是
 深绿字，而不是统一写死黑白。测试
@@ -91,7 +91,7 @@ Bowel 自己「内置的在上、下载的在下」的分层对应，Vessel 当�
 
 ### 3.1 字体
 
-[`fonts.go`](../../fonts.go) 现在内嵌三族 SIL OFL 1.1 字体：
+[`fonts.go`](../../internal/app/fonts.go) 现在内嵌三族 SIL OFL 1.1 字体：
 
 - **Raise Sans**：纸墨、报刊、霓虹、蓝图、樱、山水、青瓷、敦煌、暮色、极光、黑曜、
   孔版、圣诞等 `sans` 皮肤的正文与大字基础，含中文字形。
@@ -115,7 +115,7 @@ MyGo 的字体回退显示；没有的系统字体自然落到 Raise Sans。这�
 ## 4. 背景氛围
 
 Bowel 把许多皮肤的底纹写成绘制层、图片或粒子；Vessel 不复刻它的图层渲染器，而是在
-[`skin_art.go`](../../skin_art.go) 用 MyGo 画笔为每套皮肤画一套**程序化氛围**，既用于
+[`skin_art.go`](../../internal/app/skin_art.go) 用 MyGo 画笔为每套皮肤画一套**程序化氛围**，既用于
 皮肤库缩略图，也真正铺在工作区背后（`app.content` 的 `paintSkinAtmosphere`）：
 
 | 皮肤 | 工作区与卡片里画出的质感 |
@@ -162,19 +162,19 @@ Bowel 把许多皮肤的底纹写成绘制层、图片或粒子；Vessel 不复�
 - **状态**：[`internal/core/types.go`](../../internal/core/types.go) 的 `State` 新增
   `Skin string`（JSON `skin`），新工作区默认 `"paper"`；`NormalizeState` 把旧工作区缺失
   的字段或未知标识归一为 `paper`。无需提升 `StateVersion`，旧 `state.json` 可直接读取。
-- **切换**：[`theme_active.go`](../../theme_active.go) 的 `setSkin(id)` 写入状态、保存、
+- **切换**：[`theme_active.go`](../../internal/app/theme_active.go) 的 `setSkin(id)` 写入状态、保存、
   同步原生窗口明暗并立即重画。`app.themeForFrame` 是 Shell 的 `Theme` 回调；
   `app.applyTheme` 给无头测试共用同一逻辑。固定深色皮肤会通过 `effectiveAppearance`
   把原生窗口的 `mygo.Theme.SetSource` 一并设为 `dark`，切回双外观皮肤则恢复用户偏好。
-- **绘制**：[`widgets.go`](../../widgets.go) 的 `paperButton`、`iconTile`、`statCard`、
+- **绘制**：[`widgets.go`](../../internal/app/widgets.go) 的 `paperButton`、`iconTile`、`statCard`、
   `notice`、`emptyState`、`usageStrip` 等都读 `c.Theme()`；有光晕的皮肤给大字加
   `TextShadow`、给主按钮加 `Shadow`。终端
-  [`views_terminal.go`](../../views_terminal.go) 的 `currentTerminalColors()` 取当前皮肤
+  [`views_terminal.go`](../../internal/app/views_terminal.go) 的 `currentTerminalColors()` 取当前皮肤
   的深色调色板：纸墨仍是石墨配青柠，霓虹变成深紫配品红，荧光屏是绿色显像管，报刊取
   深棕纸与可读的暖红光标。终端在浅色工作区里也保持深色。
-- **画廊**：[`views_skins.go`](../../views_skins.go) 的 `viewAppearance` 与 `skinCard`。
-  [`skin_art.go`](../../skin_art.go) 同时供给预览与主界面背景。
-- **侧栏**：[`sidebar.go`](../../sidebar.go) 在「系统」下增加「外观」项；`views.go`
+- **画廊**：[`views_skins.go`](../../internal/app/views_skins.go) 的 `viewAppearance` 与 `skinCard`。
+  [`skin_art.go`](../../internal/app/skin_art.go) 同时供给预览与主界面背景。
+- **侧栏**：[`sidebar.go`](../../internal/app/sidebar.go) 在「系统」下增加「外观」项；`views.go`
   分发 `pageAppearance`。
 
 ![主界面示意 · 暮色](<../screenshots/skins/dusk.png>)
@@ -182,11 +182,11 @@ Bowel 把许多皮肤的底纹写成绘制层、图片或粒子；Vessel 不复�
 ## 7. 验证
 
 ```powershell
-go test -run 'TestBuiltinSkinPacks|TestSkinThemesReadableOnTheirOwnPaper|TestSkinThemeLookTokens' -count=1 -v .
-go test -run 'TestSkinSelectionPersistsAndDrivesNativeAppearance|TestSkinGallerySelection|TestTerminalFollowsSkin' -count=1 -v .
+go test -run 'TestBuiltinSkinPacks|TestSkinThemesReadableOnTheirOwnPaper|TestSkinThemeLookTokens' -count=1 -v ./internal/app
+go test -run 'TestSkinSelectionPersistsAndDrivesNativeAppearance|TestSkinGallerySelection|TestTerminalFollowsSkin' -count=1 -v ./internal/app
 go test -run 'TestSkinDefaultsAndNormalization|TestSkinPersistsInWorkspace' -count=1 -v ./internal/core
 $env:VESSEL_WRITE_PREVIEWS = '1'
-go test -run 'TestSkinGallerySelection|TestSkinCatalogPreviews' -count=1 .
+go test -run 'TestSkinGallerySelection|TestSkinCatalogPreviews' -count=1 ./internal/app
 go test -count=1 -timeout 10m ./...
 ```
 

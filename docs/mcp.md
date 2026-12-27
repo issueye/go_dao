@@ -313,15 +313,15 @@ curl.exe -s http://127.0.0.1:47821/mcp -H "Content-Type: application/json" `
 
 - `internal/mcp/`：独立于 UI 的 JSON-RPC 2.0/MCP 分发与 Streamable HTTP 处理器、Origin/Host
   校验、工具错误封装、取消与协议测试，无第三方 MCP SDK 依赖。
-- `mcp_service.go`：应用生命周期中的监听、停止、状态与设置保存。
-- `mcp_backend.go`、`mcp_tools.go`、`mcp_lifecycle.go`、`mcp_config_tools.go`、
+- `internal/app/mcp_service.go`：应用生命周期中的监听、停止、状态与设置保存。
+- `internal/app/mcp_backend.go`、`mcp_tools.go`、`mcp_lifecycle.go`、`mcp_config_tools.go`、
   `mcp_package_tools.go`：通过 UI 线程同步派发读写工作区状态，耗时操作在请求 goroutine
-  调用运行引擎；`mcp_guide.go` 提供初始化说明与 `vessel://guide` 资源。
-- `mcp_service_test.go`：真实 loopback HTTP 端点测试，包括所有工具注册、工作区配置 CRUD、
+  调用运行引擎；`internal/app/mcp_guide.go` 提供初始化说明与 `vessel://guide` 资源。
+- `internal/app/mcp_service_test.go`：真实 loopback HTTP 端点测试，包括所有工具注册、工作区配置 CRUD、
   真实 go-linux 实例的创建/exec/端口/映射/快照/打包/重启/启停、真实 Vesselfile 构建与
   从构建启动，以及设置页的启停、非法端口和端口占用回滚。
 
 ```powershell
 go test -count=1 ./internal/mcp ./internal/core
-go test -count=1 -run 'TestMCP' -v .
+go test -count=1 -run 'TestMCP' -v ./internal/app
 ```
