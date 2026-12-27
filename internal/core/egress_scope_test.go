@@ -75,6 +75,14 @@ func TestManagerAppliesNetworkWideRulesToItsMembers(t *testing.T) {
 		t.Fatalf("deny did not block name resolution: exit=%d stdout=%q stderr=%q", res.ExitCode, res.Stdout, res.Stderr)
 	}
 
+	hits := m.EgressHits(spec.ID)
+	if hits["global-deny"] == 0 {
+		t.Fatalf("deny rule hits = %v, want > 0", hits)
+	}
+	if hits["instance-allow"] != 0 {
+		t.Fatalf("allow rule hits = %v, want 0 (deny decided)", hits)
+	}
+
 	m.mu.Lock()
 	stored := m.networkEgress[DefaultNetworkID]
 	m.mu.Unlock()

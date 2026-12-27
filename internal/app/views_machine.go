@@ -507,7 +507,7 @@ func (a *app) machineEgressPanel(c *ui.Context, m *core.MachineSpec, st core.Run
 			components.Text(c, fmt.Sprintf("网络总规则 · %s", network.Name)).
 				FontSize(paperPx(t, paperTextMeta)).FontWeight(600).TextColor(t.TextMuted)
 			for _, r := range network.Egress {
-				a.egressRuleRow(c, r, nil)
+				a.egressRuleRow(c, r, a.engine.EgressHits(m.ID), nil)
 			}
 			ui.Divider(c)
 			components.Text(c, fmt.Sprintf("实例规则 · %d", len(m.Egress))).
@@ -531,12 +531,12 @@ func (a *app) machineEgressPanel(c *ui.Context, m *core.MachineSpec, st core.Run
 		rules := append([]core.EgressRule(nil), m.Egress...)
 		for _, r := range rules {
 			rule := r
-			a.egressRuleRow(c, rule, func() { a.removeRule(m.ID, rule.ID) })
+			a.egressRuleRow(c, rule, a.engine.EgressHits(m.ID), func() { a.removeRule(m.ID, rule.ID) })
 		}
 	})
 }
 
-func (a *app) egressRuleRow(c *ui.Context, r core.EgressRule, onDelete func()) {
+func (a *app) egressRuleRow(c *ui.Context, r core.EgressRule, hits map[string]uint64, onDelete func()) {
 	t := c.Theme()
 	tone := components.BadgeSuccess
 	label := "允许"
@@ -551,6 +551,9 @@ func (a *app) egressRuleRow(c *ui.Context, r core.EgressRule, onDelete func()) {
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
 			components.Text(c, r.Host).Font(paperMono).FontSize(paperPx(t, paperTextBody)).FontWeight(600).SingleLine()
 			detail := "端口 " + core.FormatPorts(r.Ports)
+			if hits != nil {
+				detail += " · 命中 " + itoa(int(hits[r.ID])) + " 次"
+			}
 			if r.AllowPrivate && r.Effect == "allow" {
 				detail += " · 允许私网地址"
 			}

@@ -106,6 +106,10 @@ MySQL 等会切换到专用用户、再对数据目录文件执行 `chmod` 的�
   以 eth0 /32 别名呈现；成员别名存入 member（原从 config 读取）。
   上游只有单个 Join。
 
+- `net.AllowPolicy.Hits()` / `DenyPolicy.Hits()`：规则决定裁决
+  （名称解析或连接）的次数，链式副本共享计数；netrule.Rule 新增
+  OnHit 回调。上游无命中统计。
+
 ## 验证
 
 在本目录运行：

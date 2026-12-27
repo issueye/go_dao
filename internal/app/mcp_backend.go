@@ -65,14 +65,19 @@ type mcpEgressView struct {
 	Host         string `json:"host"`
 	Ports        []int  `json:"ports"`
 	AllowPrivate bool   `json:"allow_private"`
+	Hits         uint64 `json:"hits"`
 }
 
 func egressView(rules []core.EgressRule) []mcpEgressView {
+	return egressViewHits(rules, nil)
+}
+
+func egressViewHits(rules []core.EgressRule, hits map[string]uint64) []mcpEgressView {
 	out := make([]mcpEgressView, 0, len(rules))
 	for _, r := range rules {
 		ports := append([]int{}, r.Ports...)
 		out = append(out, mcpEgressView{
-			ID: r.ID, Effect: r.Effect, Host: r.Host, Ports: ports, AllowPrivate: r.AllowPrivate,
+			ID: r.ID, Effect: r.Effect, Host: r.Host, Ports: ports, AllowPrivate: r.AllowPrivate, Hits: hits[r.ID],
 		})
 	}
 	return out
@@ -247,7 +252,7 @@ func (a *app) instanceViewOnUI(m *core.MachineSpec) mcpInstanceView {
 		ID: m.ID, Name: m.Name, Image: m.ImageText(), ImageRef: m.ImageRef, ImageFile: m.ImageFile,
 		ImageLabel: m.ImageLabel, MemoryMB: m.MemoryMB, JIT: mcpJITLabel(m.JIT), NetworkID: m.NetworkID,
 		IPAddress: m.IPAddress, Aliases: append([]string{}, m.Aliases...), Env: append([]string{}, m.Env...),
-		Egress: egressView(m.Egress), EffectiveEgress: egressView(a.effectiveEgress(m)),
+		Egress: egressViewHits(m.Egress, a.engine.EgressHits(m.ID)), EffectiveEgress: egressViewHits(a.effectiveEgress(m), a.engine.EgressHits(m.ID)),
 		Ports: make([]mcpPortView, 0, len(m.Ports)), Mounts: make([]mcpMountView, 0, len(m.Mounts)),
 		CreatedAt: m.CreatedAt, Running: st.Running, Busy: a.machineBusy(m.ID),
 		RestartRequired: st.Running && a.dirty[m.ID], Runtime: runtime,

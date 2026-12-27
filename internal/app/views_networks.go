@@ -197,7 +197,7 @@ func (a *app) networkEgressPanel(c *ui.Context, n *core.NetworkSpec) {
 		rules := append([]core.EgressRule(nil), n.Egress...)
 		for _, r := range rules {
 			rule := r
-			a.egressRuleRow(c, rule, func() { a.removeNetworkRule(n.ID, rule.ID) })
+			a.egressRuleRow(c, rule, a.networkEgressHits(n.ID), func() { a.removeNetworkRule(n.ID, rule.ID) })
 		}
 		running, pending := 0, 0
 		for i := range a.state.Machines {
@@ -281,4 +281,22 @@ func (a *app) openCreateDialogForNetwork(networkID string) {
 		a.createForm.NetworkID = networkID
 	}
 	a.refresh()
+}
+
+// networkEgressHits sums a network rule's hits across running members.
+func (a *app) networkEgressHits(networkID string) map[string]uint64 {
+	var out map[string]uint64
+	for i := range a.state.Machines {
+		m := &a.state.Machines[i]
+		if !m.InNetwork(networkID) {
+			continue
+		}
+		for id, n := range a.engine.EgressHits(m.ID) {
+			if out == nil {
+				out = map[string]uint64{}
+			}
+			out[id] += n
+		}
+	}
+	return out
 }

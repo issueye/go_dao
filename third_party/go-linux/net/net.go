@@ -15,6 +15,7 @@ package net
 import (
 	"net/netip"
 	"slices"
+	"sync/atomic"
 
 	"github.com/goccy/go-linux/internal/netrule"
 )
@@ -40,6 +41,7 @@ type AllowPolicy struct {
 	host           string
 	ports          []int
 	allowPrivateIP bool
+	hits           *atomic.Uint64
 }
 
 // DenyPolicy is an immutable deny rule: it blocks one host pattern
@@ -48,17 +50,18 @@ type AllowPolicy struct {
 type DenyPolicy struct {
 	host  string
 	ports []int
+	hits  *atomic.Uint64
 }
 
 // Allow returns an allow rule for one host pattern.
-func Allow(host string) *AllowPolicy { return &AllowPolicy{host: host} }
+func Allow(host string) *AllowPolicy { return &AllowPolicy{host: host, hits: &atomic.Uint64{}} }
 
 // AllowAll returns an allow rule that matches every name and address.
 // Private addresses still need AllowPrivateIP.
-func AllowAll() *AllowPolicy { return &AllowPolicy{host: "*"} }
+func AllowAll() *AllowPolicy { return &AllowPolicy{host: "*", hits: &atomic.Uint64{}} }
 
 // Deny returns a deny rule for one host pattern.
-func Deny(host string) *DenyPolicy { return &DenyPolicy{host: host} }
+func Deny(host string) *DenyPolicy { return &DenyPolicy{host: host, hits: &atomic.Uint64{}} }
 
 // Port restricts the rule to the given ports (default: any port).
 func (a *AllowPolicy) Port(ports ...int) *AllowPolicy {
@@ -87,6 +90,24 @@ func (d *DenyPolicy) Port(ports ...int) *DenyPolicy {
 	return &c
 }
 
+// Hits reports how often this rule has decided a verdict (a name
+// resolution or a connection) since it was built. Chained copies
+// share the counter.
+func (a *AllowPolicy) Hits() uint64 {
+	if a == nil || a.hits == nil {
+		return 0
+	}
+	return a.hits.Load()
+}
+
+// Hits reports how often this rule has decided a verdict.
+func (d *DenyPolicy) Hits() uint64 {
+	if d == nil || d.hits == nil {
+		return 0
+	}
+	return d.hits.Load()
+}
+
 // Destination is what the guest tries to reach: what a Permit function
 // is asked about, and what a Connect function connects to.
 type Destination struct {
@@ -111,11 +132,13 @@ func init() {
 		switch p := policy.(type) {
 		case *AllowPolicy:
 			if p != nil {
-				return netrule.Rule{Host: p.host, Ports: slices.Clone(p.ports), AllowPrivateIP: p.allowPrivateIP}, true
+				return netrule.Rule{Host: p.host, Ports: slices.Clone(p.ports), AllowPrivateIP: p.allowPrivateIP,
+					OnHit: func() { p.hits.Add(1) }}, true
 			}
 		case *DenyPolicy:
 			if p != nil {
-				return netrule.Rule{Host: p.host, Ports: slices.Clone(p.ports)}, true
+				return netrule.Rule{Host: p.host, Ports: slices.Clone(p.ports),
+					OnHit: func() { p.hits.Add(1) }}, true
 			}
 		}
 		return netrule.Rule{}, false

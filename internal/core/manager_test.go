@@ -245,7 +245,7 @@ func TestImportRejectsUnknownPack(t *testing.T) {
 }
 
 func TestBuildEgressShapes(t *testing.T) {
-	allow, deny := buildEgress([]EgressRule{
+	allow, deny, _ := buildEgress([]EgressRule{
 		{Effect: "allow", Host: "example.com", Ports: []int{80, 443}, AllowPrivate: true},
 		{Effect: "allow", Host: "*"},
 		{Effect: "deny", Host: "bad.example", Ports: []int{25}},

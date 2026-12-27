@@ -14,6 +14,9 @@ type Rule struct {
 	Host           string
 	Ports          []int
 	AllowPrivateIP bool
+	// OnHit, when set, is called each time this rule decides a
+	// verdict (a name resolution or a connection).
+	OnHit func()
 }
 
 // RuleOf is set by package net when it is initialized: the Rule of an
@@ -89,6 +92,7 @@ func (p pattern) matches(names []string, addr netip.Addr) bool {
 }
 
 type rule struct {
+	onHit          func()
 	pattern        pattern
 	ports          []int
 	allowPrivateIP bool
@@ -140,6 +144,7 @@ func Compile(allow, deny []Rule) (*Access, error) {
 			return nil, err
 		}
 		r.allowPrivateIP = p.AllowPrivateIP
+		r.onHit = p.OnHit
 		a.allow = append(a.allow, r)
 	}
 	for _, p := range deny {
@@ -147,6 +152,7 @@ func Compile(allow, deny []Rule) (*Access, error) {
 		if err != nil {
 			return nil, err
 		}
+		r.onHit = p.OnHit
 		a.deny = append(a.deny, r)
 	}
 	return a, nil
@@ -173,6 +179,12 @@ func CompilePolicies[A, D any](allow []A, deny []D) (*Access, error) {
 	return Compile(allowRules, denyRules)
 }
 
+func hit(r rule) {
+	if r.onHit != nil {
+		r.onHit()
+	}
+}
+
 // DeniesAll reports whether nothing is permitted: there is no allow
 // rule.
 func (a *Access) DeniesAll() bool { return len(a.allow) == 0 }
@@ -186,11 +198,15 @@ func (a *Access) NameVerdict(name string) Verdict {
 	name = normalize(name)
 	for _, r := range a.deny {
 		if len(r.ports) == 0 && r.pattern.matchesName(name) {
+			hit(r)
 			return Denied
 		}
 	}
-	if slices.ContainsFunc(a.allow, func(r rule) bool { return r.pattern.matchesName(name) }) {
-		return Allowed
+	for _, r := range a.allow {
+		if r.pattern.matchesName(name) {
+			hit(r)
+			return Allowed
+		}
 	}
 	return Unmatched
 }
@@ -212,14 +228,16 @@ func (a *Access) AddrVerdict(names []string, addr netip.AddrPort) Verdict {
 	names = normalized
 	for _, r := range a.deny {
 		if r.matchesPort(addr.Port()) && r.pattern.matches(names, ip) {
+			hit(r)
 			return Denied
 		}
 	}
 	private := IsPrivate(ip)
-	if slices.ContainsFunc(a.allow, func(r rule) bool {
-		return r.matchesPort(addr.Port()) && r.pattern.matches(names, ip) && (!private || r.allowPrivateIP)
-	}) {
-		return Allowed
+	for _, r := range a.allow {
+		if r.matchesPort(addr.Port()) && r.pattern.matches(names, ip) && (!private || r.allowPrivateIP) {
+			hit(r)
+			return Allowed
+		}
 	}
 	return Unmatched
 }

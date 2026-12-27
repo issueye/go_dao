@@ -59,6 +59,7 @@ type instance struct {
 	hostDirs     []*golinux.HostDir
 	workload     *startupWorkload
 	usage        *usageTracker
+	egressHits   map[string]func() uint64
 }
 
 type livePort struct {
@@ -182,7 +183,7 @@ func (m *Manager) start(ctx context.Context, spec MachineSpec, snap *golinux.Sna
 	if err := validateEgressList(effective); err != nil {
 		return RuntimeStatus{}, fmt.Errorf("网络总出站规则无效: %w", err)
 	}
-	allow, deny := buildEgress(effective)
+	allow, deny, egressHits := buildEgress(effective)
 
 	var image golinux.Image
 	var release func() error
@@ -276,6 +277,7 @@ func (m *Manager) start(ctx context.Context, spec MachineSpec, snap *golinux.Sna
 		networkIDs:   specNetworkIDs(spec),
 		name:         spec.Name,
 		hostDirs:     hostDirs,
+		egressHits:   egressHits,
 	}
 
 	for _, ps := range spec.Ports {
@@ -501,8 +503,25 @@ func (m *Manager) effectiveEgressAll(spec MachineSpec) []EgressRule {
 	return EffectiveEgress(networkRules, spec.Egress)
 }
 
+// EgressHits returns per-rule hit counts for a running instance,
+// keyed by rule ID. Nil when the instance is not running.
+func (m *Manager) EgressHits(id string) map[string]uint64 {
+	m.mu.Lock()
+	ins := m.live[id]
+	m.mu.Unlock()
+	if ins == nil || len(ins.egressHits) == 0 {
+		return nil
+	}
+	out := make(map[string]uint64, len(ins.egressHits))
+	for ruleID, hits := range ins.egressHits {
+		out[ruleID] = hits()
+	}
+	return out
+}
+
 // buildEgress turns Vessel's serialisable rules into go-linux policies.
-func buildEgress(rules []EgressRule) ([]*golinuxnet.AllowPolicy, []*golinuxnet.DenyPolicy) {
+func buildEgress(rules []EgressRule) ([]*golinuxnet.AllowPolicy, []*golinuxnet.DenyPolicy, map[string]func() uint64) {
+	hits := map[string]func() uint64{}
 	var allow []*golinuxnet.AllowPolicy
 	var deny []*golinuxnet.DenyPolicy
 	for _, r := range rules {
@@ -516,6 +535,9 @@ func buildEgress(rules []EgressRule) ([]*golinuxnet.AllowPolicy, []*golinuxnet.D
 				d = d.Port(r.Ports...)
 			}
 			deny = append(deny, d)
+			if r.ID != "" {
+				hits[r.ID] = d.Hits
+			}
 			continue
 		}
 		var a *golinuxnet.AllowPolicy
@@ -531,8 +553,11 @@ func buildEgress(rules []EgressRule) ([]*golinuxnet.AllowPolicy, []*golinuxnet.D
 			a = a.AllowPrivateIP()
 		}
 		allow = append(allow, a)
+		if r.ID != "" {
+			hits[r.ID] = a.Hits
+		}
 	}
-	return allow, deny
+	return allow, deny, hits
 }
 
 func (m *Manager) networkFor(id string) *golinux.Network {
