@@ -84,7 +84,7 @@ func (a *app) viewMachine(c *ui.Context) {
 			}
 		})
 
-		components.Tabs(c, &a.machineTab, components.TabsUnderline, "概览", "连接终端", "网络", "文件夹", "环境变量", "打包")
+		components.Tabs(c, &a.machineTab, components.TabsUnderline, "概览", "连接终端", "网络", "文件夹", "环境变量", "打包", "文件")
 		if a.machineTab == machineTabTerminal {
 			a.tryAutoConnectTerminal(m.ID)
 		}
@@ -101,6 +101,8 @@ func (a *app) viewMachine(c *ui.Context) {
 			a.machineScrollTab(c, func() { a.machineEnvTab(c, m, st) })
 		case machineTabPackages:
 			a.machineScrollTab(c, func() { a.machinePackagingTab(c, m, st) })
+		case machineTabFiles:
+			a.machineScrollTab(c, func() { a.machineFilesTab(c, m, st) })
 		default:
 			a.machineTab = machineTabOverview
 			a.machineScrollTab(c, func() { a.machineOverviewTab(c, m, st) })

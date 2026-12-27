@@ -11,6 +11,9 @@
 
 - 长期路线图（docs/roadmap.md）与发布工程：tag 触发的 Release 工作流、
   打包脚本、发布清单。
+- 文件浏览器：实例详情新增「文件」标签，浏览 guest 目录、预览
+  文本（128 KiB 截断）、下载到产物目录、上传本地文件、删除；
+  MCP 新增 vessel_list_files / vessel_read_file（共 33 个工具）。
 - 多终端标签页：每台实例最多 8 个独立 PTY shell 标签，可新建、
   切换、关闭；首个标签仍可附着镜像启动命令，其余标签为独立 shell。
 - 本地镜像导入：打包页与 MCP vessel_import_image 可导入 docker

@@ -236,6 +236,7 @@ func TestMCPServiceProtocolAndWorkspaceTools(t *testing.T) {
 		"vessel_pull_image", "vessel_remove_image", "vessel_snapshot_instance",
 		"vessel_pack_runtime", "vessel_export_image", "vessel_build_image",
 		"vessel_clone_instance", "vessel_restore_snapshot", "vessel_import_image",
+		"vessel_list_files", "vessel_read_file",
 	}
 	if len(listed.Tools) != len(expectedTools) {
 		t.Fatalf("tools/list returned %d tools, want %d", len(listed.Tools), len(expectedTools))

@@ -36,6 +36,7 @@ const (
 	KindImage    = "image"
 	KindSnapshot = "snapshot"
 	KindRuntime  = "runtime"
+	KindFile     = "file"
 )
 
 // State is everything Vessel remembers between launches. Live machine

@@ -32,6 +32,7 @@ const (
 	machineTabFolders
 	machineTabEnv
 	machineTabPackages
+	machineTabFiles
 )
 
 // app owns all view state. It is touched only on the UI thread, except for
@@ -71,6 +72,7 @@ type app struct {
 	probes       map[string]probeInfo
 	probeErrs    map[string]string
 	terms        map[string]*machineTerminals
+	files        fileBrowserState
 	sessionEpoch map[string]int
 
 	createOpen   bool
