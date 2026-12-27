@@ -77,6 +77,7 @@ go run .
   state.json          # 实例、网络、产物、动态、外观
   images/             # 转换后的 OCI 镜像缓存；导入包的 image.img 也在这里
   artifacts/          # .img / .snap / .vesselpack
+  logs/               # vessel.log（自动轮转）与 crash-*.txt 崩溃报告
 ```
 
 ### 构建与打包

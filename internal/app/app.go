@@ -1,6 +1,9 @@
 package app
 
 import (
+	"fmt"
+	"log"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -37,6 +40,9 @@ type app struct {
 	state  core.State
 	store  *core.Store
 	engine *core.Manager
+
+	workspaceDir string
+	logPath      string
 
 	win        *mygo.Window
 	goAsync    func(func())
@@ -233,7 +239,16 @@ func (a *app) job(key string, work func() (any, error), done func(any, error)) b
 		post = func(fn func()) { fn() }
 	}
 	run(func() {
-		v, err := work()
+		v, err := func() (v any, err error) {
+			defer func() {
+				if r := recover(); r != nil {
+					err = fmt.Errorf("后台任务 %s 异常: %v", key, r)
+					log.Printf("Vessel: %v", err)
+					a.writeCrashReport(r)
+				}
+			}()
+			return work()
+		}()
 		post(func() {
 			delete(a.jobs, key)
 			done(v, err)
@@ -350,4 +365,15 @@ func itoa(v int) string {
 		b[i] = '-'
 	}
 	return string(b[i:])
+}
+
+// writeCrashReport records a recovered panic in the workspace logs. It is
+// best-effort: diagnostics must never take the app down with them.
+func (a *app) writeCrashReport(recovered any) {
+	if a == nil || a.workspaceDir == "" {
+		return
+	}
+	if path, err := core.WriteCrashReport(a.workspaceDir, recovered, debug.Stack()); err == nil {
+		log.Printf("Vessel: 崩溃报告已写入 %s", path)
+	}
 }

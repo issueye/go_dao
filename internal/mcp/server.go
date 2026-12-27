@@ -13,6 +13,7 @@ import (
 	"log"
 	"strings"
 	"sync"
+	"time"
 )
 
 const (
@@ -475,7 +476,15 @@ func (s *Server) callTool(ctx context.Context, id json.RawMessage, params json.R
 		s.mu.Unlock()
 	}()
 
+	started := time.Now()
 	value, err := invokeSafely(callCtx, tool.Handler, args)
+	// Audit log: tool name, duration and outcome only. Arguments may carry
+	// commands, paths or environment values and are never logged.
+	if err != nil {
+		log.Printf("mcp: tool %s failed in %s: %v", tool.Name, time.Since(started).Round(time.Millisecond), err)
+	} else {
+		log.Printf("mcp: tool %s ok in %s", tool.Name, time.Since(started).Round(time.Millisecond))
+	}
 	if callCtx.Err() != nil && errors.Is(callCtx.Err(), context.Canceled) {
 		return nil, &rpcError{Code: codeRequestCancelled, Message: "请求已取消", Data: map[string]any{"requestId": json.RawMessage(id)}}
 	}

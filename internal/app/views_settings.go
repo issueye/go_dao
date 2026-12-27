@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -158,13 +159,34 @@ func (a *app) viewSettings(c *ui.Context) {
 			})
 		})
 
+		diag := panel(c)
+		diag.Children(func() {
+			sectionHeading(c, "日志与诊断", "运行日志保存在工作区的 logs 目录并自动轮转；崩溃时会在同一目录生成报告。诊断包只包含日志、崩溃报告与数量摘要，不包含状态文件、环境变量或客户机数据，家目录路径会被脱敏。", nil)
+			if a.logPath != "" {
+				a.settingsPathRow(c, "运行日志", a.logPath)
+			}
+			if crash := core.LatestCrashReport(a.workspaceDir); crash != "" {
+				a.settingsPathRow(c, "最近崩溃报告", crash)
+			}
+			ui.Row(c).Gap(t.Space(2)).Children(func() {
+				openLogs := a.secondaryButton(c, "打开日志目录", lucide.FolderOpen())
+				if openLogs.Clicked() {
+					a.openLocalPath(core.LogDir(a.workspaceDir))
+				}
+				export := paperButton(c, "导出诊断包", lucide.Package(), components.ButtonGhost)
+				if export.Clicked() {
+					a.exportDiagnostics()
+				}
+			})
+		})
+
 		enginePanel := panel(c)
 		enginePanel.Children(func() {
 			sectionHeading(c, "运行时与组件", "", nil)
 			ui.Column(c).FillWidth().Gap(t.Space(2)).Children(func() {
 				keyValueRow(c, "Vessel", core.AppName+" "+core.AppVersion, false)
 				keyValueRow(c, "go-linux", "v0.1.2-preview · 2026-12-14", true)
-				keyValueRow(c, "MyGo", "v0.10.0", true)
+				keyValueRow(c, "MyGo", "v0.11.1", true)
 				keyValueRow(c, "Onevra", "v0.2026.19", true)
 				keyValueRow(c, "Go 工具链", runtime.Version(), true)
 				keyValueRow(c, "宿主平台", runtime.GOOS+"/"+runtime.GOARCH, true)
@@ -243,4 +265,23 @@ func (a *app) openThirdPartyNotice() {
 		return
 	}
 	a.openLocalPath(filepath.Join(dir, "THIRD-PARTY.md"))
+}
+
+// exportDiagnostics writes a redacted diagnostic bundle into the artifacts
+// directory and reveals it, so it can be attached to a bug report.
+func (a *app) exportDiagnostics() {
+	name := "diagnostics-" + time.Now().Format("20060102-150405") + ".zip"
+	out := filepath.Join(a.engine.Options().ArtifactsDir, name)
+	summary := core.DiagnosticSummary{
+		Machines:  len(a.state.Machines),
+		Networks:  len(a.state.Networks),
+		Artifacts: len(a.state.Artifacts),
+		Running:   a.runningCount(),
+	}
+	if err := core.ExportDiagnosticBundle(a.workspaceDir, out, summary); err != nil {
+		a.toast(components.ToastError, "导出诊断包失败", shortErr(err, 180))
+		return
+	}
+	a.toast(components.ToastSuccess, "诊断包已导出", out)
+	a.openLocalPath(a.engine.Options().ArtifactsDir)
 }

@@ -18,6 +18,15 @@ var runningApp *app
 
 // Run starts the Vessel desktop application and blocks until it exits.
 func Run() {
+	defer func() {
+		if r := recover(); r != nil {
+			if runningApp != nil {
+				runningApp.writeCrashReport(r)
+			}
+			log.Printf("Vessel: 崩溃: %v", r)
+			panic(r)
+		}
+	}()
 	// Closing the window hides it to the tray. A second launch forwards to
 	// this instance, which brings its window back, instead of starting a
 	// second copy against the same workspace.
@@ -78,6 +87,11 @@ func bootstrap() (*app, error) {
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return nil, fmt.Errorf("无法创建工作区目录: %w", err)
 	}
+	logPath, _, logErr := core.SetupFileLogging(dataDir)
+	if logErr != nil {
+		log.Printf("Vessel: 无法启用文件日志: %v", logErr)
+	}
+	log.Printf("Vessel %s 启动（工作区 %s）", core.AppVersion, dataDir)
 
 	store := core.NewStore(filepath.Join(dataDir, "state.json"))
 	st, loadErr := store.Load()
@@ -86,6 +100,8 @@ func bootstrap() (*app, error) {
 		return nil, err
 	}
 	a := newApp(st, store, mgr)
+	a.workspaceDir = dataDir
+	a.logPath = logPath
 	a.setTheme = func(value string) { mygo.Theme.SetSource(mygo.ThemeSource(value)) }
 	mygo.Theme.SetSource(mygo.ThemeSource(a.effectiveAppearance()))
 	if loadErr != nil {
