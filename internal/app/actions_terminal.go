@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/plugins/terminal"
-	"github.com/oneo-me/onevra/source/components"
+	components "vessel/internal/uikit"
 
 	"vessel/internal/core"
 

@@ -2,8 +2,8 @@ package app
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
-	"github.com/oneo-me/onevra/source/shells/sidebar"
+	components "vessel/internal/uikit"
+	"vessel/internal/uikit/sidebar"
 )
 
 func (a *app) buildPage(c *ui.Context) {

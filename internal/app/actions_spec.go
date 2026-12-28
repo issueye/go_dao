@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/oneo-me/onevra/source/components"
+	components "vessel/internal/uikit"
 
 	"vessel/internal/core"
 

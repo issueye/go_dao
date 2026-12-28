@@ -5,9 +5,9 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
-	"github.com/oneo-me/onevra/source/icons/lucide"
-	"github.com/oneo-me/onevra/source/shells/sidebar"
+	components "vessel/internal/uikit"
+	lucide "vessel/internal/uikit/icons"
+	"vessel/internal/uikit/sidebar"
 
 	"vessel/internal/core"
 )

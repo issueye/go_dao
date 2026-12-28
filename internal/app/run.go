@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
-	"github.com/oneo-me/onevra/source/components"
-	"github.com/oneo-me/onevra/source/shells/sidebar"
+	components "vessel/internal/uikit"
+	"vessel/internal/uikit/sidebar"
 
 	"vessel/internal/core"
 )

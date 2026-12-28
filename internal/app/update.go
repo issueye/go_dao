@@ -4,7 +4,7 @@ import (
 	"context"
 	"log"
 
-	"github.com/oneo-me/onevra/source/components"
+	components "vessel/internal/uikit"
 
 	"vessel/internal/core"
 	"vessel/internal/formatx"

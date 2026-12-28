@@ -3,8 +3,8 @@ package app
 import (
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
-	"github.com/oneo-me/onevra/source/components"
-	"github.com/oneo-me/onevra/source/icons/lucide"
+	components "vessel/internal/uikit"
+	lucide "vessel/internal/uikit/icons"
 
 	"vessel/internal/core"
 
