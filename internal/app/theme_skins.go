@@ -112,6 +112,7 @@ type skinDef struct {
 	Light  *skinPalette
 	Dark   *skinPalette
 	Custom bool
+	pack   *skinpack.Pack
 }
 
 func (d *skinDef) name() string { return d.Name }
@@ -238,7 +239,7 @@ func resolveSkinDef(pk *skinpack.Pack, custom bool) (*skinDef, error) {
 	}
 	return &skinDef{
 		ID: pk.ID, Name: pk.Name(), Note: pk.Note(), Tags: pk.Tags,
-		Accent: pk.Accent, Look: pk.Look, Light: light, Dark: dark, Custom: custom,
+		Accent: pk.Accent, Look: pk.Look, Light: light, Dark: dark, Custom: custom, pack: pk,
 	}, nil
 }
 

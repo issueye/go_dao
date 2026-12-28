@@ -71,6 +71,7 @@ func (a *app) viewAppearance(c *ui.Context) {
 
 		a.appearancePreferencePanel(c)
 		a.skinImportPanel(c)
+		a.skinEditorPanel(c)
 	})
 }
 

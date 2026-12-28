@@ -84,6 +84,7 @@ type app struct {
 	specDraft       string
 	skinImportPath  string
 	skinImportErr   string
+	skinEdit        skinEditForm
 	packDescription string
 	packStripEnv    bool
 	pendingPackPath string
