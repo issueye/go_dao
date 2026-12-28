@@ -1,6 +1,6 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import ui "vessel/internal/uikit"
 
 // The native shell and the headless harnesses both install a frame's theme
 // through these methods, so the selected skin and the appearance preference

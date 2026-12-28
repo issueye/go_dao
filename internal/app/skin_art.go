@@ -13,7 +13,7 @@ package app
 import (
 	"math"
 
-	"github.com/egoist/mygo/ui"
+	ui "vessel/internal/uikit"
 )
 
 // skinNoise is a cheap deterministic scatter in [0, 1).
@@ -216,7 +216,7 @@ func paintSkinAtmosphere(pt *ui.Painter, r ui.Rect, def *skinDef, p *skinPalette
 		// One ember left in the lower corner.
 		radial(ui.Point{X: .9, Y: .96}, r.W*.62, accent.Alpha(.12))
 		radial(ui.Point{X: .92, Y: .96}, r.W*.26, accent.Alpha(.10))
-		pt.Stroke(insetRect(r, 9, 9), p.ink.Alpha(.06), 2, 1)
+		pt.Border(insetRect(r, 9, 9), p.ink.Alpha(.06), 2, 1)
 
 	case "riso":
 		pt.Fill(r, p.paper, 0)
@@ -323,12 +323,13 @@ func drawSkinBrackets(pt *ui.Painter, r ui.Rect, arm, w float32, c ui.Color) {
 
 // drawSkinPetal draws one soft sakura petal: a rounded teardrop-like oval.
 func drawSkinPetal(pt *ui.Painter, cx, cy, size, angle float32, c ui.Color) {
-	pt.Transform(ui.Rotation(angle), cx, cy, func() {
+	_ = angle // 1.0 Painter 无 Transform，花瓣暂不旋转
+	{
 		// The body, a little wider toward the tip.
 		pt.Fill(ui.Rect{X: cx - size*.42, Y: cy - size*.72, W: size * .84, H: size * 1.44}, c, size*.42)
 		// A paler notch at the tip.
 		pt.Fill(ui.Rect{X: cx - size*.11, Y: cy - size*.74, W: size * .22, H: size * .34}, c.Alpha(.55), size*.11)
-	})
+	}
 }
 
 func paintShanshuiRidges(pt *ui.Painter, r ui.Rect, p *skinPalette, preview bool) {

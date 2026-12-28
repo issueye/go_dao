@@ -19,7 +19,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/egoist/mygo/ui"
+	ui "vessel/internal/uikit"
 
 	"vessel/internal/skinpack"
 )
@@ -458,7 +458,7 @@ func skinTheme(def *skinDef, dark bool, prefs ui.Preferences) *ui.Theme {
 	if s := prefs.TextScale; s > 0 && s != 1 {
 		t.FontSize *= s
 	}
-	return t
+	return &t
 }
 
 // skinDisplayFont is the pack's face for large display type, if it differs

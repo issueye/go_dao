@@ -28,7 +28,7 @@ package app
 // shell and dialogs included. The tokens below are also read directly by
 // Vessel's own editorial widgets where MyGo's theme has no field for them.
 
-import "github.com/egoist/mygo/ui"
+import ui "vessel/internal/uikit"
 
 const (
 	// Bowel's editorial faces (internal/skinpack Faces in that repository).

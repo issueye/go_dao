@@ -2,8 +2,8 @@ package app
 
 import (
 	"github.com/egoist/mygo/plugins/terminal"
-	"github.com/egoist/mygo/ui"
 	components "vessel/internal/uikit"
+	ui "vessel/internal/uikit"
 	lucide "vessel/internal/uikit/icons"
 
 	"vessel/internal/core"
@@ -108,8 +108,8 @@ func (a *app) machineTerminalTab(c *ui.Context, m *core.MachineSpec, st core.Run
 					return
 				}
 			}
-			view := terminal.View(c, term)
-			view.Bind(&ts.viewHandle).FillWidth().Grow(1).MinHeight(0).AutoFocus()
+			view := ui.Wrap(c, terminal.View(term))
+			view.FillWidth().Grow(1).MinHeight(0).AutoFocus()
 		})
 	})
 }

@@ -9,7 +9,7 @@ import (
 	_ "embed"
 	"log"
 
-	"github.com/egoist/mygo/ui"
+	ui "vessel/internal/uikit"
 )
 
 //go:embed resources/fonts/RaiseSans.ttf

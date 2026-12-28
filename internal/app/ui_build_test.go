@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	ui "vessel/internal/uikit"
 
 	"vessel/internal/core"
 )

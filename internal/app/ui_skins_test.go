@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	ui "vessel/internal/uikit"
 
 	"vessel/internal/core"
 )

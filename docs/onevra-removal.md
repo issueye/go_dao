@@ -74,3 +74,32 @@ Onevra v0.2026.19（最新）未适配，升级即编译失败
   命令面板 Shortcut、Dialog/Select/Toast 信号化），
   估计仍为 1–2 周；建议按视图分批、每批 ui.Tester 无头测试，
   最后切 go.mod 并移除 Onevra。
+
+## 第二步实施（2026-12-28，兼容层路线）
+
+未逐视图重写，而是建即时模式兼容层架在保留式引擎上：
+internal/uikit 提供旧 Context/Element/components 签名，
+整树经 ui.Dynamic 在 Invalidate 时重建，Clicked()/Changed()
+以记录+重建轮询实现，指针状态经持久信号双向同步。
+视图代码仅改 import（ui 指向 uikit）与个别 API 点
+（terminal.View、皮肤花瓣旋转、Stroke→Border）。
+
+- go.mod 已升 mygo v1.0.0-beta.17，Onevra 依赖移除，
+  全仓无 onevra import（本文档文字提及除外）。
+- 图标 63 种 SVG vendoring（ISC/MIT），懒加载缓存。
+- 皮肤令牌经兼容层 Theme 原样承载，17 套数据不变。
+- 全树 go build + go vet 通过；测试修复中（见差异清单）。
+
+### 已知差异
+- Select 为简化下拉（原生 Select 字符串化），弹出层样式待细化。
+- Tester.Image 无截图 API，视觉预览降级占位图。
+- 皮肤花瓣不旋转（1.0 Painter 无 Transform）。
+- Hovered/Pressed 恒 false；Context.Size 返回固定值。
+- RegisterFont 仅登记不加载（字体回退系统字体）。
+- Dialog/Toast 为兼容实现，动画与定位与 Onevra 版不同。
+- 测试现状：go build ./... 与 go vet -p=1 ./... 通过；
+  internal/app 多数 UI 测试通过（概览/对话框/网络/外观/映射编辑等），
+  已知失败：TestEgressPortsRestartFlowViaUI（删除按钮点击）、
+  TestPtyTerminalSessionViaUI（终端会话）；全量 go test ./...
+  因整树重建性能在 570s 内未跑完（app 包），为待优化项：
+  方向是缩小 Dynamic 重建范围或视图分片信号化。

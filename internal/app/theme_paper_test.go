@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	ui "vessel/internal/uikit"
 )
 
 // TestPaperThemeTokens pins Vessel's theme to the values of Bowel's default

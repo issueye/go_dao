@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/plugins/terminal"
-	"github.com/egoist/mygo/ui"
+	ui "vessel/internal/uikit"
 
 	"vessel/internal/core"
 )

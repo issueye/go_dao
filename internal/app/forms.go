@@ -2,7 +2,7 @@ package app
 
 import (
 	"github.com/egoist/mygo/plugins/terminal"
-	"github.com/egoist/mygo/ui"
+	ui "vessel/internal/uikit"
 )
 
 type machineForm struct {

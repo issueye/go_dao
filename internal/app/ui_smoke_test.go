@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	components "vessel/internal/uikit"
+	ui "vessel/internal/uikit"
 
 	"vessel/internal/core"
 )

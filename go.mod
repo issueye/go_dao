@@ -3,9 +3,8 @@ module vessel
 go 1.27.3
 
 require (
-	github.com/egoist/mygo v0.11.1
+	github.com/egoist/mygo v1.0.0-beta.17
 	github.com/goccy/go-linux v0.1.2-0.20261214005452-3d98a3e2f75b
-	github.com/oneo-me/onevra/source v0.2026.19
 	golang.org/x/sys v0.50.0
 	gopkg.in/yaml.v3 v3.0.1
 )

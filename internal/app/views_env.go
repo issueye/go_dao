@@ -3,8 +3,8 @@ package app
 import (
 	"fmt"
 
-	"github.com/egoist/mygo/ui"
 	components "vessel/internal/uikit"
+	ui "vessel/internal/uikit"
 	lucide "vessel/internal/uikit/icons"
 
 	"vessel/internal/core"
