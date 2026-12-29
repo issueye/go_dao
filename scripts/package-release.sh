@@ -18,19 +18,28 @@ if [ -d "$dist/windows-amd64" ]; then
   (cd "$dist" && zip -qr "$out/Vessel-$version-windows-amd64.zip" windows-amd64)
   echo "packaged Vessel-$version-windows-amd64.zip"
 else
-  echo "warning: dist/windows-amd64 not found, skipping Windows zip" >&2
+  echo "error: dist/windows-amd64 not found; run mygo build for windows/amd64 first" >&2
+  exit 1
 fi
 
-# Linux: mygo build already produces a tar.gz (and deb/rpm when enabled).
+# Linux: mygo build puts the tar.gz / deb / rpm packages in
+# dist/linux-amd64/ (next to the executable), not in dist/ itself.
+# Search both locations so older layouts still work, but fail loudly
+# when nothing is found instead of silently shipping a Windows-only
+# release (which is how v0.2.0 lost its Linux assets).
 found_linux=0
-for asset in "$dist"/*.tar.gz "$dist"/*.deb "$dist"/*.rpm; do
+for asset in "$dist/linux-amd64"/*.tar.gz "$dist/linux-amd64"/*.deb "$dist/linux-amd64"/*.rpm \
+             "$dist"/*.tar.gz "$dist"/*.deb "$dist"/*.rpm; do
   [ -e "$asset" ] || continue
+  base="$(basename "$asset")"
+  [ -e "$out/$base" ] && continue
   cp "$asset" "$out/"
-  echo "packaged $(basename "$asset")"
+  echo "packaged $base"
   found_linux=1
 done
 if [ "$found_linux" -eq 0 ]; then
-  echo "warning: no Linux packages found in dist/" >&2
+  echo "error: no Linux packages found in dist/linux-amd64/ or dist/; run mygo build for linux/amd64 first" >&2
+  exit 1
 fi
 
 if [ -z "$(ls -A "$out")" ]; then
