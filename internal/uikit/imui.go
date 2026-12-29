@@ -35,6 +35,9 @@ type Context struct {
 	handlers  map[string]bool
 	building  bool
 	dirty     bool
+	consumed  int          // 本帧构建中被消费的点击/变更数
+	dispatch  func(func()) // UI 线程投递（Shell 注入），串行化重建
+	buildMu   sync.Mutex   // 串行化构建，防后台触发与帧构建并发
 	suppress  bool
 	captured  []string
 	builds    int
@@ -63,24 +66,35 @@ func (c *Context) View(build func(c *Context)) func() {
 	return func() {
 		ui.Dynamic(func() {
 			_ = c.version.Get()
+			c.buildMu.Lock()
 			c.mu.Lock()
 			c.seq = 0
 			c.building = true
 			c.dirty = false
+			c.consumed = 0
 			c.mu.Unlock()
 			build(c)
 			c.mu.Lock()
 			c.building = false
-			dirty := c.dirty
+			// 点击处理在构建中途改状态：处理点之前构建的元素仍是旧状态，
+			// 且旧代码的 refresh 只重绘不重建，界面看起来没生效、要再点一次。
+			// 消费过事件就自动再重建一帧（下一帧 clicked 已清空，不会循环）。
+			dirty := c.dirty || c.consumed > 0
 			c.clicked = map[string]bool{}
 			c.changed = map[string]bool{}
 			c.mu.Unlock()
+			c.buildMu.Unlock()
 			if dirty {
 				c.version.Update(func(v int) int { return v + 1 })
 			}
 		})
 	}
 }
+
+// SetDispatch 注入 UI 线程投递函数。后台 goroutine（Toast 到期、异步动作）
+// 直接改 version 会与正在进行的构建竞态，破坏 Dynamic 栈
+// （偶发 panic / 点击丢失），故重建统一投递到 UI 线程串行执行。
+func (c *Context) SetDispatch(fn func(func())) { c.dispatch = fn }
 
 func (c *Context) Invalidate() {
 	c.mu.Lock()
@@ -89,8 +103,14 @@ func (c *Context) Invalidate() {
 		c.mu.Unlock()
 		return
 	}
+	dispatch := c.dispatch
 	c.mu.Unlock()
-	c.version.Update(func(v int) int { return v + 1 })
+	bump := func() { c.version.Update(func(v int) int { return v + 1 }) }
+	if dispatch != nil {
+		dispatch(bump)
+		return
+	}
+	bump()
 }
 
 func (c *Context) Theme() *Theme { return &c.theme }
@@ -133,6 +153,9 @@ func (c *Context) fireClicked(key string) {
 func (c *Context) wasClicked(key string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.clicked[key] && c.building {
+		c.consumed++
+	}
 	return c.clicked[key]
 }
 
@@ -146,6 +169,9 @@ func (c *Context) fireChanged(key string) {
 func (c *Context) wasChanged(key string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.changed[key] && c.building {
+		c.consumed++
+	}
 	return c.changed[key]
 }
 

@@ -85,3 +85,40 @@ func TestDialogLayout(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// 回归：点击处理在构建中途改状态、且不调用 Invalidate（旧 refresh 只重绘）时，
+// 单次点击后界面必须已是新状态，不能要再点一次。
+func TestSingleClickUpdatesUI(t *testing.T) {
+	ctx := NewContext(LightTheme())
+	running := false
+	view := ctx.View(func(c *Context) {
+		Column(c).Fill().Children(func() {
+			label := "启动"
+			if running {
+				label = "停止"
+			}
+			btn := button(c, label, ButtonPrimary)
+			if btn.Clicked() {
+				running = !running // 不 Invalidate，复刻旧 refresh 只重绘
+			}
+			state := "已停止"
+			if running {
+				state = "运行中"
+			}
+			Text(c, state)
+		})
+	})
+	tt := ui.NewTester(view, 800, 600)
+	defer tt.Close()
+	tt.Frame()
+	if err := tt.Click("启动"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !running {
+		t.Fatal("single click did not run handler")
+	}
+	if !tt.HasText("停止") || !tt.HasText("运行中") {
+		t.Fatalf("UI stale after single click: %q", tt.Texts())
+	}
+}

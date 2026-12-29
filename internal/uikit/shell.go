@@ -68,6 +68,7 @@ func NewShell(opts ShellOptions) *Shell {
 		MinHeight: int(opts.MinHeight),
 		Content:   ui.View(view),
 	})
+	ctx.SetDispatch(func(fn func()) { s.window.Update(fn) })
 	return s
 }
 

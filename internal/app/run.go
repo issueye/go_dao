@@ -146,6 +146,9 @@ func bootstrap() (*app, error) {
 		LeftToggleTrailing: false,
 	})
 	a.attachWindow(shell.Window())
+	// refresh 必须整树重建：兼容层视图是静态保留树，仅重绘（win.Invalidate）
+	// 不会更新文本/状态，异步动作完成与每秒指标都会看起来没生效。
+	a.invalidate = shell.Invalidate
 	a.setupTray()
 	a.startConfiguredMCPService()
 	a.startHealthMonitor()
