@@ -79,7 +79,8 @@ jobs:
             found { print }
           ' CHANGELOG.md > release-notes.md
           if [ ! -s release-notes.md ]; then
-            echo "Vessel $version" > release-notes.md
+            echo "::error::CHANGELOG.md 中找不到版本 $version 的条目，拒绝用一行版本号冒充发布说明。请先把 Unreleased 改为 [$version] 并补日期。"
+            exit 1
           fi
           {
             echo ""

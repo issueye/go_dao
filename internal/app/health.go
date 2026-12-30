@@ -48,14 +48,18 @@ func restartWanted(policy string) bool {
 }
 
 // healthTick runs one monitor pass. State reads happen on the UI
-// thread via postUI; probes run in goroutines.
+// thread via postUI; probes run in goroutines. Collection and launch
+// both happen inside the postUI closure: on the desktop postUI is
+// win.Update, which queues the closure and returns immediately, so
+// anything read after postUI returns would race the UI thread and
+// usually still be empty.
 func (a *app) healthTick() {
 	type probe struct {
 		spec core.MachineSpec
 		st   *healthState
 	}
-	var probes []probe
 	a.postUI(func() {
+		var probes []probe
 		if a.health == nil {
 			a.health = map[string]*healthState{}
 		}
@@ -83,10 +87,10 @@ func (a *app) healthTick() {
 			st.lastProbe = time.Now()
 			probes = append(probes, probe{spec: m, st: st})
 		}
+		for _, p := range probes {
+			go a.runHealthProbe(p.spec, p.st)
+		}
 	})
-	for _, p := range probes {
-		go a.runHealthProbe(p.spec, p.st)
-	}
 }
 
 func (a *app) runHealthProbe(spec core.MachineSpec, st *healthState) {
