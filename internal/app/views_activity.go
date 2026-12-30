@@ -37,7 +37,7 @@ func (a *app) viewActivity(c *ui.Context) {
 		p := panel(c)
 		p.Children(func() {
 			sectionHeading(c, "操作记录", "最新记录显示在最上方；最多保留 300 条。", func() {
-				clear := paperButton(c, "清空动态", nil, components.ButtonGhost)
+				clear := paperButtonKeyed(c, "activity:clear", "清空动态", nil, components.ButtonGhost)
 				if clear.Clicked() {
 					a.state.Activity = nil
 					a.saveState()

@@ -89,7 +89,7 @@ func (a *app) packagesImagesTab(c *ui.Context) {
 			refInput := components.TextBox(c, &a.importRef, components.TextBoxOptions{LeadingIcon: lucide.Tag()}).
 				Label("导入为引用（可选）").Placeholder("例如 my-alpine:3.22")
 			refInput.Grow(1).MinWidth(0).Disabled(busy)
-			impBtn := a.primaryButton(c, "导入镜像", lucide.Import())
+			impBtn := a.primaryButtonKeyed(c, "image:import-overwrite:"+a.importPath+":"+a.importRef, "导入镜像", lucide.Import())
 			impBtn.Disabled(busy || strings.TrimSpace(a.importPath) == "")
 			if impBtn.Clicked() && !busy {
 				a.importImage()
@@ -111,7 +111,7 @@ func (a *app) packagesImagesTab(c *ui.Context) {
 		}
 		sectionHeading(c, fmt.Sprintf("本地镜像缓存 · %d · %s", len(a.images), formatx.Bytes(totalSize)),
 			"已转换的镜像可以启动多个实例；导出为 .img 后可由 go-linux 的 oci.Read 直接读取。清理会移除未被实例或构建配方引用的镜像。", func() {
-				prune := a.secondaryButton(c, "清理未使用", lucide.Eraser())
+				prune := a.secondaryButtonKeyed(c, "images:prune", "清理未使用", lucide.Eraser())
 				prune.Disabled(a.busy("images-prune") || len(a.images) == 0)
 				if prune.Clicked() {
 					a.pruneImages()
@@ -192,7 +192,7 @@ func (a *app) imageCacheRow(c *ui.Context, info core.ImageInfo) {
 			}
 			a.refresh()
 		}
-		del := iconButton(c, lucide.Trash(), "从缓存移除镜像", false)
+		del := iconButtonKeyed(c, "image:remove:"+info.ID, lucide.Trash(), "从缓存移除镜像", false)
 		del.Disabled(a.anyBusy("image-export:") || a.busy("images-load"))
 		if del.Clicked() {
 			a.removeImage(info)
@@ -327,12 +327,12 @@ func (a *app) snapshotRestorePanel(c *ui.Context) {
 						FontSize(paperPx(t, paperTextMeta)).TextColor(t.TextMuted).SingleLine()
 				})
 				busy := a.busy("restore:" + art.ID)
-				back := a.secondaryButton(c, "恢复到源实例", lucide.RotateCcw())
+				back := a.secondaryButtonKeyed(c, "snapshot:restore-source:"+art.ID, "恢复到源实例", lucide.RotateCcw())
 				back.Disabled(busy)
 				if back.Clicked() {
 					a.restoreSnapshotArtifact(art, false)
 				}
-				asNew := paperButton(c, "恢复为新实例", lucide.Copy(), components.ButtonGhost)
+				asNew := paperButtonKeyed(c, "snapshot:restore-new:"+art.ID, "恢复为新实例", lucide.Copy(), components.ButtonGhost)
 				asNew.Disabled(busy)
 				if asNew.Clicked() {
 					a.restoreSnapshotArtifact(art, true)
@@ -453,7 +453,7 @@ func (a *app) packagesRuntimeTab(c *ui.Context) {
 			}
 			notice(c, "info", "运行时包预览", summary, nil)
 			ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-				confirm := a.primaryButton(c, "确认导入", lucide.Upload())
+				confirm := a.primaryButtonKeyed(c, "pack:confirm-import:"+a.pendingPackPath, "确认导入", lucide.Upload())
 				if confirm.Clicked() {
 					a.confirmImportRuntimePack()
 				}

@@ -195,7 +195,7 @@ func (a *app) skinEditorPanel(c *ui.Context) {
 				}
 				a.refresh()
 			}
-			reload := a.secondaryButton(c, "重新载入当前皮肤", lucide.RotateCw())
+			reload := a.secondaryButtonKeyed(c, "skin-editor:draft-reload:"+a.currentSkinID(), "重新载入当前皮肤", lucide.RotateCw())
 			if reload.Clicked() {
 				a.loadSkinEditor()
 				a.refresh()

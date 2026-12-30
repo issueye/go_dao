@@ -171,6 +171,13 @@ type AlertDialogOptions struct {
 	Title, Message            string
 	ConfirmLabel, CancelLabel string
 	HideCancel                bool
+	// Key identifies this dialog's confirm/cancel buttons across rebuilds
+	// (e.g. "machine:delete-confirm:<instanceID>"). Confirming an alert is
+	// typically a destructive action, so it must not be matched by build
+	// order (seq:N): a shape change between click and rebuild could
+	// otherwise deliver another button's click to Confirm. When empty, a
+	// key is derived from Label+Title.
+	Key string
 }
 
 func AlertDialog(c *Context, open *bool, options AlertDialogOptions) DialogResult {
@@ -184,14 +191,18 @@ func AlertDialog(c *Context, open *bool, options AlertDialogOptions) DialogResul
 				Text(c, options.Title).FontSize(17).FontWeight(600)
 				Text(c, options.Message).Wrap()
 				Row(c).Gap(c.Theme().Space(2)).Justify(End).Children(func() {
+					key := options.Key
+					if key == "" {
+						key = "alert:" + options.Label + ":" + options.Title
+					}
 					if !options.HideCancel {
-						cancel := button(c, options.CancelLabel, ButtonSecondary)
+						cancel := button(c, options.CancelLabel, ButtonSecondary).Key(key + ":cancel")
 						if cancel.Clicked() {
 							*open = false
 							result = DialogCancelled
 						}
 					}
-					confirm := button(c, options.ConfirmLabel, ButtonPrimary)
+					confirm := button(c, options.ConfirmLabel, ButtonPrimary).Key(key + ":confirm")
 					if confirm.Clicked() {
 						*open = false
 						result = DialogConfirmed

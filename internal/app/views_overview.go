@@ -217,7 +217,7 @@ func (a *app) overviewInstanceRow(c *ui.Context, m core.MachineSpec) {
 				if b.Clicked() {
 					a.openMachine(m.ID, machineTabTerminal)
 				}
-				stop := a.buttonWithIcon(c, "停用", lucide.Square(), components.ButtonOutline)
+				stop := a.buttonWithIconKeyed(c, "machine:stop:overview:"+m.ID, "停用", lucide.Square(), components.ButtonOutline)
 				if stop.Clicked() {
 					a.stopMachine(m.ID)
 				}

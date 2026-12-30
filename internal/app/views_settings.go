@@ -76,7 +76,7 @@ func (a *app) viewSettings(c *ui.Context) {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Wrap().Children(func() {
 				components.Text(c, "当前生效："+registryAddressLabel(a.engine.Registry())).
 					Font(paperMono).FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Grow(1).MinWidth(0).Wrap()
-				reset := a.secondaryButton(c, "恢复官方地址", lucide.RotateCcw())
+				reset := a.secondaryButtonKeyed(c, "settings:registry-reset", "恢复官方地址", lucide.RotateCcw())
 				reset.Disabled(strings.TrimSpace(a.state.Registry) == "")
 				if reset.Clicked() {
 					a.resetRegistryAddress()
@@ -118,7 +118,7 @@ func (a *app) viewSettings(c *ui.Context) {
 				if save.Clicked() {
 					a.saveMCPSettings()
 				}
-				reset := a.secondaryButton(c, "恢复默认端口", lucide.RotateCcw())
+				reset := a.secondaryButtonKeyed(c, "settings:mcp-port-draft-reset", "恢复默认端口", lucide.RotateCcw())
 				if reset.Clicked() {
 					a.mcpPortDraft = itoa(core.DefaultMCPPort)
 					a.mcpSaveErr = ""
@@ -150,7 +150,7 @@ func (a *app) viewSettings(c *ui.Context) {
 						c.WriteClipboard(a.state.MCP.Token)
 						a.toast(components.ToastSuccess, "已复制 MCP 令牌", "在客户端配置 Authorization: Bearer <令牌>。")
 					}
-					regen := a.secondaryButton(c, "更换令牌", lucide.RefreshCw())
+					regen := a.secondaryButtonKeyed(c, "settings:mcp-token-regenerate", "更换令牌", lucide.RefreshCw())
 					if regen.Clicked() {
 						a.regenerateMCPToken()
 					}

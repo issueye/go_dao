@@ -131,8 +131,45 @@ func iconButton(c *ui.Context, icon *ui.SVG, label string, compact bool) ui.Elem
 	return b
 }
 
+// paperButtonKeyed / iconButtonKeyed are for dangerous actions (delete,
+// stop, restart, disconnect, clear, remove, prune, restore-overwrite and
+// the like). Without an explicit key, uikit identifies a click by build
+// order (seq:N); if the tree shape changes between the click and the
+// rebuild, that seq can land on a different button and silently run the
+// wrong action. The key must be stable across rebuilds and unique among
+// simultaneously rendered buttons: "action:surface:entityID", where the
+// entity part is the stable ID (instance/build/network/rule/artifact ID,
+// guest path, ...) — never just the action name for list items, and the
+// surface part keeps e.g. the header restart and the tab restart of the
+// same instance from both firing on one click.
+func paperButtonKeyed(c *ui.Context, key, label string, icon *ui.SVG, variant components.ButtonVariant) ui.Element {
+	if key == "" {
+		return paperButton(c, label, icon, variant)
+	}
+	return paperButton(c, label, icon, variant).Key(key)
+}
+
+func iconButtonKeyed(c *ui.Context, key string, icon *ui.SVG, label string, compact bool) ui.Element {
+	if key == "" {
+		return iconButton(c, icon, label, compact)
+	}
+	return iconButton(c, icon, label, compact).Key(key)
+}
+
 func (a *app) buttonWithIcon(c *ui.Context, label string, icon *ui.SVG, variant components.ButtonVariant) ui.Element {
 	return paperButton(c, label, icon, variant)
+}
+
+func (a *app) buttonWithIconKeyed(c *ui.Context, key, label string, icon *ui.SVG, variant components.ButtonVariant) ui.Element {
+	return paperButtonKeyed(c, key, label, icon, variant)
+}
+
+func (a *app) primaryButtonKeyed(c *ui.Context, key, label string, icon *ui.SVG) ui.Element {
+	return a.buttonWithIconKeyed(c, key, label, icon, components.ButtonPrimary)
+}
+
+func (a *app) secondaryButtonKeyed(c *ui.Context, key, label string, icon *ui.SVG) ui.Element {
+	return a.buttonWithIconKeyed(c, key, label, icon, components.ButtonSecondary)
 }
 
 func (a *app) primaryButton(c *ui.Context, label string, icon *ui.SVG) ui.Element {

@@ -50,13 +50,13 @@ func (a *app) specView(c *ui.Context) {
 					components.Text(c, tmpl.Description).FontSize(paperPx(t, paperTextMeta)).
 						TextColor(t.TextMuted).Wrap()
 				})
-				fill := paperButton(c, "填入编辑器", nil, components.ButtonGhost)
+				fill := paperButtonKeyed(c, "spec:template-fill:"+tmpl.ID, "填入编辑器", nil, components.ButtonGhost)
 				if fill.Clicked() {
 					a.specDraft = tmpl.YAML
 					a.specErr = ""
 					a.refresh()
 				}
-				apply := a.primaryButton(c, "一键应用", lucide.Play())
+				apply := a.primaryButtonKeyed(c, "spec:template-apply:"+tmpl.ID, "一键应用", lucide.Play())
 				if apply.Clicked() {
 					a.specDraft = tmpl.YAML
 					a.applySpecFromUI()
@@ -72,20 +72,20 @@ func (a *app) specView(c *ui.Context) {
 		area.Label("vessel.yaml").Font(paperMono).FontSize(paperPx(t, paperTextLabel)).
 			FillWidth().Height(320).Placeholder(specExample)
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Wrap().Children(func() {
-			apply := a.primaryButton(c, "应用规格", lucide.Play())
+			apply := a.primaryButtonKeyed(c, "spec:apply", "应用规格", lucide.Play())
 			apply.Disabled(strings.TrimSpace(a.specDraft) == "")
 			if apply.Clicked() {
 				a.applySpecFromUI()
 			}
-			export := a.secondaryButton(c, "导出当前工作区", lucide.FileDown())
+			export := a.secondaryButtonKeyed(c, "spec:export-to-draft", "导出当前工作区", lucide.FileDown())
 			if export.Clicked() {
 				a.exportSpecToDraft()
 			}
-			save := a.secondaryButton(c, "保存到产物目录", lucide.Save())
+			save := a.secondaryButtonKeyed(c, "spec:save-overwrite", "保存到产物目录", lucide.Save())
 			if save.Clicked() {
 				a.saveSpecFile()
 			}
-			example := paperButton(c, "填入示例", nil, components.ButtonGhost)
+			example := paperButtonKeyed(c, "spec:fill-example", "填入示例", nil, components.ButtonGhost)
 			if example.Clicked() {
 				a.specDraft = specExample
 				a.specErr = ""

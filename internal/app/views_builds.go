@@ -115,7 +115,7 @@ func (a *app) buildRecipeCard(c *ui.Context, r *core.BuildRecipe, action, action
 			if edit.Clicked() {
 				*action, *actionID = "edit", r.ID
 			}
-			del := iconButton(c, lucide.Trash(), "删除构建", false)
+			del := iconButtonKeyed(c, "build:delete:"+r.ID, lucide.Trash(), "删除构建", false)
 			del.Disabled(busy)
 			if del.Clicked() {
 				*action, *actionID = "delete", r.ID

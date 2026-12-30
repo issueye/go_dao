@@ -123,7 +123,7 @@ func (a *app) networkDetailPane(c *ui.Context) {
 					components.Text(c, "子网 "+subnet).Font(paperMono).FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted)
 				})
 				if n.ID != core.DefaultNetworkID {
-					del := iconButton(c, lucide.Trash(), "删除网络", false)
+					del := iconButtonKeyed(c, "network:delete-request:"+n.ID, lucide.Trash(), "删除网络", false)
 					del.Disabled(count > 0)
 					if del.Clicked() {
 						a.requestDeleteNetwork(n.ID)
@@ -197,7 +197,7 @@ func (a *app) networkEgressPanel(c *ui.Context, n *core.NetworkSpec) {
 		rules := append([]core.EgressRule(nil), n.Egress...)
 		for _, r := range rules {
 			rule := r
-			a.egressRuleRow(c, rule, a.networkEgressHits(n.ID), func() { a.removeNetworkRule(n.ID, rule.ID) })
+			a.egressRuleRow(c, rule, a.networkEgressHits(n.ID), "network:egress-delete:"+n.ID+":"+rule.ID, func() { a.removeNetworkRule(n.ID, rule.ID) })
 		}
 		running, pending := 0, 0
 		for i := range a.state.Machines {

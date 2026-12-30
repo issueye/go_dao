@@ -85,7 +85,7 @@ func (a *app) skinImportPanel(c *ui.Context) {
 			input := components.TextBox(c, &a.skinImportPath, components.TextBoxOptions{LeadingIcon: lucide.Palette()}).
 				Label("skin.json 路径").Placeholder("例如 /Users/me/Downloads/my-skin.json")
 			input.Grow(1).MinWidth(0)
-			imp := a.primaryButton(c, "导入皮肤", lucide.Upload())
+			imp := a.primaryButtonKeyed(c, "skin:import-overwrite:"+a.skinImportPath, "导入皮肤", lucide.Upload())
 			imp.Disabled(strings.TrimSpace(a.skinImportPath) == "")
 			if imp.Clicked() || input.Submitted() {
 				def, err := a.importSkinFile(a.skinImportPath)
@@ -112,7 +112,7 @@ func (a *app) skinImportPanel(c *ui.Context) {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 				components.Text(c, def.Name+"（自定义 · "+def.ID+"）").FontSize(paperPx(t, paperTextMeta)).
 					TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine()
-				del := paperButton(c, "删除", lucide.Trash(), components.ButtonGhost)
+				del := paperButtonKeyed(c, "skin:delete:"+def.ID, "删除", lucide.Trash(), components.ButtonGhost)
 				if del.Clicked() {
 					if err := a.removeCustomSkin(def.ID); err != nil {
 						a.toast(components.ToastError, "删除皮肤失败", formatx.ShortErr(err, 180))

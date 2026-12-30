@@ -15,7 +15,7 @@ func (a *app) machineMountsTab(c *ui.Context, m *core.MachineSpec, st core.Runti
 	if a.dirty[m.ID] && st.Running {
 		notice(c, "warning", "有尚未应用的文件夹映射更改",
 			"文件夹映射在实例启动时建立，需要重启实例才会生效。", func() {
-				restart := a.secondaryButton(c, "立即重启", lucide.RotateCw())
+				restart := a.secondaryButtonKeyed(c, "machine:restart:mounts:"+m.ID, "立即重启", lucide.RotateCw())
 				restart.Disabled(a.machineBusy(m.ID))
 				if restart.Clicked() {
 					a.restartMachine(m.ID)
@@ -101,7 +101,7 @@ func (a *app) mountRow(c *ui.Context, m *core.MachineSpec, mt core.MountSpec) {
 		if edit.Clicked() {
 			a.openEditMountDialog(m.ID, mt.ID)
 		}
-		del := iconButton(c, lucide.Trash(), "删除文件夹映射", false)
+		del := iconButtonKeyed(c, "machine:mount-delete:"+m.ID+":"+mt.ID, lucide.Trash(), "删除文件夹映射", false)
 		if del.Clicked() {
 			a.removeMount(m.ID, mt.ID)
 		}

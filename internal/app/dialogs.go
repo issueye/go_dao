@@ -437,6 +437,7 @@ func (a *app) deleteMachineAlert(c *ui.Context) {
 		Message:       "这会停止实例并删除它在 Vessel 中的配置。内存中的文件与进程状态将丢失，已导出的打包产物不受影响。",
 		ConfirmLabel:  "确认删除",
 		CancelLabel:   "取消",
+		Key:           "machine:delete-confirm:" + a.deleteMachineID,
 	})
 	if result == components.DialogConfirmed {
 		id := a.deleteMachineID
@@ -458,6 +459,7 @@ func (a *app) deleteNetworkAlert(c *ui.Context) {
 		Message:       "网络记录会从工作区移除。只有没有成员的内部网络才能被删除。",
 		ConfirmLabel:  "确认删除",
 		CancelLabel:   "取消",
+		Key:           "network:delete-confirm:" + a.deleteNetworkID,
 	})
 	if result == components.DialogConfirmed {
 		id := a.deleteNetworkID

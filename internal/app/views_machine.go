@@ -62,12 +62,12 @@ func (a *app) viewMachine(c *ui.Context) {
 				if connect.Clicked() {
 					a.openMachine(m.ID, machineTabTerminal)
 				}
-				stop := a.secondaryButton(c, "停止", lucide.Square())
+				stop := a.secondaryButtonKeyed(c, "machine:stop:detail:"+m.ID, "停止", lucide.Square())
 				stop.Disabled(busy)
 				if stop.Clicked() {
 					a.stopMachine(m.ID)
 				}
-				restart := iconButton(c, lucide.RotateCw(), "重启实例", false)
+				restart := iconButtonKeyed(c, "machine:restart:detail:"+m.ID, lucide.RotateCw(), "重启实例", false)
 				restart.Disabled(busy)
 				if restart.Clicked() {
 					a.restartMachine(m.ID)
@@ -79,7 +79,7 @@ func (a *app) viewMachine(c *ui.Context) {
 					a.startMachine(m.ID)
 				}
 			}
-			del := iconButton(c, lucide.Trash(), "删除实例", false)
+			del := iconButtonKeyed(c, "machine:delete-request:detail:"+m.ID, lucide.Trash(), "删除实例", false)
 			del.Disabled(busy)
 			if del.Clicked() {
 				a.requestDeleteMachine(m.ID)
@@ -410,7 +410,7 @@ func (a *app) machineNetworkTab(c *ui.Context, m *core.MachineSpec, st core.Runt
 	if a.dirty[m.ID] && st.Running {
 		notice(c, "warning", "有尚未应用的网络更改",
 			"出站规则与网络成员关系的修改需要重启实例才会生效。", func() {
-				restart := a.secondaryButton(c, "立即重启", lucide.RotateCw())
+				restart := a.secondaryButtonKeyed(c, "machine:restart:network:"+m.ID, "立即重启", lucide.RotateCw())
 				restart.Disabled(a.machineBusy(m.ID))
 				if restart.Clicked() {
 					a.restartMachine(m.ID)
@@ -507,7 +507,7 @@ func (a *app) machineEgressPanel(c *ui.Context, m *core.MachineSpec, st core.Run
 			components.Text(c, fmt.Sprintf("网络总规则 · %s", network.Name)).
 				FontSize(paperPx(t, paperTextMeta)).FontWeight(600).TextColor(t.TextMuted)
 			for _, r := range network.Egress {
-				a.egressRuleRow(c, r, a.engine.EgressHits(m.ID), nil)
+				a.egressRuleRow(c, r, a.engine.EgressHits(m.ID), "", nil)
 			}
 			ui.Divider(c)
 			components.Text(c, fmt.Sprintf("实例规则 · %d", len(m.Egress))).
@@ -531,12 +531,12 @@ func (a *app) machineEgressPanel(c *ui.Context, m *core.MachineSpec, st core.Run
 		rules := append([]core.EgressRule(nil), m.Egress...)
 		for _, r := range rules {
 			rule := r
-			a.egressRuleRow(c, rule, a.engine.EgressHits(m.ID), func() { a.removeRule(m.ID, rule.ID) })
+			a.egressRuleRow(c, rule, a.engine.EgressHits(m.ID), "machine:egress-delete:"+m.ID+":"+rule.ID, func() { a.removeRule(m.ID, rule.ID) })
 		}
 	})
 }
 
-func (a *app) egressRuleRow(c *ui.Context, r core.EgressRule, hits map[string]uint64, onDelete func()) {
+func (a *app) egressRuleRow(c *ui.Context, r core.EgressRule, hits map[string]uint64, deleteKey string, onDelete func()) {
 	t := c.Theme()
 	tone := components.BadgeSuccess
 	label := "允许"
@@ -560,7 +560,7 @@ func (a *app) egressRuleRow(c *ui.Context, r core.EgressRule, hits map[string]ui
 			components.Text(c, detail).FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).SingleLine()
 		})
 		if onDelete != nil {
-			del := iconButton(c, lucide.Trash(), "删除此规则", false)
+			del := iconButtonKeyed(c, deleteKey, lucide.Trash(), "删除此规则", false)
 			if del.Clicked() {
 				onDelete()
 			}
@@ -607,7 +607,7 @@ func (a *app) machinePortsPanel(c *ui.Context, m *core.MachineSpec, st core.Runt
 				if edit.Clicked() {
 					a.openEditPortDialog(m.ID, ps.ID)
 				}
-				del := iconButton(c, lucide.Trash(), "删除端口映射", false)
+				del := iconButtonKeyed(c, "machine:port-delete:"+m.ID+":"+ps.ID, lucide.Trash(), "删除端口映射", false)
 				if del.Clicked() {
 					a.removePort(m.ID, ps.ID)
 				}

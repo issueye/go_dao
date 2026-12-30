@@ -20,7 +20,7 @@ func (a *app) machineEnvTab(c *ui.Context, m *core.MachineSpec, st core.RuntimeS
 
 	if a.dirty[m.ID] && st.Running {
 		notice(c, "warning", "环境变量已修改，重启实例后生效。", "", func() {
-			restart := a.secondaryButton(c, "立即重启", lucide.RotateCw())
+			restart := a.secondaryButtonKeyed(c, "machine:restart:env:"+m.ID, "立即重启", lucide.RotateCw())
 			restart.Disabled(a.machineBusy(m.ID))
 			if restart.Clicked() {
 				a.restartMachine(m.ID)
@@ -47,7 +47,7 @@ func (a *app) machineEnvTab(c *ui.Context, m *core.MachineSpec, st core.RuntimeS
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Wrap().Children(func() {
 			components.Text(c, fmt.Sprintf("当前已保存 %d 个实例变量", len(m.Env))).
 				FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Grow(1).MinWidth(0).Wrap()
-			reset := paperButton(c, "恢复草稿", nil, components.ButtonGhost).FontSize(paperPx(t, paperTextLabel))
+			reset := paperButtonKeyed(c, "machine:env-draft-reset:"+m.ID, "恢复草稿", nil, components.ButtonGhost).FontSize(paperPx(t, paperTextLabel))
 			if reset.Clicked() {
 				a.envDraft = core.FormatEnvLines(m.Env)
 				a.envErr = ""

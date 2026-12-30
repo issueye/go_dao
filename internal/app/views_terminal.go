@@ -178,12 +178,12 @@ func (a *app) terminalHeader(c *ui.Context, m *core.MachineSpec, ts *terminalSta
 				ts.viewHandle.Focus(c)
 			}
 		}
-		disconnect := iconButton(c, lucide.Unplug(), "断开会话", true)
+		disconnect := iconButtonKeyed(c, "terminal:disconnect:"+m.ID+":"+itoa(ts.id), lucide.Unplug(), "断开会话", true)
 		disconnect.TextColor(tc.muted)
 		if disconnect.Clicked() {
 			a.disconnectTerminalSession(m.ID)
 		}
-		clear := iconButton(c, lucide.Eraser(), "清空终端", true)
+		clear := iconButtonKeyed(c, "terminal:clear:"+m.ID+":"+itoa(ts.id), lucide.Eraser(), "清空终端", true)
 		clear.TextColor(tc.muted)
 		if clear.Clicked() {
 			a.clearTerminal(m.ID)
@@ -260,7 +260,7 @@ func (a *app) terminalTabBar(c *ui.Context, m *core.MachineSpec) {
 				a.selectTerminalTab(m.ID, i)
 			}
 			if len(mt.tabs) > 1 {
-				x := iconButton(c, lucide.X(), "关闭终端标签", true)
+				x := iconButtonKeyed(c, "terminal:close-tab:"+m.ID+":"+itoa(ts.id), lucide.X(), "关闭终端标签", true)
 				if x.Clicked() {
 					a.closeTerminalTab(m.ID, i)
 				}

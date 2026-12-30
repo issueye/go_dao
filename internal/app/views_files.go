@@ -83,7 +83,7 @@ func (a *app) machineFilesTab(c *ui.Context, m *core.MachineSpec, st core.Runtim
 			input := components.TextBox(c, &a.files.upload, components.TextBoxOptions{LeadingIcon: lucide.Upload()}).
 				Label("上传本地文件到当前目录").Placeholder("本地文件绝对路径")
 			input.Grow(1).MinWidth(0)
-			up := a.secondaryButton(c, "上传", lucide.Upload())
+			up := a.secondaryButtonKeyed(c, "guest:upload-overwrite:"+m.ID+":"+a.files.dir+":"+a.files.upload, "上传", lucide.Upload())
 			up.Disabled(strings.TrimSpace(a.files.upload) == "" || a.busy("files-ul:"+m.ID))
 			if up.Clicked() {
 				a.uploadGuestFile(m.ID)
@@ -160,7 +160,7 @@ func (a *app) guestEntryRow(c *ui.Context, m *core.MachineSpec, entry core.Guest
 				a.downloadGuestEntry(m.ID, entry)
 			}
 		}
-		del := iconButton(c, lucide.Trash(), "删除", true)
+		del := iconButtonKeyed(c, "guest:delete:"+m.ID+":"+a.files.dir+"/"+entry.Name, lucide.Trash(), "删除", true)
 		del.Disabled(a.busy("files-del:" + m.ID))
 		if del.Clicked() {
 			a.deleteGuestEntry(m.ID, entry)

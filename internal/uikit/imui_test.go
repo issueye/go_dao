@@ -122,3 +122,79 @@ func TestSingleClickUpdatesUI(t *testing.T) {
 		t.Fatalf("UI stale after single click: %q", tt.Texts())
 	}
 }
+
+// 回归 P0-0b：显式 Key 的危险按钮在点击记录与消费重建之间树形变化
+// （前面插入元素）时，点击仍只投递给原按钮，不串话到别的按钮。无 Key
+// 时 seq 构建序键会错位到前一个按钮。真实场景中点击经 UI 线程异步
+// 投递，ticker/状态变化可在重建前改变树形；这里直接 fireClicked 后
+// 插入元素再重建来复刻。
+func TestKeyedClickSurvivesShapeChange(t *testing.T) {
+	ctx := NewContext(LightTheme())
+	insertExtra := false
+	counts := map[string]int{}
+	view := ctx.View(func(c *Context) {
+		Column(c).Fill().Children(func() {
+			if insertExtra {
+				extra := button(c, "插入项", ButtonSecondary).Key("extra")
+				if extra.Clicked() {
+					counts["extra"]++
+				}
+			}
+			a := button(c, "删除 A", ButtonSecondary).Key("machine:delete:a")
+			if a.Clicked() {
+				counts["a"]++
+			}
+			b := button(c, "删除 B", ButtonSecondary).Key("machine:delete:b")
+			if b.Clicked() {
+				counts["b"]++
+			}
+		})
+	})
+	tt := ui.NewTester(view, 800, 600)
+	defer tt.Close()
+	tt.Frame()
+	// 点击 B 已记录、尚未被重建消费时，B 之前插入了一个元素。
+	insertExtra = true
+	ctx.fireClicked("machine:delete:b")
+	tt.Frame()
+	tt.Frame()
+	if counts["b"] != 1 || counts["a"] != 0 || counts["extra"] != 0 {
+		t.Fatalf("counts=%v want only b=1", counts)
+	}
+}
+
+// AlertDialog 的确认/取消按钮带显式 Key，确认删除类动作不按构建序投递。
+func TestAlertDialogConfirmKeyed(t *testing.T) {
+	ctx := NewContext(LightTheme())
+	open := true
+	result := DialogNone
+	view := ctx.View(func(c *Context) {
+		Column(c).Fill().Children(func() {
+			// 确认框之前先放一个普通按钮，模拟结构变化的干扰项。
+			other := button(c, "其他", ButtonSecondary)
+			_ = other
+			r := AlertDialog(c, &open, AlertDialogOptions{
+				DialogOptions: DialogOptions{Label: "删除实例"},
+				Title:         "删除 web？",
+				Message:       "不可撤销。",
+				ConfirmLabel:  "确认删除",
+				CancelLabel:   "取消",
+				Key:           "machine:delete-confirm:m1",
+			})
+			if r != DialogNone {
+				result = r
+			}
+		})
+	})
+	tt := ui.NewTester(view, 800, 600)
+	defer tt.Close()
+	tt.Frame()
+	if err := tt.Click("确认删除"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if result != DialogConfirmed || open {
+		t.Fatalf("result=%v open=%v want confirmed/closed", result, open)
+	}
+}

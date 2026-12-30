@@ -155,7 +155,7 @@ func (a *app) machineListRow(c *ui.Context, m core.MachineSpec) {
 				if connect.Clicked() {
 					a.openMachine(m.ID, machineTabTerminal)
 				}
-				stop := a.buttonWithIcon(c, "停用", lucide.Square(), components.ButtonOutline)
+				stop := a.buttonWithIconKeyed(c, "machine:stop:list:"+m.ID, "停用", lucide.Square(), components.ButtonOutline)
 				if stop.Clicked() {
 					a.stopMachine(m.ID)
 				}
