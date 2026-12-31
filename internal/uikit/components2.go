@@ -54,6 +54,7 @@ func TextBox(c *Context, value *string, options TextBoxOptions) Element {
 		el.Style(style.Height(34))
 	}
 	e := c.wrap(el)
+	e.FillWidth().MinWidth(0)
 	e.key = c.nextKey()
 	// 输入变化回写指针并触发重建（旧 Changed 语义）
 	key := e.key
@@ -78,7 +79,7 @@ type SelectParts[T comparable] struct {
 
 func Select[T comparable](c *Context, selected *T) *SelectParts[T] {
 	p := &SelectParts[T]{ctx: c, selected: selected}
-	p.Trigger = button(c, fmt.Sprint(*selected), ButtonOutline)
+	p.Trigger = button(c, "", ButtonOutline)
 	return p
 }
 

@@ -198,3 +198,34 @@ func TestAlertDialogConfirmKeyed(t *testing.T) {
 		t.Fatalf("result=%v open=%v want confirmed/closed", result, open)
 	}
 }
+
+// Checkbox 点击切换不得被重建时的信号同步还原（新建对话框
+// 「启用桌面」等勾选点不动的回归）。
+func TestCheckboxToggle(t *testing.T) {
+	ctx := NewContext(LightTheme())
+	checked := false
+	view := ctx.View(func(c *Context) {
+		Column(c).Children(func() {
+			Checkbox(c, &checked, "启用桌面")
+		})
+	})
+	tt := ui.NewTester(view, 800, 600)
+	defer tt.Close()
+	tt.Frame()
+	if err := tt.Click("启用桌面"); err != nil {
+		t.Fatal(err)
+	}
+	ctx.Invalidate()
+	tt.Frame()
+	if !checked {
+		t.Fatal("checked=false after click, want true")
+	}
+	if err := tt.Click("启用桌面"); err != nil {
+		t.Fatal(err)
+	}
+	ctx.Invalidate()
+	tt.Frame()
+	if checked {
+		t.Fatal("checked=true after second click, want false")
+	}
+}

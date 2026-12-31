@@ -17,47 +17,51 @@ type Context struct {
 	version *ui.Signal[int]
 	theme   Theme
 
-	mu        sync.Mutex
-	clicked   map[string]bool
-	changed   map[string]bool
-	seq       int
-	bools     map[*bool]*ui.Signal[bool]
-	strings   map[*string]*ui.Signal[string]
-	ints      map[*int]*ui.Signal[int]
-	intLast   map[*int]int
-	intByKey  map[string]*ui.Signal[int]
-	intKeyVal map[string]int
-	toasts    []toastItem
-	scrolls   map[string]*ui.ScrollState
-	headless  bool
-	clipboard string
-	shortcuts map[string]bool
-	handlers  map[string]bool
-	building  bool
-	dirty     bool
-	consumed  int          // 本帧构建中被消费的点击/变更数
-	dispatch  func(func()) // UI 线程投递（Shell 注入），串行化重建
-	buildMu   sync.Mutex   // 串行化构建，防后台触发与帧构建并发
-	suppress  bool
-	captured  []string
-	builds    int
+	mu         sync.Mutex
+	clicked    map[string]bool
+	changed    map[string]bool
+	seq        int
+	bools      map[*bool]*ui.Signal[bool]
+	boolLast   map[*bool]bool
+	strings    map[*string]*ui.Signal[string]
+	stringLast map[*string]string
+	ints       map[*int]*ui.Signal[int]
+	intLast    map[*int]int
+	intByKey   map[string]*ui.Signal[int]
+	intKeyVal  map[string]int
+	toasts     []toastItem
+	scrolls    map[string]*ui.ScrollState
+	headless   bool
+	clipboard  string
+	shortcuts  map[string]bool
+	handlers   map[string]bool
+	building   bool
+	dirty      bool
+	consumed   int          // 本帧构建中被消费的点击/变更数
+	dispatch   func(func()) // UI 线程投递（Shell 注入），串行化重建
+	buildMu    sync.Mutex   // 串行化构建，防后台触发与帧构建并发
+	suppress   bool
+	captured   []string
+	builds     int
 }
 
 func NewContext(t Theme) *Context {
 	return &Context{
-		version:   ui.NewSignal(0),
-		theme:     t,
-		clicked:   map[string]bool{},
-		changed:   map[string]bool{},
-		bools:     map[*bool]*ui.Signal[bool]{},
-		strings:   map[*string]*ui.Signal[string]{},
-		ints:      map[*int]*ui.Signal[int]{},
-		intLast:   map[*int]int{},
-		intByKey:  map[string]*ui.Signal[int]{},
-		intKeyVal: map[string]int{},
-		shortcuts: map[string]bool{},
-		handlers:  map[string]bool{},
-		scrolls:   map[string]*ui.ScrollState{},
+		version:    ui.NewSignal(0),
+		theme:      t,
+		clicked:    map[string]bool{},
+		changed:    map[string]bool{},
+		bools:      map[*bool]*ui.Signal[bool]{},
+		boolLast:   map[*bool]bool{},
+		strings:    map[*string]*ui.Signal[string]{},
+		stringLast: map[*string]string{},
+		ints:       map[*int]*ui.Signal[int]{},
+		intLast:    map[*int]int{},
+		intByKey:   map[string]*ui.Signal[int]{},
+		intKeyVal:  map[string]int{},
+		shortcuts:  map[string]bool{},
+		handlers:   map[string]bool{},
+		scrolls:    map[string]*ui.ScrollState{},
 	}
 }
 
@@ -366,16 +370,22 @@ func (c *Context) BoolSignal(p *bool) *ui.Signal[bool] {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if s, ok := c.bools[p]; ok {
+		// 同 IntSignal：仅指针被外部改动时覆盖信号，否则保留
+		// 用户在控件上的切换并回写指针（否则点击被重建还原）。
 		ui.Untrack(func() bool {
-			if s.Get() != *p {
+			if *p != c.boolLast[p] {
 				s.Set(*p)
+			} else {
+				*p = s.Get()
 			}
+			c.boolLast[p] = *p
 			return true
 		})
 		return s
 	}
 	s := ui.NewSignal(*p)
 	c.bools[p] = s
+	c.boolLast[p] = *p
 	return s
 }
 
@@ -384,15 +394,19 @@ func (c *Context) StringSignal(p *string) *ui.Signal[string] {
 	defer c.mu.Unlock()
 	if s, ok := c.strings[p]; ok {
 		ui.Untrack(func() bool {
-			if s.Get() != *p {
+			if *p != c.stringLast[p] {
 				s.Set(*p)
+			} else {
+				*p = s.Get()
 			}
+			c.stringLast[p] = *p
 			return true
 		})
 		return s
 	}
 	s := ui.NewSignal(*p)
 	c.strings[p] = s
+	c.stringLast[p] = *p
 	return s
 }
 

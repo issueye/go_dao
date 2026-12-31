@@ -65,8 +65,9 @@ func Progress(c *Context, value float64) Element {
 
 func Checkbox(c *Context, checked *bool, label string) Element {
 	sig := c.BoolSignal(checked)
+	// 不挂 Clickable：OnClick 会覆盖控件内部的切换处理，
+	// 导致勾选点不动；调用方也不查它的 Clicked()。
 	e := c.wrap(ui.Checkbox(sig, label))
-	e.Clickable()
 	// 重建时把信号回写指针；点击后重建使新值生效
 	*checked = ui.Untrack(sig.Get)
 	return e
@@ -75,7 +76,6 @@ func Checkbox(c *Context, checked *bool, label string) Element {
 func Switch(c *Context, on *bool, label string) Element {
 	sig := c.BoolSignal(on)
 	e := c.wrap(ui.Switch(sig, label))
-	e.Clickable()
 	*on = ui.Untrack(sig.Get)
 	return e
 }
