@@ -331,11 +331,16 @@ func (a *app) desktopInstallSection(c *ui.Context, m *core.MachineSpec, ds *desk
 	if btn.Clicked() && !installing {
 		a.installDesktop(m.ID)
 	}
-	hint := "在 guest 里用 apk 安装 xorg-server、jwm、xterm 等（下载约 103MB，模拟 CPU 下需要几分钟），然后启动桌面。需要实例能访问 Alpine 仓库。"
+	hint := "在 guest 里用 apk 安装 xorg-server、jwm、xterm、Firefox ESR 等（下载约 231MB，模拟 CPU 下需要几分钟），然后启动桌面（浏览器在开始菜单里）。需要实例能访问 Alpine 仓库，浏览器上网还需要放行任意站点 80/443。"
 	if allowed, denied := core.EgressVerdict(a.effectiveEgress(m), core.AlpineRepoHost, 443); denied {
 		hint += "当前出站规则拒绝访问 " + core.AlpineRepoHost + "，请先在「网络」页移除或修改该拒绝规则。"
 	} else if !allowed {
 		hint += "当前未放行 " + core.AlpineRepoHost + "，点击后会自动添加出站放行规则并重启实例使之生效。"
+	}
+	if webAllowed, webDenied := core.EgressWebVerdict(a.effectiveEgress(m)); webDenied {
+		hint += "当前出站规则拒绝任意站点网页访问（80/443），浏览器将无法上网，请先在「网络」页移除或修改该拒绝规则。"
+	} else if !webAllowed {
+		hint += "点击后还会自动添加允许任意站点 80/443 的出站规则（浏览器上网用），与仓库放行同一次重启生效。"
 	}
 	if core.NeedsDesktopMemoryUpgrade(m.MemoryMB) {
 		hint += fmt.Sprintf("当前实例内存 %dMB 低于桌面安装所需的 %dMB，点击后会自动提升内存并重启实例。", m.MemoryMB, core.DesktopMinMemoryMB)
@@ -370,9 +375,14 @@ func (a *app) installDesktop(id string) {
 	}
 	ds := a.desktop(id)
 	allowed, denied := core.EgressVerdict(a.effectiveEgress(m), core.AlpineRepoHost, 443)
-	if denied {
+	webAllowed, webDenied := core.EgressWebVerdict(a.effectiveEgress(m))
+	if denied || webDenied {
+		what := core.AlpineRepoHost
+		if webDenied && !denied {
+			what = "任意站点网页访问（80/443）"
+		}
 		ds.installStage = ""
-		ds.installErr = "出站规则拒绝访问 " + core.AlpineRepoHost + "（拒绝优先，自动放行无效）。请先在「网络」页移除或修改该拒绝规则，再重试。"
+		ds.installErr = "出站规则拒绝访问 " + what + "（拒绝优先，自动放行无效）。请先在「网络」页移除或修改该拒绝规则，再重试。"
 		a.toast(components.ToastError, "桌面安装失败", ds.installErr)
 		a.refresh()
 		return
@@ -382,8 +392,9 @@ func (a *app) installDesktop(id string) {
 	// that apk is OOM-killed, exit 137, because the guest overlay
 	// tmpfs is 80% of RAM).
 	needRule := !allowed
+	needWebRule := !webAllowed
 	needMemory := core.NeedsDesktopMemoryUpgrade(m.MemoryMB)
-	restart := needRule || needMemory
+	restart := needRule || needWebRule || needMemory
 	restartStage := "重启实例"
 	var spec core.MachineSpec
 	if restart {
@@ -403,6 +414,13 @@ func (a *app) installDesktop(id string) {
 			m.Egress = append(m.Egress, rule)
 			a.record("network", "info", "为 "+m.Name+" 添加出站规则",
 				"允许 "+rule.Host+" · "+core.FormatPorts(rule.Ports)+"（桌面安装自动添加）")
+		}
+		if needWebRule {
+			parts = append(parts, "放行网页出站 80/443")
+			rule := core.EgressRule{ID: core.NewID("rule"), Effect: "allow", Host: "*", Ports: append([]int(nil), core.WebEgressPorts...)}
+			m.Egress = append(m.Egress, rule)
+			a.record("network", "info", "为 "+m.Name+" 添加出站规则",
+				"允许任意站点 · "+core.FormatPorts(rule.Ports)+"（桌面浏览器上网，桌面安装自动添加）")
 		}
 		restartStage = strings.Join(parts, "、") + "并重启实例"
 		a.dirty[id] = true
