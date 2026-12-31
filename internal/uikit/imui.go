@@ -28,6 +28,8 @@ type Context struct {
 	ints       map[*int]*ui.Signal[int]
 	intLast    map[*int]int
 	intByKey   map[string]*ui.Signal[int]
+	selByKey   map[string]*ui.Signal[string]
+	selKeyVal  map[string]string
 	intKeyVal  map[string]int
 	toasts     []toastItem
 	scrolls    map[string]*ui.ScrollState
@@ -58,6 +60,8 @@ func NewContext(t Theme) *Context {
 		ints:       map[*int]*ui.Signal[int]{},
 		intLast:    map[*int]int{},
 		intByKey:   map[string]*ui.Signal[int]{},
+		selByKey:   map[string]*ui.Signal[string]{},
+		selKeyVal:  map[string]string{},
 		intKeyVal:  map[string]int{},
 		shortcuts:  map[string]bool{},
 		handlers:   map[string]bool{},
@@ -181,14 +185,15 @@ func (c *Context) wasChanged(key string) bool {
 
 // Element 包装保留式 ui.Element，提供旧链式 API。
 type Element struct {
-	ctx *Context
-	el  ui.Element
-	key string
+	ctx     *Context
+	el      ui.Element
+	key     string
+	capture bool // 抑制渲染时仅执行 Children 回调以捕获文本
 }
 
 func (c *Context) wrap(el ui.Element) Element {
 	if c.suppress {
-		return Element{ctx: c}
+		return Element{ctx: c, capture: true}
 	}
 	return Element{ctx: c, el: el}
 }
@@ -199,6 +204,10 @@ func (e Element) Valid() bool { return e.el.Valid() }
 func (e Element) Real() ui.Element { return e.el }
 
 func (e Element) Children(fn func()) Element {
+	if e.capture {
+		fn()
+		return e
+	}
 	e.el.Children(fn)
 	return e
 }
@@ -467,4 +476,35 @@ func (c *Context) IntSignalKey(key string, p *int) *ui.Signal[int] {
 	c.intByKey[key] = s
 	c.intKeyVal[key] = *p
 	return s
+}
+
+// stringSignalKey 按构建序键持有字符串信号（Select 用：局部变量
+// 指针每帧可能变化，值以编码字符串同步，last 值防覆盖用户选择）。
+func (c *Context) stringSignalKey(key, encoded string) (*ui.Signal[string], bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if s, ok := c.selByKey[key]; ok {
+		userChanged := false
+		ui.Untrack(func() bool {
+			if encoded != c.selKeyVal[key] {
+				s.Set(encoded)
+				c.selKeyVal[key] = encoded
+			} else if s.Get() != encoded {
+				userChanged = true
+			}
+			return true
+		})
+		return s, userChanged
+	}
+	s := ui.NewSignal(encoded)
+	c.selByKey[key] = s
+	c.selKeyVal[key] = encoded
+	return s, false
+}
+
+// stringSignalKeySync 记录 Select 已把信号值回写指针。
+func (c *Context) stringSignalKeySync(key, encoded string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.selKeyVal[key] = encoded
 }

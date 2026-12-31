@@ -67,19 +67,67 @@ func TextBox(c *Context, value *string, options TextBoxOptions) Element {
 	return e
 }
 
-// SelectParts 简化版下拉：触发器显示当前值，选项以按钮列呈现。
-// 完整弹出层行为在视图迁移批次细化。
+// SelectParts 是真下拉：底层 MyGo 原生 ui.SelectNamed，点击打开
+// 选项、点选回写。保持旧调用形态：Select(c,&val) 后
+// Trigger.Label/FillWidth/Children、Popup 里 Item 收集选项、
+// Trigger.Changed() 查变更。泛型值以 fmt.Sprint 编码为字符串选项，
+// 显示名取 Item 的 Children 文本（Popup 抑制渲染捕获）。
 type SelectParts[T comparable] struct {
 	ctx      *Context
 	selected *T
-	Trigger  Element
+	Trigger  SelectTrigger
 	items    []T
 	labels   []string
+	key      string
+	sig      *ui.Signal[string]
+	pending  bool // 信号已被用户改动、待 Popup 收集选项后回写指针
+}
+
+// SelectTrigger 包装原生下拉触发器。Children 保留调用方的自定义
+// 显示文本并补下拉箭头（原生文本被替换，不重复显示）。
+type SelectTrigger struct {
+	Element
+}
+
+func (t SelectTrigger) Children(fn func()) SelectTrigger {
+	ctx := t.ctx
+	t.Element.Children(func() {
+		fn()
+		Text(ctx, "\u25be").SingleLine()
+	})
+	return t
 }
 
 func Select[T comparable](c *Context, selected *T) *SelectParts[T] {
-	p := &SelectParts[T]{ctx: c, selected: selected}
-	p.Trigger = button(c, "", ButtonOutline)
+	key := c.nextKey()
+	encoded := fmt.Sprint(*selected)
+	sig, userChanged := c.stringSignalKey(key, encoded)
+	p := &SelectParts[T]{ctx: c, selected: selected, key: key, sig: sig, pending: userChanged}
+	el := ui.SelectNamed(sig, func() []string {
+		opts := make([]string, len(p.items))
+		for i, it := range p.items {
+			opts[i] = fmt.Sprint(it)
+		}
+		return opts
+	}, func(v string) string {
+		for i, it := range p.items {
+			if fmt.Sprint(it) == v && i < len(p.labels) {
+				return p.labels[i]
+			}
+		}
+		return v
+	})
+	trig := c.wrap(el)
+	trig.key = key
+	p.Trigger = SelectTrigger{Element: trig}
+	if c.onceHandler(key + ":select") {
+		ctx := c
+		ui.Watch(sig.Get, func(v, prev string) {
+			if v != prev {
+				ctx.fireChanged(key)
+			}
+		})
+	}
 	return p
 }
 
@@ -93,8 +141,9 @@ func (p *SelectParts[T]) Item(value T, label ...string) Element {
 	return Box(p.ctx)
 }
 
+// Popup 收集选项（抑制渲染，仅捕获显示文本），并把用户点选的
+// 信号值回写指针。选项的实际弹出由原生下拉负责。
 func (p *SelectParts[T]) Popup(build func(panel Element)) {
-	// 抑制模式收集选项标签（不渲染）；触发器点击循环切换选项
 	p.ctx.suppress = true
 	p.ctx.captured = nil
 	build(Box(p.ctx))
@@ -102,15 +151,16 @@ func (p *SelectParts[T]) Popup(build func(panel Element)) {
 	if len(p.ctx.captured) == len(p.items) {
 		p.labels = p.ctx.captured
 	}
-	if p.Trigger.Clicked() && len(p.items) > 0 {
-		idx := 0
-		for i, it := range p.items {
-			if it == *p.selected {
-				idx = i
+	if p.pending {
+		v := p.sig.Peek()
+		for _, it := range p.items {
+			if fmt.Sprint(it) == v {
+				*p.selected = it
+				break
 			}
 		}
-		*p.selected = p.items[(idx+1)%len(p.items)]
-		p.ctx.fireChanged(p.Trigger.key)
+		p.ctx.stringSignalKeySync(p.key, fmt.Sprint(*p.selected))
+		p.pending = false
 	}
 }
 
@@ -151,10 +201,11 @@ type DialogOptions struct {
 
 func Dialog(c *Context, open *bool, options DialogOptions, build func(panel Element)) Element {
 	sig := c.BoolSignal(open)
+	// 内容必须建在原生 panel 上：panel 自带 MaxWidth/Padding，
+	// 调用方的 panel.Width/Padding 也加在它身上才生效。旧实现
+	// 丢弃 panel、自建 Column 设宽，内层比面板宽导致控件溢出。
 	ui.Dialog(sig, func(panel ui.Element) {
-		col := ui.Column()
-		col.Children(func() { build(c.wrap(col)) })
-		_ = panel
+		panel.Children(func() { build(c.wrap(panel)) })
 	})
 	return Box(c)
 }
@@ -187,28 +238,26 @@ func AlertDialog(c *Context, open *bool, options AlertDialogOptions) DialogResul
 		return result
 	}
 	Dialog(c, open, options.DialogOptions, func(panel Element) {
-		panel.Children(func() {
-			Column(c).Gap(c.Theme().Space(3)).Padding(c.Theme().Space(5)).Children(func() {
-				Text(c, options.Title).FontSize(17).FontWeight(600)
-				Text(c, options.Message).Wrap()
-				Row(c).Gap(c.Theme().Space(2)).Justify(End).Children(func() {
-					key := options.Key
-					if key == "" {
-						key = "alert:" + options.Label + ":" + options.Title
-					}
-					if !options.HideCancel {
-						cancel := button(c, options.CancelLabel, ButtonSecondary).Key(key + ":cancel")
-						if cancel.Clicked() {
-							*open = false
-							result = DialogCancelled
-						}
-					}
-					confirm := button(c, options.ConfirmLabel, ButtonPrimary).Key(key + ":confirm")
-					if confirm.Clicked() {
+		Column(c).Gap(c.Theme().Space(3)).Padding(c.Theme().Space(5)).Children(func() {
+			Text(c, options.Title).FontSize(17).FontWeight(600)
+			Text(c, options.Message).Wrap()
+			Row(c).Gap(c.Theme().Space(2)).Justify(End).Children(func() {
+				key := options.Key
+				if key == "" {
+					key = "alert:" + options.Label + ":" + options.Title
+				}
+				if !options.HideCancel {
+					cancel := button(c, options.CancelLabel, ButtonSecondary).Key(key + ":cancel")
+					if cancel.Clicked() {
 						*open = false
-						result = DialogConfirmed
+						result = DialogCancelled
 					}
-				})
+				}
+				confirm := button(c, options.ConfirmLabel, ButtonPrimary).Key(key + ":confirm")
+				if confirm.Clicked() {
+					*open = false
+					result = DialogConfirmed
+				}
 			})
 		})
 	})

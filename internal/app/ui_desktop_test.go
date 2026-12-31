@@ -112,3 +112,45 @@ func TestDesktopTabEmptyStates(t *testing.T) {
 		t.Fatalf("stopped empty state missing: %v", tt.Texts())
 	}
 }
+
+// Waiting-state way out: base system offers a prefilled desktop
+// instance; Alpine offers one-click install (here not running, so
+// it must fail with a clear error rather than hang).
+func TestDesktopInstallSection(t *testing.T) {
+	st := core.DefaultState()
+	st.Machines = []core.MachineSpec{{ID: "m1", Name: "base", MemoryMB: 512}}
+	a := newTestApp(t, st)
+	m := &a.state.Machines[0]
+	ds := a.desktop("m1")
+	view := func(c *ui.Context) {
+		a.applyTheme(c)
+		ui.Column(c).Children(func() { a.desktopInstallSection(c, m, ds) })
+	}
+	tt := ui.NewTester(view, 900, 600)
+	defer tt.Close()
+	tt.Frame()
+	if !tt.HasText("新建桌面实例（alpine:3.22）") {
+		t.Fatalf("base image should offer new desktop instance: %v", tt.Texts())
+	}
+	if err := tt.Click("新建桌面实例（alpine:3.22）"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.createOpen || a.createForm.ImageRef != "alpine:3.22" || !a.createForm.Display || a.createForm.MemoryMB < 1024 {
+		t.Fatalf("create form not prefilled: open=%v form=%+v", a.createOpen, a.createForm)
+	}
+	a.createOpen = false
+
+	m.ImageRef = "alpine:3.22"
+	tt.Frame()
+	if !tt.HasText("安装并启动桌面") {
+		t.Fatalf("alpine should offer one-click install: %v", tt.Texts())
+	}
+	if err := tt.Click("安装并启动桌面"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if ds.installErr == "" {
+		t.Fatal("install on stopped instance should report an error")
+	}
+}

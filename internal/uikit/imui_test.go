@@ -2,6 +2,7 @@ package uikit
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -227,5 +228,97 @@ func TestCheckboxToggle(t *testing.T) {
 	tt.Frame()
 	if checked {
 		t.Fatal("checked=true after second click, want false")
+	}
+}
+
+// 对话框控件不得溢出原生 panel：旧 Dialog 丢弃 panel、自建
+// Column 设 Width(620)，内层宽于 panel 的 MaxWidth 导致溢出。
+func TestDialogControlsDoNotOverflow(t *testing.T) {
+	ctx := NewContext(LightTheme())
+	open := true
+	name := "linux-02"
+	sel := 0
+	view := ctx.View(func(c *Context) {
+		Dialog(c, &open, DialogOptions{Label: "新建 Linux"}, func(panel Element) {
+			panel.Width(620).Padding(24).Gap(13)
+			Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
+				Text(c, "实例名称")
+				TextBox(c, &name, TextBoxOptions{}).Label("实例名称")
+			})
+			Row(c).FillWidth().Gap(12).Children(func() {
+				Column(c).Grow(1).MinWidth(0).Children(func() {
+					s := Select(c, &sel)
+					s.Trigger.Label("内存").FillWidth()
+					s.Trigger.Children(func() { Text(c, "512 MB") })
+					s.Popup(func(pop Element) {
+						s.Item(0).Children(func() { Text(c, "512 MB") })
+						s.Item(1).Children(func() { Text(c, "1024 MB") })
+					})
+				})
+				Column(c).Grow(1).MinWidth(0).Children(func() {
+					TextBox(c, &name, TextBoxOptions{}).Label("别名")
+				})
+			})
+		})
+	})
+	tt := ui.NewTester(view, 1140, 820)
+	defer tt.Close()
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+	// panel 620 居中：260..880，padding 24 后内容右界 856。
+	for _, label := range []string{"实例名称", "内存", "别名"} {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("%s not found", label)
+		}
+		if r.X < 284-1 || r.X+r.W > 856+1 {
+			t.Fatalf("%s rect %+v overflows dialog content 284..856", label, r)
+		}
+	}
+}
+
+// 真下拉：点击触发器打开选项，点选后值回写且 Changed 触发。
+func TestSelectDropdown(t *testing.T) {
+	ctx := NewContext(LightTheme())
+	sel := 0
+	changed := 0
+	labels := []string{"512 MB", "1024 MB", "2048 MB"}
+	view := ctx.View(func(c *Context) {
+		Column(c).Padding(24).Gap(8).Children(func() {
+			s := Select(c, &sel)
+			s.Trigger.Label("内存").FillWidth()
+			s.Trigger.Children(func() { Text(c, labels[sel]).SingleLine() })
+			s.Popup(func(pop Element) {
+				for i, l := range labels {
+					lbl := l
+					s.Item(i).Children(func() { Text(c, lbl).SingleLine() })
+				}
+			})
+			if s.Trigger.Changed() {
+				changed++
+			}
+		})
+	})
+	tt := ui.NewTester(view, 800, 600)
+	defer tt.Close()
+	tt.Frame()
+	if err := tt.Click("512 MB"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("2048 MB") {
+		t.Fatalf("options not open: %q", tt.Texts())
+	}
+	if err := tt.Click("2048 MB"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	ctx.Invalidate()
+	tt.Frame()
+	if sel != 2 {
+		t.Fatalf("sel=%d want 2", sel)
+	}
+	if changed == 0 {
+		t.Fatal("Changed never fired")
 	}
 }

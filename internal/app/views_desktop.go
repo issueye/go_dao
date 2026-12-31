@@ -1,9 +1,11 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"image"
 	"math"
+	"strings"
 
 	mygoui "github.com/egoist/mygo/ui"
 	components "vessel/internal/uikit"
@@ -25,6 +27,10 @@ type desktopState struct {
 	focused   bool
 	rect      ui.Rect // picture box as last painted, for pointer mapping
 	wheelRest float32 // accumulated precise scroll remainder, in clicks
+	// One-click desktop install progress (job "desktop-install:<id>").
+	installStage string
+	installLog   string
+	installErr   string
 }
 
 func (a *app) desktop(id string) *desktopState {
@@ -173,8 +179,9 @@ func (a *app) machineDesktopTab(c *ui.Context, m *core.MachineSpec, st core.Runt
 			box.Children(func() {
 				components.Spinner(c, components.SpinnerRing).Size(20, 20).Label("等待 guest 画面")
 				components.Text(c, "等待 guest 画面…").FontSize(paperPx(t, paperTextSection)).FontWeight(600)
-				components.Text(c, "实例已运行，但还没有程序打开 /dev/fb0。在终端里启动 Xorg/桌面环境后画面会出现；没有图形栈的镜像不会有画面。").
+				components.Text(c, "实例已运行，但还没有程序打开 /dev/fb0。guest 里需要运行 Xorg 等图形程序才有画面。").
 					FontSize(paperPx(t, paperTextBody)).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(t.Space(110)).Wrap()
+				a.desktopInstallSection(c, m, ds)
 			})
 			return
 		}
@@ -300,4 +307,96 @@ func displaySummary(m *core.MachineSpec) string {
 	}
 	w, h := m.DisplaySize()
 	return fmt.Sprintf("已启用 · %d×%d", w, h)
+}
+
+// desktopInstallSection is the way out of the waiting state: Alpine
+// instances get a one-click install+start of the desktop stack;
+// other images (including the go-linux base system) are told to use
+// an Alpine instance, with a prefilled create dialog as the shortcut.
+func (a *app) desktopInstallSection(c *ui.Context, m *core.MachineSpec, ds *desktopState) {
+	t := c.Theme()
+	if !core.IsAlpineImage(m.ImageRef) {
+		components.Text(c, "当前镜像（"+m.ImageText()+"）没有可一键安装的桌面栈。用 alpine:3.22 新建实例并启用桌面后，可在这里一键安装并启动桌面。").
+			FontSize(paperPx(t, paperTextBody)).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(t.Space(110)).Wrap()
+		btn := a.primaryButton(c, "新建桌面实例（alpine:3.22）", lucide.Plus())
+		if btn.Clicked() {
+			a.openCreateDesktopDialog()
+		}
+		return
+	}
+	installing := a.busy("desktop-install:" + m.ID)
+	btn := a.primaryButton(c, "安装并启动桌面", lucide.Download())
+	btn.Disabled(installing)
+	if btn.Clicked() && !installing {
+		a.installDesktop(m.ID)
+	}
+	components.Text(c, "在 guest 里用 apk 安装 xorg-server、openbox、xterm 等（约 100MB，模拟 CPU 下需要几分钟），然后启动桌面。需要实例能访问 Alpine 仓库。").
+		FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(t.Space(110)).Wrap()
+	if installing || ds.installStage != "" {
+		stage := ds.installStage
+		if installing {
+			stage = "正在" + stage + "…"
+		}
+		components.Text(c, stage).FontSize(paperPx(t, paperTextBody)).FontWeight(600).TextAlign(ui.Center).Wrap()
+	}
+	if ds.installErr != "" {
+		components.Text(c, ds.installErr).FontSize(paperPx(t, paperTextLabel)).TextColor(t.Danger).TextAlign(ui.Center).MaxWidth(t.Space(130)).Wrap()
+	}
+	if ds.installLog != "" {
+		components.Text(c, ds.installLog).FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).MaxWidth(t.Space(130)).Wrap()
+	}
+}
+
+// installDesktop runs the guest install off the UI thread; the job
+// key guards against duplicate runs for the same instance.
+func (a *app) installDesktop(id string) {
+	ds := a.desktop(id)
+	ds.installErr = ""
+	ds.installLog = ""
+	ds.installStage = "准备"
+	post := a.postUI
+	if post == nil {
+		post = func(fn func()) { fn() }
+	}
+	a.job("desktop-install:"+id, func() (any, error) {
+		err := a.engine.InstallDesktop(context.Background(), id, func(stage, output string) {
+			post(func() {
+				ds.installStage = stage
+				if output != "" {
+					ds.installLog = lastLines(output, 6)
+				}
+				a.refresh()
+			})
+		})
+		return nil, err
+	}, func(_ any, err error) {
+		if err != nil {
+			ds.installErr = err.Error()
+			ds.installStage = ""
+			a.toast(components.ToastError, "桌面安装失败", err.Error())
+			return
+		}
+		ds.installStage = "桌面已启动，等待画面"
+		a.toast(components.ToastSuccess, "桌面已启动", "Xorg + openbox 已在 guest 里运行，画面随后出现。")
+	})
+}
+
+// openCreateDesktopDialog opens the create dialog prefilled for a
+// desktop instance: Alpine image, display on, enough memory.
+func (a *app) openCreateDesktopDialog() {
+	a.openCreateDialog()
+	a.createForm.ImageRef = "alpine:3.22"
+	a.createForm.Display = true
+	if a.createForm.MemoryMB < 1024 {
+		a.createForm.MemoryMB = 1024
+	}
+	a.refresh()
+}
+
+func lastLines(s string, n int) string {
+	lines := strings.Split(strings.TrimSpace(s), "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return strings.Join(lines, "\n")
 }

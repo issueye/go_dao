@@ -1,0 +1,173 @@
+package core
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// DesktopPackages is the Alpine desktop stack installed by the
+// one-click desktop setup: Xorg on the kwfb framebuffer with evdev
+// input, a light window manager and a terminal. Verified as a set
+// on Alpine 3.22 arm64 (host-downloaded apks, same package list).
+var DesktopPackages = []string{
+	"xorg-server", "xf86-video-fbdev", "xf86-input-evdev",
+	"openbox", "xterm", "font-dejavu", "xsetroot",
+}
+
+// IsAlpineImage reports whether an OCI reference names a plain
+// Alpine image (the only family the one-click desktop install
+// supports: it drives apk). Variants like redis:7-alpine are not
+// plain Alpine and return false.
+func IsAlpineImage(ref string) bool {
+	ref = strings.TrimSpace(strings.ToLower(ref))
+	if ref == "" {
+		return false
+	}
+	// Strip digest and tag.
+	if i := strings.Index(ref, "@"); i >= 0 {
+		ref = ref[:i]
+	}
+	last := ref[strings.LastIndex(ref, "/")+1:]
+	if i := strings.Index(last, ":"); i >= 0 {
+		last = last[:i]
+	}
+	return last == "alpine"
+}
+
+// DesktopXorgConf is the Xorg configuration for the kwfb
+// framebuffer (/dev/fb0) and kwinput evdev devices: event0 is the
+// keyboard, event2 the absolute pointer (tablet) the desktop tab
+// drives. ServerLayout must name CoreKeyboard/CorePointer or Xorg
+// starts without input.
+const DesktopXorgConf = `Section "ServerLayout"
+    Identifier "vessel"
+    Screen 0 "screen"
+    InputDevice "keyboard" "CoreKeyboard"
+    InputDevice "tablet" "CorePointer"
+EndSection
+
+Section "Device"
+    Identifier "fbdev"
+    Driver "fbdev"
+    Option "fbdev" "/dev/fb0"
+EndSection
+
+Section "Screen"
+    Identifier "screen"
+    Device "fbdev"
+    DefaultDepth 24
+EndSection
+
+Section "InputDevice"
+    Identifier "keyboard"
+    Driver "evdev"
+    Option "Device" "/dev/input/event0"
+EndSection
+
+Section "InputDevice"
+    Identifier "tablet"
+    Driver "evdev"
+    Option "Device" "/dev/input/event2"
+EndSection
+`
+
+// DesktopStartScript starts Xorg + openbox + xterm detached, with
+// logs under /tmp. It is idempotent: an already-running Xorg is
+// left alone.
+const DesktopStartScript = `#!/bin/sh
+if pidof Xorg >/dev/null 2>&1; then
+  echo "Xorg already running"
+  exit 0
+fi
+mkdir -p /tmp/.X11-unix
+chmod 1777 /tmp/.X11-unix
+Xorg :0 -config /etc/X11/vessel-xorg.conf -noreset >/tmp/vessel-xorg.log 2>&1 &
+for i in $(seq 1 50); do
+  [ -S /tmp/.X11-unix/X0 ] && break
+  sleep 0.2
+done
+export DISPLAY=:0
+xsetroot -solid steelblue >/dev/null 2>&1
+openbox >/tmp/vessel-openbox.log 2>&1 &
+xterm -geometry 100x30+40+40 >/tmp/vessel-xterm.log 2>&1 &
+echo "desktop started"
+`
+
+// desktopStage is one exec step of the install.
+type desktopStage struct {
+	name    string
+	command string
+	timeout time.Duration
+}
+
+// DesktopInstallStages returns the guest commands of the one-click
+// install, in order. Output of the long apk step goes to a guest
+// log file and only the tail comes back, so the exec output limit
+// is not hit; the exit code is echoed and checked by the caller.
+func DesktopInstallStages() []desktopStage {
+	pkgs := strings.Join(DesktopPackages, " ")
+	return []desktopStage{
+		{
+			name:    "检查 apk",
+			command: "command -v apk >/dev/null && echo apk-ok || { echo 'guest 里没有 apk，不是 Alpine 镜像'; exit 1; }",
+			timeout: time.Minute,
+		},
+		{
+			name: "安装桌面包（xorg-server、openbox 等，约 100MB）",
+			command: "apk add --no-cache " + pkgs +
+				" >/tmp/vessel-desktop-install.log 2>&1; ec=$?; tail -n 20 /tmp/vessel-desktop-install.log; echo \"apk-exit:$ec\"; exit $ec",
+			timeout: 15 * time.Minute,
+		},
+		{
+			name: "写入 Xorg 配置与启动脚本",
+			command: "mkdir -p /etc/X11 && cat > /etc/X11/vessel-xorg.conf <<'EOF'\n" +
+				DesktopXorgConf + "EOF\n" +
+				"cat > /usr/local/bin/vessel-desktop <<'EOF'\n" +
+				DesktopStartScript + "EOF\n" +
+				"chmod +x /usr/local/bin/vessel-desktop && echo config-ok",
+			timeout: time.Minute,
+		},
+		{
+			name:    "启动 Xorg + openbox + xterm",
+			command: "/usr/local/bin/vessel-desktop; sleep 2; pidof Xorg >/dev/null && echo xorg-running || { tail -n 30 /tmp/vessel-xorg.log; exit 1; }",
+			timeout: 2 * time.Minute,
+		},
+	}
+}
+
+// InstallDesktop runs the one-click desktop install inside a live
+// instance, reporting each stage through progress (stage name, then
+// the stage's output tail). It blocks for the whole install
+// (minutes under emulation); callers run it off the UI thread and
+// must guard against concurrent runs for the same instance.
+func (m *Manager) InstallDesktop(ctx context.Context, id string, progress func(stage, output string)) error {
+	for _, st := range DesktopInstallStages() {
+		if progress != nil {
+			progress(st.name, "")
+		}
+		sctx, cancel := context.WithTimeout(ctx, st.timeout)
+		res, err := m.Exec(sctx, id, st.command)
+		cancel()
+		out := strings.TrimSpace(res.Stdout + res.Stderr)
+		if progress != nil && out != "" {
+			progress(st.name, out)
+		}
+		if err != nil {
+			return fmt.Errorf("%s失败: %w", st.name, err)
+		}
+		if res.ExitCode != 0 {
+			return fmt.Errorf("%s失败（退出码 %d）: %s", st.name, res.ExitCode, tailLines(out, 5))
+		}
+	}
+	return nil
+}
+
+func tailLines(s string, n int) string {
+	lines := strings.Split(s, "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return strings.Join(lines, "\n")
+}

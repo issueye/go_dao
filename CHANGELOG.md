@@ -16,6 +16,10 @@
   1024×768，重启生效，vessel.yaml 用 display 声明），guest
   运行 Xorg 等图形程序后画面以 10 Hz 显示，键鼠/滚轮转发到
   guest（绝对坐标平板 + 物理键位映射）。无 GPU 加速。
+- 桌面等待状态给出路：Alpine 实例可一键「安装并启动桌面」
+  （guest 内 apk 安装 xorg-server/openbox/xterm 并启动，带阶段
+  进度与失败原因）；基础系统等非 Alpine 镜像提示并提供预填
+  alpine:3.22 + 启用桌面 + 1024MB 的新建桌面实例入口。
 
 - 皮肤编辑器：外观页以当前皮肤为模板克隆，修改名称、id、
   主题色、圆角与浅/深调色板主要颜色（带色块预览），保存为
@@ -44,6 +48,13 @@
 - 工程目录整理为 `cmd/vessel` + `internal/app`。
 
 ### 修复
+
+- 对话框控件溢出弹窗右侧：uikit Dialog 此前丢弃原生 panel、
+  自建 Column 设宽，内层宽于 panel 的 MaxWidth；改为内容建在
+  原生 panel 上，所有对话框一并修复。
+- 下拉无法显示：uikit Select 此前是点击循环切换的简化版，
+  改为 MyGo 原生真下拉（点击打开选项、点选回写），10 处
+  调用形态不变。
 
 - 运行时包预览与导入不一致：含重复 manifest.json/image.img
   条目的 .vesselpack 此前预览读第一份、导入读最后一份，可
