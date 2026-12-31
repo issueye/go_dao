@@ -180,3 +180,61 @@ func tailLines(s string, n int) string {
 	}
 	return strings.Join(lines, "\n")
 }
+
+// AlpineRepoHost is where apk fetches the desktop packages from.
+const AlpineRepoHost = "dl-cdn.alpinelinux.org"
+
+// EgressVerdict reports what rules say about host:port, mirroring
+// the go-linux netrule semantics: a matching deny always wins, a
+// matching allow permits, anything else is denied by default.
+// Host patterns: "*", "*.example.com", "example.*", or an exact
+// name (case-insensitive, trailing dot ignored). IP/CIDR patterns
+// never match a name here — the resolved address is not known
+// before the lookup the rules gate. Empty Ports means all ports.
+func EgressVerdict(rules []EgressRule, host string, port int) (allowed, denied bool) {
+	name := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	for _, r := range rules {
+		if len(r.Ports) > 0 {
+			found := false
+			for _, p := range r.Ports {
+				if p == port {
+					found = true
+					break
+				}
+			}
+			if !found {
+				continue
+			}
+		}
+		if !egressHostMatches(r.Host, name) {
+			continue
+		}
+		switch r.Effect {
+		case "deny":
+			denied = true
+		case "allow":
+			allowed = true
+		}
+	}
+	if denied {
+		allowed = false
+	}
+	return allowed, denied
+}
+
+func egressHostMatches(pattern, name string) bool {
+	p := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(pattern), "."))
+	switch {
+	case p == "*":
+		return true
+	case strings.HasPrefix(p, "*."):
+		suffix := p[1:] // ".example.com"
+		return strings.HasSuffix(name, suffix) && len(name) > len(suffix)
+	case strings.HasSuffix(p, ".*"):
+		stem := p[:len(p)-1] // "example."
+		rest, ok := strings.CutPrefix(name, stem)
+		return ok && rest != "" && !strings.Contains(rest, ".")
+	default:
+		return p == name
+	}
+}

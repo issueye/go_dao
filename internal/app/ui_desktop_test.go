@@ -154,3 +154,25 @@ func TestDesktopInstallSection(t *testing.T) {
 		t.Fatal("install on stopped instance should report an error")
 	}
 }
+
+// A deny rule for the Alpine repo cannot be overridden by the
+// auto-allow: installDesktop must report it and add nothing.
+func TestInstallDesktopDenyRule(t *testing.T) {
+	st := core.DefaultState()
+	st.Machines = []core.MachineSpec{{
+		ID: "m1", Name: "linux-01", ImageRef: "alpine:3.22", NetworkID: core.DefaultNetworkID,
+		Egress: []core.EgressRule{{ID: "r1", Effect: "deny", Host: "*.alpinelinux.org"}},
+	}}
+	a := newTestApp(t, st)
+	a.installDesktop("m1")
+	ds := a.desktop("m1")
+	if ds.installErr == "" {
+		t.Fatal("deny rule must produce an install error")
+	}
+	if len(a.machine("m1").Egress) != 1 {
+		t.Fatalf("no rule may be added under deny, got %v", a.machine("m1").Egress)
+	}
+	if a.busy("desktop-install:m1") {
+		t.Fatal("no install job may start under deny")
+	}
+}

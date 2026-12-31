@@ -49,3 +49,37 @@ func TestDesktopInstallStages(t *testing.T) {
 		t.Error("start stage must verify Xorg is running")
 	}
 }
+
+func TestEgressVerdictAlpineRepo(t *testing.T) {
+	host, port := AlpineRepoHost, 443
+	cases := []struct {
+		name          string
+		rules         []EgressRule
+		allowed, deny bool
+	}{
+		{"无规则默认拒绝", nil, false, false},
+		{"精确放行", []EgressRule{{Effect: "allow", Host: host, Ports: []int{443}}}, true, false},
+		{"端口为空全部", []EgressRule{{Effect: "allow", Host: host}}, true, false},
+		{"端口不含443", []EgressRule{{Effect: "allow", Host: host, Ports: []int{80}}}, false, false},
+		{"通配全放行", []EgressRule{{Effect: "allow", Host: "*"}}, true, false},
+		{"子域通配", []EgressRule{{Effect: "allow", Host: "*.alpinelinux.org", Ports: []int{443}}}, true, false},
+		{"末段通配", []EgressRule{{Effect: "allow", Host: "dl-cdn.alpinelinux.*", Ports: []int{443}}}, true, false},
+		{"大小写与尾点", []EgressRule{{Effect: "allow", Host: "DL-CDN.AlpineLinux.org.", Ports: []int{443}}}, true, false},
+		{"deny优先于allow", []EgressRule{
+			{Effect: "allow", Host: host, Ports: []int{443}},
+			{Effect: "deny", Host: "*.alpinelinux.org"},
+		}, false, true},
+		{"deny端口不含443不拦截", []EgressRule{
+			{Effect: "allow", Host: host, Ports: []int{443}},
+			{Effect: "deny", Host: host, Ports: []int{80}},
+		}, true, false},
+		{"IP段不匹配域名", []EgressRule{{Effect: "allow", Host: "0.0.0.0/0"}}, false, false},
+		{"其他主机不放行", []EgressRule{{Effect: "allow", Host: "example.com", Ports: []int{443}}}, false, false},
+	}
+	for _, tc := range cases {
+		allowed, denied := EgressVerdict(tc.rules, host, port)
+		if allowed != tc.allowed || denied != tc.deny {
+			t.Errorf("%s: got allowed=%v denied=%v, want %v/%v", tc.name, allowed, denied, tc.allowed, tc.deny)
+		}
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"image"
 	"math"
 	"strings"
+	"time"
 
 	mygoui "github.com/egoist/mygo/ui"
 	components "vessel/internal/uikit"
@@ -330,7 +331,13 @@ func (a *app) desktopInstallSection(c *ui.Context, m *core.MachineSpec, ds *desk
 	if btn.Clicked() && !installing {
 		a.installDesktop(m.ID)
 	}
-	components.Text(c, "在 guest 里用 apk 安装 xorg-server、openbox、xterm 等（约 100MB，模拟 CPU 下需要几分钟），然后启动桌面。需要实例能访问 Alpine 仓库。").
+	hint := "在 guest 里用 apk 安装 xorg-server、openbox、xterm 等（约 100MB，模拟 CPU 下需要几分钟），然后启动桌面。需要实例能访问 Alpine 仓库。"
+	if allowed, denied := core.EgressVerdict(a.effectiveEgress(m), core.AlpineRepoHost, 443); denied {
+		hint += "当前出站规则拒绝访问 " + core.AlpineRepoHost + "，请先在「网络」页移除或修改该拒绝规则。"
+	} else if !allowed {
+		hint += "当前未放行 " + core.AlpineRepoHost + "，点击后会自动添加出站放行规则并重启实例使之生效。"
+	}
+	components.Text(c, hint).
 		FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(t.Space(110)).Wrap()
 	if installing || ds.installStage != "" {
 		stage := ds.installStage
@@ -348,9 +355,41 @@ func (a *app) desktopInstallSection(c *ui.Context, m *core.MachineSpec, ds *desk
 }
 
 // installDesktop runs the guest install off the UI thread; the job
-// key guards against duplicate runs for the same instance.
+// key guards against duplicate runs for the same instance. The
+// guest network is deny-by-default, so when the Alpine repo is not
+// yet allowed the flow first adds an instance egress rule, saves
+// state, and restarts the instance to apply it; a matching deny
+// rule cannot be overridden and is reported instead.
 func (a *app) installDesktop(id string) {
+	m := a.machine(id)
+	if m == nil {
+		return
+	}
 	ds := a.desktop(id)
+	allowed, denied := core.EgressVerdict(a.effectiveEgress(m), core.AlpineRepoHost, 443)
+	if denied {
+		ds.installStage = ""
+		ds.installErr = "出站规则拒绝访问 " + core.AlpineRepoHost + "（拒绝优先，自动放行无效）。请先在「网络」页移除或修改该拒绝规则，再重试。"
+		a.toast(components.ToastError, "桌面安装失败", ds.installErr)
+		a.refresh()
+		return
+	}
+	restart := !allowed
+	var spec core.MachineSpec
+	if restart {
+		if a.machineBusy(id) {
+			ds.installErr = "实例正忙（启动/停止/重启中），请稍后再试。"
+			a.refresh()
+			return
+		}
+		rule := core.EgressRule{ID: core.NewID("rule"), Effect: "allow", Host: core.AlpineRepoHost, Ports: []int{443}}
+		m.Egress = append(m.Egress, rule)
+		a.dirty[id] = true
+		a.record("network", "info", "为 "+m.Name+" 添加出站规则",
+			"允许 "+rule.Host+" · "+core.FormatPorts(rule.Ports)+"（桌面安装自动添加）")
+		a.dropTerminalSession(id)
+		spec = cloneMachineSpec(*m)
+	}
 	ds.installErr = ""
 	ds.installLog = ""
 	ds.installStage = "准备"
@@ -358,16 +397,36 @@ func (a *app) installDesktop(id string) {
 	if post == nil {
 		post = func(fn func()) { fn() }
 	}
-	a.job("desktop-install:"+id, func() (any, error) {
-		err := a.engine.InstallDesktop(context.Background(), id, func(stage, output string) {
-			post(func() {
-				ds.installStage = stage
-				if output != "" {
-					ds.installLog = lastLines(output, 6)
-				}
-				a.refresh()
-			})
+	progress := func(stage, output string) {
+		post(func() {
+			ds.installStage = stage
+			if output != "" {
+				ds.installLog = lastLines(output, 6)
+			}
+			a.refresh()
 		})
+	}
+	a.job("desktop-install:"+id, func() (any, error) {
+		if restart {
+			progress("放行 Alpine 仓库并重启实例", "")
+			if err := a.engine.Stop(id); err != nil {
+				return nil, err
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+			_, err := a.engine.Start(ctx, spec)
+			cancel()
+			if err != nil {
+				return nil, err
+			}
+			deadline := time.Now().Add(time.Minute)
+			for !a.engine.Running(id) {
+				if time.Now().After(deadline) {
+					return nil, fmt.Errorf("实例重启后未进入运行状态")
+				}
+				time.Sleep(200 * time.Millisecond)
+			}
+		}
+		err := a.engine.InstallDesktop(context.Background(), id, progress)
 		return nil, err
 	}, func(_ any, err error) {
 		if err != nil {
@@ -375,6 +434,12 @@ func (a *app) installDesktop(id string) {
 			ds.installStage = ""
 			a.toast(components.ToastError, "桌面安装失败", err.Error())
 			return
+		}
+		if restart {
+			delete(a.dirty, id)
+			delete(a.probes, id)
+			delete(a.probeErrs, id)
+			a.ensureProbe(id)
 		}
 		ds.installStage = "桌面已启动，等待画面"
 		a.toast(components.ToastSuccess, "桌面已启动", "Xorg + openbox 已在 guest 里运行，画面随后出现。")
