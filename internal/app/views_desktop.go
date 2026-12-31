@@ -337,6 +337,9 @@ func (a *app) desktopInstallSection(c *ui.Context, m *core.MachineSpec, ds *desk
 	} else if !allowed {
 		hint += "当前未放行 " + core.AlpineRepoHost + "，点击后会自动添加出站放行规则并重启实例使之生效。"
 	}
+	if core.NeedsDesktopMemoryUpgrade(m.MemoryMB) {
+		hint += fmt.Sprintf("当前实例内存 %dMB 低于桌面安装所需的 %dMB，点击后会自动提升内存并重启实例。", m.MemoryMB, core.DesktopMinMemoryMB)
+	}
 	components.Text(c, hint).
 		FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(t.Space(110)).Wrap()
 	if installing || ds.installStage != "" {
@@ -356,10 +359,10 @@ func (a *app) desktopInstallSection(c *ui.Context, m *core.MachineSpec, ds *desk
 
 // installDesktop runs the guest install off the UI thread; the job
 // key guards against duplicate runs for the same instance. The
-// guest network is deny-by-default, so when the Alpine repo is not
-// yet allowed the flow first adds an instance egress rule, saves
-// state, and restarts the instance to apply it; a matching deny
-// rule cannot be overridden and is reported instead.
+// guest network is deny-by-default and small instances OOM-kill
+// apk, so unmet preconditions (repo egress allow, minimum memory)
+// are applied together with one restart; a matching deny rule
+// cannot be overridden and is reported instead.
 func (a *app) installDesktop(id string) {
 	m := a.machine(id)
 	if m == nil {
@@ -374,7 +377,14 @@ func (a *app) installDesktop(id string) {
 		a.refresh()
 		return
 	}
-	restart := !allowed
+	// Preconditions applied in one restart: egress allow for the
+	// Alpine repo and at least DesktopMinMemoryMB of RAM (below
+	// that apk is OOM-killed, exit 137, because the guest overlay
+	// tmpfs is 80% of RAM).
+	needRule := !allowed
+	needMemory := core.NeedsDesktopMemoryUpgrade(m.MemoryMB)
+	restart := needRule || needMemory
+	restartStage := "重启实例"
 	var spec core.MachineSpec
 	if restart {
 		if a.machineBusy(id) {
@@ -382,11 +392,24 @@ func (a *app) installDesktop(id string) {
 			a.refresh()
 			return
 		}
-		rule := core.EgressRule{ID: core.NewID("rule"), Effect: "allow", Host: core.AlpineRepoHost, Ports: []int{443}}
-		m.Egress = append(m.Egress, rule)
+		var parts []string
+		if needMemory {
+			parts = append(parts, fmt.Sprintf("提升内存至 %dMB", core.DesktopMinMemoryMB))
+			m.MemoryMB = core.DesktopMinMemoryMB
+		}
+		if needRule {
+			parts = append(parts, "放行 Alpine 仓库")
+			rule := core.EgressRule{ID: core.NewID("rule"), Effect: "allow", Host: core.AlpineRepoHost, Ports: []int{443}}
+			m.Egress = append(m.Egress, rule)
+			a.record("network", "info", "为 "+m.Name+" 添加出站规则",
+				"允许 "+rule.Host+" · "+core.FormatPorts(rule.Ports)+"（桌面安装自动添加）")
+		}
+		restartStage = strings.Join(parts, "、") + "并重启实例"
 		a.dirty[id] = true
-		a.record("network", "info", "为 "+m.Name+" 添加出站规则",
-			"允许 "+rule.Host+" · "+core.FormatPorts(rule.Ports)+"（桌面安装自动添加）")
+		if needMemory {
+			a.record("machine", "info", "为 "+m.Name+" 提升内存",
+				fmt.Sprintf("桌面安装需要至少 %dMB，已自动提升（重启生效）", core.DesktopMinMemoryMB))
+		}
 		a.dropTerminalSession(id)
 		spec = cloneMachineSpec(*m)
 	}
@@ -408,7 +431,7 @@ func (a *app) installDesktop(id string) {
 	}
 	a.job("desktop-install:"+id, func() (any, error) {
 		if restart {
-			progress("放行 Alpine 仓库并重启实例", "")
+			progress(restartStage, "")
 			if err := a.engine.Stop(id); err != nil {
 				return nil, err
 			}
@@ -452,8 +475,8 @@ func (a *app) openCreateDesktopDialog() {
 	a.openCreateDialog()
 	a.createForm.ImageRef = "alpine:3.22"
 	a.createForm.Display = true
-	if a.createForm.MemoryMB < 1024 {
-		a.createForm.MemoryMB = 1024
+	if a.createForm.MemoryMB < core.DesktopMinMemoryMB {
+		a.createForm.MemoryMB = core.DesktopMinMemoryMB
 	}
 	a.refresh()
 }

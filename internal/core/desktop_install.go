@@ -121,7 +121,7 @@ func DesktopInstallStages() []desktopStage {
 			command: "grep -q '/community' /etc/apk/repositories || " +
 				"sed -n 's|/main$|/community|p' /etc/apk/repositories | head -n 1 >> /etc/apk/repositories; " +
 				"apk update >/tmp/vessel-apk-update.log 2>&1; ec=$?; tail -n 5 /tmp/vessel-apk-update.log; exit $ec",
-			timeout: 3 * time.Minute,
+			timeout: 5 * time.Minute,
 		},
 		{
 			name: "安装桌面包（xorg-server、openbox 等，约 100MB）",
@@ -167,10 +167,22 @@ func (m *Manager) InstallDesktop(ctx context.Context, id string, progress func(s
 			return fmt.Errorf("%s失败: %w", st.name, err)
 		}
 		if res.ExitCode != 0 {
-			return fmt.Errorf("%s失败（退出码 %d）: %s", st.name, res.ExitCode, tailLines(out, 5))
+			return desktopStageError(st.name, res.ExitCode, out)
 		}
 	}
 	return nil
+}
+
+// desktopStageError formats a failed stage. Exit 137 is the shell
+// reporting its child died by SIGKILL — in the guest that is the
+// OOM killer (exec timeouts surface as context errors, not 137),
+// so say so instead of a bare "Killed".
+func desktopStageError(stage string, exitCode int, out string) error {
+	if exitCode == 137 {
+		return fmt.Errorf("%s失败（退出码 137）：guest 内进程被系统杀死，疑似内存不足（OOM）。请调大实例内存（桌面安装至少 %dMB）后重试。%s",
+			stage, DesktopMinMemoryMB, tailLines(out, 5))
+	}
+	return fmt.Errorf("%s失败（退出码 %d）: %s", stage, exitCode, tailLines(out, 5))
 }
 
 func tailLines(s string, n int) string {
@@ -179,6 +191,22 @@ func tailLines(s string, n int) string {
 		lines = lines[len(lines)-n:]
 	}
 	return strings.Join(lines, "\n")
+}
+
+// DesktopMinMemoryMB is the guest memory the one-click desktop
+// install needs. The guest overlay lives on a tmpfs sized 80% of
+// RAM, and apk's index plus ~100MB of desktop packages land there.
+// On real hardware a 512MB instance OOM-killed apk (shell exit
+// 137) installing llvm20-libs, a large mesa dependency; 1024MB
+// leaves too little headroom over the tmpfs overlay, so the floor
+// is 2048MB.
+const DesktopMinMemoryMB = 2048
+
+// NeedsDesktopMemoryUpgrade reports whether an instance's memory
+// is below what the desktop install needs (0 means the manager's
+// 256MB default, also below).
+func NeedsDesktopMemoryUpgrade(memoryMB int) bool {
+	return memoryMB < DesktopMinMemoryMB
 }
 
 // AlpineRepoHost is where apk fetches the desktop packages from.

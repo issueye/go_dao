@@ -83,3 +83,22 @@ func TestEgressVerdictAlpineRepo(t *testing.T) {
 		}
 	}
 }
+
+func TestNeedsDesktopMemoryUpgrade(t *testing.T) {
+	for mb, want := range map[int]bool{0: true, 256: true, 512: true, 1024: true, 2047: true, 2048: false, 4096: false} {
+		if got := NeedsDesktopMemoryUpgrade(mb); got != want {
+			t.Errorf("NeedsDesktopMemoryUpgrade(%d) = %v, want %v", mb, got, want)
+		}
+	}
+}
+
+func TestDesktopStageError137(t *testing.T) {
+	err := desktopStageError("启用 community 仓库", 137, "Killed")
+	if err == nil || !strings.Contains(err.Error(), "内存不足") || !strings.Contains(err.Error(), "2048") {
+		t.Fatalf("137 must explain likely OOM, got %v", err)
+	}
+	err = desktopStageError("启用 community 仓库", 4, "DNS lookup error")
+	if err == nil || !strings.Contains(err.Error(), "退出码 4") || strings.Contains(err.Error(), "内存不足") {
+		t.Fatalf("non-137 keeps plain form, got %v", err)
+	}
+}

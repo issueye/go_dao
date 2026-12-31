@@ -142,6 +142,10 @@ func TestDesktopInstallSection(t *testing.T) {
 	a.createOpen = false
 
 	m.ImageRef = "alpine:3.22"
+	// Preconditions met (memory + repo egress) so the click goes
+	// straight to the install, which fails on the stopped instance.
+	m.MemoryMB = core.DesktopMinMemoryMB
+	m.Egress = []core.EgressRule{{ID: "r1", Effect: "allow", Host: core.AlpineRepoHost, Ports: []int{443}}}
 	tt.Frame()
 	if !tt.HasText("安装并启动桌面") {
 		t.Fatalf("alpine should offer one-click install: %v", tt.Texts())
