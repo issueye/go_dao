@@ -28,7 +28,7 @@ func TestDesktopInstallStages(t *testing.T) {
 		t.Fatalf("stages = %d, want 5", len(stages))
 	}
 	if !strings.Contains(stages[1].command, "/community") {
-		t.Error("must enable community repo before apk add (xterm/xsetroot live there)")
+		t.Error("must enable community repo before apk add (xterm/jwm live there)")
 	}
 	apk := stages[2].command
 	for _, pkg := range DesktopPackages {
@@ -40,13 +40,18 @@ func TestDesktopInstallStages(t *testing.T) {
 		t.Error("apk output must go to guest log (exec output limit)")
 	}
 	cfg := stages[3].command
-	for _, want := range []string{"CoreKeyboard", "CorePointer", "/dev/fb0", "/dev/input/event0", "/dev/input/event2", "vessel-xorg.conf", "openbox", "xterm"} {
+	for _, want := range []string{"CoreKeyboard", "CorePointer", "/dev/fb0", "/dev/input/event0", "/dev/input/event2", "vessel-xorg.conf", "vessel.jwmrc", "jwm", "xterm", "RootMenu", "TaskList"} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("config stage missing %q", want)
 		}
 	}
-	if !strings.Contains(stages[4].command, "pidof Xorg") {
-		t.Error("start stage must verify Xorg is running")
+	if !strings.Contains(stages[4].command, "pidof Xorg") || !strings.Contains(stages[4].command, "pidof jwm") {
+		t.Error("start stage must verify Xorg and jwm are running")
+	}
+	for _, gone := range []string{"openbox", "font-dejavu", "xsetroot"} {
+		if strings.Contains(apk, gone) {
+			t.Errorf("apk stage still installs %s (jwm stack replaced it)", gone)
+		}
 	}
 }
 
@@ -85,7 +90,7 @@ func TestEgressVerdictAlpineRepo(t *testing.T) {
 }
 
 func TestNeedsDesktopMemoryUpgrade(t *testing.T) {
-	for mb, want := range map[int]bool{0: true, 256: true, 512: true, 1024: true, 2047: true, 2048: false, 4096: false} {
+	for mb, want := range map[int]bool{0: true, 256: true, 512: true, 1023: true, 1024: false, 2048: false} {
 		if got := NeedsDesktopMemoryUpgrade(mb); got != want {
 			t.Errorf("NeedsDesktopMemoryUpgrade(%d) = %v, want %v", mb, got, want)
 		}
@@ -94,7 +99,7 @@ func TestNeedsDesktopMemoryUpgrade(t *testing.T) {
 
 func TestDesktopStageError137(t *testing.T) {
 	err := desktopStageError("启用 community 仓库", 137, "Killed")
-	if err == nil || !strings.Contains(err.Error(), "内存不足") || !strings.Contains(err.Error(), "2048") {
+	if err == nil || !strings.Contains(err.Error(), "内存不足") || !strings.Contains(err.Error(), "1024") {
 		t.Fatalf("137 must explain likely OOM, got %v", err)
 	}
 	err = desktopStageError("启用 community 仓库", 4, "DNS lookup error")

@@ -331,7 +331,7 @@ func (a *app) desktopInstallSection(c *ui.Context, m *core.MachineSpec, ds *desk
 	if btn.Clicked() && !installing {
 		a.installDesktop(m.ID)
 	}
-	hint := "在 guest 里用 apk 安装 xorg-server、openbox、xterm 等（约 100MB，模拟 CPU 下需要几分钟），然后启动桌面。需要实例能访问 Alpine 仓库。"
+	hint := "在 guest 里用 apk 安装 xorg-server、jwm、xterm 等（下载约 103MB，模拟 CPU 下需要几分钟），然后启动桌面。需要实例能访问 Alpine 仓库。"
 	if allowed, denied := core.EgressVerdict(a.effectiveEgress(m), core.AlpineRepoHost, 443); denied {
 		hint += "当前出站规则拒绝访问 " + core.AlpineRepoHost + "，请先在「网络」页移除或修改该拒绝规则。"
 	} else if !allowed {
@@ -465,7 +465,7 @@ func (a *app) installDesktop(id string) {
 			a.ensureProbe(id)
 		}
 		ds.installStage = "桌面已启动，等待画面"
-		a.toast(components.ToastSuccess, "桌面已启动", "Xorg + openbox 已在 guest 里运行，画面随后出现。")
+		a.toast(components.ToastSuccess, "桌面已启动", "Xorg + jwm 已在 guest 里运行，画面随后出现。")
 	})
 }
 

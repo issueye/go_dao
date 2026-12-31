@@ -9,11 +9,18 @@ import (
 
 // DesktopPackages is the Alpine desktop stack installed by the
 // one-click desktop setup: Xorg on the kwfb framebuffer with evdev
-// input, a light window manager and a terminal. Verified as a set
-// on Alpine 3.22 arm64 (host-downloaded apks, same package list).
+// input, jwm (taskbar + start menu, lighter than openbox's stack)
+// and a terminal. font-misc-misc is the small X bitmap font set
+// xterm/jwm fall back to (font-dejavu was ~10MB installed); the
+// root background comes from the jwm config, so no xsetroot.
+// font-cantarell (119KiB) gives jwm a scalable sans for its
+// taskbar/menu (no CJK font: menu labels stay English).
+// Closure on Alpine 3.22 aarch64: 96 packages, ~103MiB download,
+// ~307MiB installed (mesa/llvm pulled by xorg-server dominate;
+// the openbox set was 107 packages, ~109MiB / ~321MiB).
 var DesktopPackages = []string{
 	"xorg-server", "xf86-video-fbdev", "xf86-input-evdev",
-	"openbox", "xterm", "font-dejavu", "xsetroot",
+	"jwm", "xterm", "font-misc-misc", "font-cantarell",
 }
 
 // IsAlpineImage reports whether an OCI reference names a plain
@@ -73,7 +80,44 @@ Section "InputDevice"
 EndSection
 `
 
-// DesktopStartScript starts Xorg + openbox + xterm detached, with
+// DesktopJwmrc is the minimal jwm configuration: taskbar with a
+// start menu (terminal entry), clock, and a solid desktop
+// background (replacing xsetroot).
+const DesktopJwmrc = `<?xml version="1.0"?>
+<JWM>
+  <RootMenu label="Start" labeled="false" height="24">
+    <Program label="Terminal">xterm</Program>
+    <Separator/>
+    <Restart label="Restart JWM"/>
+    <Exit label="Exit"/>
+  </RootMenu>
+  <Tray x="0" y="-1" width="0" height="28">
+    <TrayButton label="Start">root:1</TrayButton>
+    <TaskList maxwidth="200"/>
+    <Spacer width="4"/>
+    <Clock format="%H:%M"/>
+  </Tray>
+  <Desktops width="1" height="1">
+    <Background type="solid">#4682b4</Background>
+  </Desktops>
+  <WindowStyle>
+    <Font>Cantarell-10</Font>
+    <Width>4</Width>
+    <Height>22</Height>
+  </WindowStyle>
+  <TrayStyle>
+    <Font>Cantarell-10</Font>
+  </TrayStyle>
+  <MenuStyle>
+    <Font>Cantarell-10</Font>
+  </MenuStyle>
+  <FocusModel>click</FocusModel>
+  <MoveMode>opaque</MoveMode>
+  <ResizeMode>opaque</ResizeMode>
+</JWM>
+`
+
+// DesktopStartScript starts Xorg + jwm + xterm detached, with
 // logs under /tmp. It is idempotent: an already-running Xorg is
 // left alone.
 const DesktopStartScript = `#!/bin/sh
@@ -89,8 +133,8 @@ for i in $(seq 1 50); do
   sleep 0.2
 done
 export DISPLAY=:0
-xsetroot -solid steelblue >/dev/null 2>&1
-openbox >/tmp/vessel-openbox.log 2>&1 &
+export HOME=${HOME:-/root}
+jwm -f /etc/jwm/vessel.jwmrc >/tmp/vessel-jwm.log 2>&1 &
 xterm -geometry 100x30+40+40 >/tmp/vessel-xterm.log 2>&1 &
 echo "desktop started"
 `
@@ -115,7 +159,7 @@ func DesktopInstallStages() []desktopStage {
 			timeout: time.Minute,
 		},
 		{
-			// xterm/xsetroot/openbox 在 community 仓库，Alpine
+			// xterm/jwm 在 community 仓库，Alpine
 			// 镜像默认只启用 main，不启用会报 no such package。
 			name: "启用 community 仓库",
 			command: "grep -q '/community' /etc/apk/repositories || " +
@@ -124,23 +168,25 @@ func DesktopInstallStages() []desktopStage {
 			timeout: 5 * time.Minute,
 		},
 		{
-			name: "安装桌面包（xorg-server、openbox 等，约 100MB）",
+			name: "安装桌面包（xorg-server、jwm 等，约 103MB）",
 			command: "apk add --no-cache " + pkgs +
 				" >/tmp/vessel-desktop-install.log 2>&1; ec=$?; tail -n 20 /tmp/vessel-desktop-install.log; echo \"apk-exit:$ec\"; exit $ec",
 			timeout: 15 * time.Minute,
 		},
 		{
 			name: "写入 Xorg 配置与启动脚本",
-			command: "mkdir -p /etc/X11 && cat > /etc/X11/vessel-xorg.conf <<'EOF'\n" +
+			command: "mkdir -p /etc/X11 /etc/jwm && cat > /etc/X11/vessel-xorg.conf <<'EOF'\n" +
 				DesktopXorgConf + "EOF\n" +
+				"cat > /etc/jwm/vessel.jwmrc <<'EOF'\n" +
+				DesktopJwmrc + "EOF\n" +
 				"cat > /usr/local/bin/vessel-desktop <<'EOF'\n" +
 				DesktopStartScript + "EOF\n" +
 				"chmod +x /usr/local/bin/vessel-desktop && echo config-ok",
 			timeout: time.Minute,
 		},
 		{
-			name:    "启动 Xorg + openbox + xterm",
-			command: "/usr/local/bin/vessel-desktop; sleep 2; pidof Xorg >/dev/null && echo xorg-running || { tail -n 30 /tmp/vessel-xorg.log; exit 1; }",
+			name:    "启动 Xorg + jwm + xterm",
+			command: "/usr/local/bin/vessel-desktop; sleep 2; pidof Xorg >/dev/null && pidof jwm >/dev/null && echo desktop-running || { tail -n 30 /tmp/vessel-xorg.log; tail -n 20 /tmp/vessel-jwm.log; exit 1; }",
 			timeout: 2 * time.Minute,
 		},
 	}
@@ -195,12 +241,14 @@ func tailLines(s string, n int) string {
 
 // DesktopMinMemoryMB is the guest memory the one-click desktop
 // install needs. The guest overlay lives on a tmpfs sized 80% of
-// RAM, and apk's index plus ~100MB of desktop packages land there.
+// RAM, and apk's index plus ~307MB of installed desktop packages
+// (mesa/llvm dominate) land there.
 // On real hardware a 512MB instance OOM-killed apk (shell exit
-// 137) installing llvm20-libs, a large mesa dependency; 1024MB
-// leaves too little headroom over the tmpfs overlay, so the floor
-// is 2048MB.
-const DesktopMinMemoryMB = 2048
+// 137) installing llvm20-libs, a large mesa dependency. The jwm
+// set was measured installing cleanly at 1024MB (overlay 325MB
+// used of 798MB, 619MB RAM available afterwards; apk downloads
+// stream with --no-cache), so the floor is 1024MB.
+const DesktopMinMemoryMB = 1024
 
 // NeedsDesktopMemoryUpgrade reports whether an instance's memory
 // is below what the desktop install needs (0 means the manager's

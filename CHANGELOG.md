@@ -17,7 +17,7 @@
   运行 Xorg 等图形程序后画面以 10 Hz 显示，键鼠/滚轮转发到
   guest（绝对坐标平板 + 物理键位映射）。无 GPU 加速。
 - 桌面等待状态给出路：Alpine 实例可一键「安装并启动桌面」
-  （guest 内 apk 安装 xorg-server/openbox/xterm 并启动，带阶段
+  （guest 内 apk 安装 xorg-server/jwm/xterm 并启动，带阶段
   进度与失败原因）；基础系统等非 Alpine 镜像提示并提供预填
   alpine:3.22 + 启用桌面 + 1024MB 的新建桌面实例入口。
 - 桌面一键安装自动补出站放行：guest 网络默认拒绝，安装前
@@ -26,9 +26,14 @@
   有拒绝规则命中时明示原因、不假装能装。
 - 桌面一键安装自动补内存：实例内存不足时 apk 会被 guest
   OOM 杀死（退出码 137，真机 512MB 装 llvm20-libs 时复现，
-  overlay tmpfs 占内存 80%），安装前自动提升至 2048MB，
+  overlay tmpfs 占内存 80%），安装前自动提升至所需内存，
   与出站放行同一次重启生效；
   137 失败提示改为明示疑似内存不足。
+- 桌面栈换轻量组合：openbox+font-dejavu+xsetroot 换
+  jwm（任务栏+开始菜单）+font-misc-misc/font-cantarell，根窗口背景由
+  jwm 配置提供；Alpine 3.22 aarch64 闭包 107→96 包、
+  下载约 109→103MB（mesa/llvm 为 xorg-server 依赖占大头）；
+  本地实测 1024MB 可装完并出画面，内存下限 2048→1024MB。
 
 - 皮肤编辑器：外观页以当前皮肤为模板克隆，修改名称、id、
   主题色、圆角与浅/深调色板主要颜色（带色块预览），保存为
