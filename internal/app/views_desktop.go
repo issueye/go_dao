@@ -14,6 +14,7 @@ import (
 	lucide "vessel/internal/uikit/icons"
 
 	"vessel/internal/core"
+	"vessel/internal/formatx"
 )
 
 // desktopState is one instance's desktop tab view state. The bitmap
@@ -32,6 +33,11 @@ type desktopState struct {
 	installStage string
 	installLog   string
 	installErr   string
+	// Installed-desktop probe for the current boot: template
+	// instances (and same-boot one-click installs) start Xorg
+	// directly instead of offering an install.
+	probeBoot time.Time
+	probeDone bool
 }
 
 func (a *app) desktop(id string) *desktopState {
@@ -175,6 +181,7 @@ func (a *app) machineDesktopTab(c *ui.Context, m *core.MachineSpec, st core.Runt
 			a.refreshDesktopFrame(m.ID)
 		}
 		if !ds.hasFrame {
+			a.maybeStartInstalledDesktop(m, st, ds)
 			box := panel(c)
 			box.Grow(1).MinHeight(0).AlignItems(ui.Center).Justify(ui.Center).Gap(t.Space(3))
 			box.Children(func() {
@@ -316,7 +323,18 @@ func displaySummary(m *core.MachineSpec) string {
 // an Alpine instance, with a prefilled create dialog as the shortcut.
 func (a *app) desktopInstallSection(c *ui.Context, m *core.MachineSpec, ds *desktopState) {
 	t := c.Theme()
+	a.desktopTemplateSection(c)
+	if a.busy("desktop-start:" + m.ID) {
+		components.Text(c, "正在检测并启动已安装的桌面…").
+			FontSize(paperPx(t, paperTextBody)).TextColor(t.TextMuted).TextAlign(ui.Center).Wrap()
+		return
+	}
 	if !core.IsAlpineImage(m.ImageRef) {
+		if rec, stale := a.desktopTemplateRecord(); rec != nil && !stale {
+			// Template path above is the way out; the generic
+			// Alpine hint would only duplicate it.
+			return
+		}
 		components.Text(c, "当前镜像（"+m.ImageText()+"）没有可一键安装的桌面栈。用 alpine:3.22 新建实例并启用桌面后，可在这里一键安装并启动桌面。").
 			FontSize(paperPx(t, paperTextBody)).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(t.Space(110)).Wrap()
 		btn := a.primaryButton(c, "新建桌面实例（alpine:3.22）", lucide.Plus())
@@ -487,12 +505,198 @@ func (a *app) installDesktop(id string) {
 	})
 }
 
+// desktopTemplateRecipe finds the managed desktop-template build
+// recipe, if it has been created.
+func (a *app) desktopTemplateRecipe() *core.BuildRecipe {
+	for i := range a.state.BuildRecipes {
+		if a.state.BuildRecipes[i].Name == core.DesktopTemplateRecipeName {
+			return &a.state.BuildRecipes[i]
+		}
+	}
+	return nil
+}
+
+// desktopTemplateRecord returns the latest successful template
+// build and whether it is stale (package list or configs changed
+// since it was built, by template hash).
+func (a *app) desktopTemplateRecord() (rec *core.BuildRecord, stale bool) {
+	recipe := a.desktopTemplateRecipe()
+	if recipe == nil {
+		return nil, false
+	}
+	for i := len(a.state.BuildRecords) - 1; i >= 0; i-- {
+		b := &a.state.BuildRecords[i]
+		if b.RecipeID == recipe.ID && b.Status == "success" && b.ImageFile != "" {
+			stale = core.DesktopTemplateMarker(b.Config) != core.DesktopTemplateHash() ||
+				recipe.Vesselfile != core.DesktopImageVesselfile()
+			return b, stale
+		}
+	}
+	return nil, false
+}
+
+// desktopTemplateSection is the template-image way out of the
+// waiting state: build once (one ~231MB download), then every new
+// desktop instance boots with the stack preinstalled.
+func (a *app) desktopTemplateSection(c *ui.Context) {
+	t := c.Theme()
+	recipe := a.desktopTemplateRecipe()
+	rec, stale := a.desktopTemplateRecord()
+	building := recipe != nil && a.busy("vbuild:"+recipe.ID)
+	switch {
+	case building:
+		msg := "正在构建桌面镜像模板…"
+		if p := a.buildProgress[recipe.ID]; p != nil && p.Message != "" {
+			msg = "正在构建桌面镜像模板：" + p.Message
+		}
+		components.Text(c, msg).FontSize(paperPx(t, paperTextBody)).FontWeight(600).
+			TextAlign(ui.Center).MaxWidth(t.Space(120)).Wrap()
+		components.Text(c, "构建在临时 guest 里下载并预装桌面栈（约 231MB），只需这一次；完成后新建桌面实例零下载。").
+			FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(t.Space(110)).Wrap()
+	case rec != nil && !stale:
+		components.Text(c, fmt.Sprintf("桌面镜像模板已就绪（%s 构建，%s）。用它新建的桌面实例预装 jwm + Firefox，启动后直接出画面，不再下载。",
+			rec.FinishedAt.Format("2006-01-02 15:04"), formatx.Bytes(rec.ImageSize))).
+			FontSize(paperPx(t, paperTextBody)).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(t.Space(120)).Wrap()
+		btn := a.primaryButton(c, "新建桌面实例（模板镜像）", lucide.Plus())
+		if btn.Clicked() {
+			a.openCreateDesktopDialog()
+		}
+	case rec != nil && stale:
+		components.Text(c, "桌面镜像模板已过期：桌面包单或配置已变化，旧镜像与当前版本不一致。重建后新建实例才会用上新版本（重建需重新下载约 231MB）。").
+			FontSize(paperPx(t, paperTextBody)).TextColor(t.Danger).TextAlign(ui.Center).MaxWidth(t.Space(120)).Wrap()
+		btn := a.primaryButton(c, "重建桌面镜像模板", lucide.Hammer())
+		if btn.Clicked() {
+			a.buildDesktopTemplate()
+		}
+		old := paperButton(c, "仍用旧模板新建实例", nil, components.ButtonGhost)
+		if old.Clicked() {
+			a.openCreateDesktopDialogFromTemplate(rec.ID)
+		}
+	default:
+		btn := a.primaryButton(c, "构建桌面镜像模板（装一次反复用）", lucide.Hammer())
+		if btn.Clicked() {
+			a.buildDesktopTemplate()
+		}
+		hint := "把 jwm + Firefox 桌面栈预装进镜像：构建时下载一次约 231MB，之后新建桌面实例直接用模板镜像，重启也不再重下。构建需要外网访问 Alpine 仓库。"
+		if recipe != nil {
+			if last := a.latestBuildRecord(recipe.ID); last != nil && last.Status == "failed" {
+				hint = "上次模板构建失败：" + last.Error + "。" + hint
+			}
+		}
+		components.Text(c, hint).
+			FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(t.Space(110)).Wrap()
+	}
+}
+
+// buildDesktopTemplate creates or refreshes the managed template
+// recipe from the current package list and starts its build.
+func (a *app) buildDesktopTemplate() {
+	id := a.ensureDesktopTemplateRecipe()
+	a.startBuild(id)
+	a.refresh()
+}
+
+func (a *app) ensureDesktopTemplateRecipe() string {
+	recipe := a.desktopTemplateRecipe()
+	now := time.Now()
+	if recipe == nil {
+		a.state.BuildRecipes = append(a.state.BuildRecipes, core.BuildRecipe{
+			ID: core.NewID("build"), CreatedAt: now,
+		})
+		recipe = &a.state.BuildRecipes[len(a.state.BuildRecipes)-1]
+	}
+	recipe.Name = core.DesktopTemplateRecipeName
+	recipe.Vesselfile = core.DesktopImageVesselfile()
+	recipe.ContextDir = ""
+	recipe.Args = nil
+	recipe.AllowNetwork = true
+	recipe.NoCache = false
+	recipe.MemoryMB = core.DesktopMinMemoryMB
+	recipe.UpdatedAt = now
+	id := recipe.ID
+	a.saveState()
+	return id
+}
+
+// maybeStartInstalledDesktop probes a waiting instance once per
+// boot: template images (and same-boot installs) already carry
+// the stack, so start Xorg directly instead of offering an
+// install. A not-installed result just leaves the install
+// section in place.
+func (a *app) maybeStartInstalledDesktop(m *core.MachineSpec, st core.RuntimeStatus, ds *desktopState) {
+	if ds.probeDone && ds.probeBoot.Equal(st.BootedAt) {
+		return
+	}
+	if a.busy("desktop-start:"+m.ID) || a.busy("desktop-install:"+m.ID) {
+		return
+	}
+	ds.probeBoot = st.BootedAt
+	ds.probeDone = false
+	id := m.ID
+	post := a.postUI
+	if post == nil {
+		post = func(fn func()) { fn() }
+	}
+	a.job("desktop-start:"+id, func() (any, error) {
+		installed, err := a.engine.DesktopInstalled(context.Background(), id)
+		if err != nil || !installed {
+			return installed, err
+		}
+		err = a.engine.StartDesktop(context.Background(), id, func(stage, output string) {
+			post(func() {
+				ds.installStage = stage
+				if output != "" {
+					ds.installLog = lastLines(output, 6)
+				}
+				a.refresh()
+			})
+		})
+		return installed, err
+	}, func(v any, err error) {
+		ds.probeDone = true
+		installed, _ := v.(bool)
+		switch {
+		case err != nil && installed:
+			ds.installStage = ""
+			ds.installErr = err.Error()
+			a.toast(components.ToastError, "桌面启动失败", err.Error())
+		case err == nil && installed:
+			ds.installStage = "桌面已启动，等待画面"
+		default:
+			// Not installed (or probe failed): the install
+			// section below is the way out.
+			ds.installStage = ""
+		}
+		a.refresh()
+	})
+}
+
 // openCreateDesktopDialog opens the create dialog prefilled for a
 // desktop instance: Alpine image, display on, enough memory.
 func (a *app) openCreateDesktopDialog() {
+	if rec, stale := a.desktopTemplateRecord(); rec != nil && !stale {
+		a.openCreateDesktopDialogFromTemplate(rec.ID)
+		return
+	}
 	a.openCreateDialog()
 	a.createForm.ImageRef = "alpine:3.22"
 	a.createForm.Display = true
+	a.createForm.DesktopEgress = true
+	if a.createForm.MemoryMB < core.DesktopMinMemoryMB {
+		a.createForm.MemoryMB = core.DesktopMinMemoryMB
+	}
+	a.refresh()
+}
+
+// openCreateDesktopDialogFromTemplate prefills a desktop instance
+// from a built template image: display on, enough memory, and
+// the desktop egress allows (repo + web) from the first boot.
+func (a *app) openCreateDesktopDialogFromTemplate(recordID string) {
+	a.openCreateDialog()
+	a.createForm.BuildID = recordID
+	a.createForm.ImageRef = ""
+	a.createForm.Display = true
+	a.createForm.DesktopEgress = true
 	if a.createForm.MemoryMB < core.DesktopMinMemoryMB {
 		a.createForm.MemoryMB = core.DesktopMinMemoryMB
 	}

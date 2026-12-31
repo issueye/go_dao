@@ -180,3 +180,70 @@ func TestInstallDesktopDenyRule(t *testing.T) {
 		t.Fatal("no install job may start under deny")
 	}
 }
+
+// Template states in the waiting section: none offers a build,
+// fresh offers create-from-template with prefilled form, stale
+// prompts a rebuild instead of silently using the old image.
+func TestDesktopTemplateSection(t *testing.T) {
+	st := core.DefaultState()
+	st.Machines = []core.MachineSpec{{ID: "m1", Name: "base", MemoryMB: 512}}
+	a := newTestApp(t, st)
+	m := &a.state.Machines[0]
+	ds := a.desktop("m1")
+	view := func(c *ui.Context) {
+		a.applyTheme(c)
+		ui.Column(c).Children(func() { a.desktopInstallSection(c, m, ds) })
+	}
+	tt := ui.NewTester(view, 900, 700)
+	defer tt.Close()
+	tt.Frame()
+	if !tt.HasText("构建桌面镜像模板（装一次反复用）") {
+		t.Fatalf("no template should offer a build: %v", tt.Texts())
+	}
+
+	// ensureDesktopTemplateRecipe registers the managed recipe
+	// with the generated Vesselfile and build settings.
+	id := a.ensureDesktopTemplateRecipe()
+	recipe := a.desktopTemplateRecipe()
+	if recipe == nil || recipe.ID != id || recipe.Vesselfile != core.DesktopImageVesselfile() ||
+		!recipe.AllowNetwork || recipe.MemoryMB != core.DesktopMinMemoryMB {
+		t.Fatalf("template recipe wrong: %+v", recipe)
+	}
+	if rec, _ := a.desktopTemplateRecord(); rec != nil {
+		t.Fatal("no successful build yet, record must be nil")
+	}
+
+	// Fresh successful build: create-from-template prefill.
+	a.state.BuildRecords = append(a.state.BuildRecords, core.BuildRecord{
+		ID: "rec1", RecipeID: id, Status: "success", ImageFile: "/tmp/x.img",
+		Config: core.VesselfileImageConfig{Env: []string{
+			core.DesktopTemplateEnvKey + "=" + core.DesktopTemplateHash()}},
+	})
+	if rec, stale := a.desktopTemplateRecord(); rec == nil || stale {
+		t.Fatalf("fresh record misread: rec=%v stale=%v", rec, stale)
+	}
+	tt.Frame()
+	if !tt.HasText("新建桌面实例（模板镜像）") {
+		t.Fatalf("fresh template should offer create: %v", tt.Texts())
+	}
+	if err := tt.Click("新建桌面实例（模板镜像）"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.createOpen || a.createForm.BuildID != "rec1" || !a.createForm.Display ||
+		!a.createForm.DesktopEgress || a.createForm.MemoryMB < core.DesktopMinMemoryMB {
+		t.Fatalf("template create form not prefilled: open=%v form=%+v", a.createOpen, a.createForm)
+	}
+	a.createOpen = false
+
+	// Stale build (old hash): prompt rebuild, do not silently
+	// offer the old image as the primary path.
+	a.state.BuildRecords[0].Config.Env = []string{core.DesktopTemplateEnvKey + "=0000000000000000"}
+	if _, stale := a.desktopTemplateRecord(); !stale {
+		t.Fatal("old-hash record must read stale")
+	}
+	tt.Frame()
+	if !tt.HasText("重建桌面镜像模板") || tt.HasText("新建桌面实例（模板镜像）") {
+		t.Fatalf("stale template must prompt rebuild: %v", tt.Texts())
+	}
+}

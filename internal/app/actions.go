@@ -141,6 +141,12 @@ func (a *app) submitCreate() {
 	if f.Display {
 		spec.Display = &core.DisplaySpec{Enabled: true, Width: 1024, Height: 768}
 	}
+	if f.DesktopEgress {
+		spec.Egress = append(spec.Egress,
+			core.EgressRule{ID: core.NewID("rule"), Effect: "allow", Host: core.AlpineRepoHost, Ports: []int{443}},
+			core.EgressRule{ID: core.NewID("rule"), Effect: "allow", Host: "*", Ports: append([]int(nil), core.WebEgressPorts...)},
+		)
+	}
 	if cmd := strings.TrimSpace(f.HealthCmd); cmd != "" {
 		spec.HealthCheck = &core.HealthCheck{Command: cmd, IntervalSec: 30, Retries: 3}
 	}

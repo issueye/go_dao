@@ -17,7 +17,11 @@ type machineForm struct {
 	HealthCmd string
 	AutoStart bool
 	Display   bool
-	Err       string
+	// DesktopEgress pre-adds the desktop egress allows (Alpine
+	// repo + arbitrary web 80/443) to the new instance, set by
+	// the desktop-template create path.
+	DesktopEgress bool
+	Err           string
 }
 
 type egressForm struct {

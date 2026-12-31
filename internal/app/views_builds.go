@@ -26,6 +26,13 @@ func (a *app) packagesBuildsTab(c *ui.Context) {
 				components.Text(c, "构建机无宿主挂载、无内部网络；外网默认关闭。CMD/ENTRYPOINT 会在用此镜像启动实例时自动执行。").
 					FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).Wrap()
 			})
+			tplButton := a.secondaryButton(c, "构建桌面镜像模板", lucide.Hammer())
+			if rec, stale := a.desktopTemplateRecord(); rec != nil && !stale {
+				tplButton.Disabled(true)
+			}
+			if tplButton.Clicked() {
+				a.buildDesktopTemplate()
+			}
 			newButton := a.primaryButton(c, "新建 Vesselfile", lucide.Plus())
 			if newButton.Clicked() {
 				a.openBuildDialog("")

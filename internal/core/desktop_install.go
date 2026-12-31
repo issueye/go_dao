@@ -204,23 +204,13 @@ func DesktopInstallStages() []desktopStage {
 			timeout: 30 * time.Minute,
 		},
 		{
-			name: "写入 Xorg 配置与启动脚本",
-			command: "mkdir -p /etc/X11 /etc/jwm /usr/lib/firefox-esr/distribution && cat > /usr/lib/firefox-esr/distribution/policies.json <<'EOF'\n" +
-				DesktopFirefoxPolicies + "EOF\n" +
-				"cat > /etc/X11/vessel-xorg.conf <<'EOF'\n" +
-				DesktopXorgConf + "EOF\n" +
-				"cat > /etc/jwm/vessel.jwmrc <<'EOF'\n" +
-				DesktopJwmrc + "EOF\n" +
-				"cat > /usr/local/bin/vessel-desktop <<'EOF'\n" +
-				DesktopStartScript + "EOF\n" +
-				"cat > /usr/local/bin/vessel-browser <<'EOF'\n" +
-				DesktopBrowserScript + "EOF\n" +
-				"chmod +x /usr/local/bin/vessel-desktop /usr/local/bin/vessel-browser && echo config-ok",
+			name:    "写入 Xorg 配置与启动脚本",
+			command: desktopConfigCommand(),
 			timeout: time.Minute,
 		},
 		{
 			name:    "启动 Xorg + jwm + xterm",
-			command: "/usr/local/bin/vessel-desktop; sleep 2; pidof Xorg >/dev/null && pidof jwm >/dev/null && echo desktop-running || { tail -n 30 /tmp/vessel-xorg.log; tail -n 20 /tmp/vessel-jwm.log; exit 1; }",
+			command: desktopStartCommand(),
 			timeout: 2 * time.Minute,
 		},
 	}

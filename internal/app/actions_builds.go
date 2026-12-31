@@ -190,8 +190,13 @@ func (a *app) startBuild(id string) {
 	started := time.Now()
 	a.buildProgress[id] = &buildProgressState{Message: "准备构建…"}
 	a.buildLogFor = ""
+	timeout := 30 * time.Minute
+	if recipeCopy.Name == core.DesktopTemplateRecipeName {
+		// ~231MB download plus rootfs export under emulation.
+		timeout = 60 * time.Minute
+	}
 	a.job("vbuild:"+id, func() (any, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
 		return a.engine.BuildVesselfile(ctx, recipeCopy.Vesselfile, core.VesselfileBuildOptions{
 			ContextDir: recipeCopy.ContextDir, Args: args,

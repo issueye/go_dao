@@ -79,12 +79,19 @@ func vfWriteBlob(blobsDir string, data []byte) (vfDescriptor, error) {
 // and converts it through the same oci.Load path as imported images. It
 // returns the converted .img size and sha256 digest.
 func exportVesselfileImage(ctx context.Context, vm *golinux.Machine, cfg VesselfileImageConfig, dest string) (int64, string, error) {
-	layout, err := os.MkdirTemp("", "vessel-vesselfile-layout-*")
+	// Temporary layout/cache live beside the destination, not in
+	// the system temp dir: a desktop-sized rootfs tar is hundreds
+	// of MB and temp dirs are often small tmpfs mounts.
+	baseDir := filepath.Dir(dest)
+	if err := os.MkdirAll(baseDir, 0o755); err != nil {
+		return 0, "", err
+	}
+	layout, err := os.MkdirTemp(baseDir, ".vessel-vesselfile-layout-*")
 	if err != nil {
 		return 0, "", err
 	}
 	defer os.RemoveAll(layout) //nolint:errcheck // temporary layout
-	cache, err := os.MkdirTemp("", "vessel-vesselfile-cache-*")
+	cache, err := os.MkdirTemp(baseDir, ".vessel-vesselfile-cache-*")
 	if err != nil {
 		return 0, "", err
 	}
