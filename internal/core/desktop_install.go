@@ -115,6 +115,15 @@ func DesktopInstallStages() []desktopStage {
 			timeout: time.Minute,
 		},
 		{
+			// xterm/xsetroot/openbox 在 community 仓库，Alpine
+			// 镜像默认只启用 main，不启用会报 no such package。
+			name: "启用 community 仓库",
+			command: "grep -q '/community' /etc/apk/repositories || " +
+				"sed -n 's|/main$|/community|p' /etc/apk/repositories | head -n 1 >> /etc/apk/repositories; " +
+				"apk update >/tmp/vessel-apk-update.log 2>&1; ec=$?; tail -n 5 /tmp/vessel-apk-update.log; exit $ec",
+			timeout: 3 * time.Minute,
+		},
+		{
 			name: "安装桌面包（xorg-server、openbox 等，约 100MB）",
 			command: "apk add --no-cache " + pkgs +
 				" >/tmp/vessel-desktop-install.log 2>&1; ec=$?; tail -n 20 /tmp/vessel-desktop-install.log; echo \"apk-exit:$ec\"; exit $ec",

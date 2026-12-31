@@ -24,10 +24,13 @@ func TestIsAlpineImage(t *testing.T) {
 
 func TestDesktopInstallStages(t *testing.T) {
 	stages := DesktopInstallStages()
-	if len(stages) != 4 {
-		t.Fatalf("stages = %d, want 4", len(stages))
+	if len(stages) != 5 {
+		t.Fatalf("stages = %d, want 5", len(stages))
 	}
-	apk := stages[1].command
+	if !strings.Contains(stages[1].command, "/community") {
+		t.Error("must enable community repo before apk add (xterm/xsetroot live there)")
+	}
+	apk := stages[2].command
 	for _, pkg := range DesktopPackages {
 		if !strings.Contains(apk, pkg) {
 			t.Errorf("apk stage missing %s", pkg)
@@ -36,13 +39,13 @@ func TestDesktopInstallStages(t *testing.T) {
 	if !strings.Contains(apk, "vessel-desktop-install.log") {
 		t.Error("apk output must go to guest log (exec output limit)")
 	}
-	cfg := stages[2].command
+	cfg := stages[3].command
 	for _, want := range []string{"CoreKeyboard", "CorePointer", "/dev/fb0", "/dev/input/event0", "/dev/input/event2", "vessel-xorg.conf", "openbox", "xterm"} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("config stage missing %q", want)
 		}
 	}
-	if !strings.Contains(stages[3].command, "pidof Xorg") {
+	if !strings.Contains(stages[4].command, "pidof Xorg") {
 		t.Error("start stage must verify Xorg is running")
 	}
 }
