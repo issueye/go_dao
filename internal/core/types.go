@@ -103,7 +103,11 @@ type MachineSpec struct {
 	RestartPolicy string       `json:"restartPolicy,omitempty"`
 	AutoStart     bool         `json:"autoStart,omitempty"`
 	HealthCheck   *HealthCheck `json:"healthCheck,omitempty"`
-	CreatedAt     time.Time    `json:"createdAt"`
+	// Display offers the guest a framebuffer (/dev/fb0) and evdev
+	// keyboard/mouse/tablet for the desktop tab. Nil or disabled
+	// offers neither, as before. Takes effect at instance start.
+	Display   *DisplaySpec `json:"display,omitempty"`
+	CreatedAt time.Time    `json:"createdAt"`
 }
 
 // NetworkAttachment is one additional network membership.
@@ -119,6 +123,29 @@ type HealthCheck struct {
 	Command     string `json:"command"`
 	IntervalSec int    `json:"intervalSec,omitempty"`
 	Retries     int    `json:"retries,omitempty"`
+}
+
+// DisplaySpec is the instance's framebuffer/input offer. Width and
+// Height are the size wanted when a guest program first opens
+// /dev/fb0; zero selects the default 1024x768. The kernel fits the
+// size to at most 1M pixels.
+type DisplaySpec struct {
+	Enabled bool `json:"enabled"`
+	Width   int  `json:"width,omitempty"`
+	Height  int  `json:"height,omitempty"`
+}
+
+// DisplayEnabled reports whether the instance offers a display.
+func (m *MachineSpec) DisplayEnabled() bool {
+	return m != nil && m.Display != nil && m.Display.Enabled
+}
+
+// DisplaySize returns the wanted framebuffer size with defaults.
+func (m *MachineSpec) DisplaySize() (int, int) {
+	if m == nil || m.Display == nil || m.Display.Width <= 0 || m.Display.Height <= 0 {
+		return 1024, 768
+	}
+	return m.Display.Width, m.Display.Height
 }
 
 // HealthInterval returns the probe interval with defaults applied.

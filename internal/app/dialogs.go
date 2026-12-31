@@ -207,6 +207,7 @@ func (a *app) createDialog(c *ui.Context) {
 		})
 
 		components.Checkbox(c, &f.AutoStart, "随 Vessel 启动（开机自启时一并启动）")
+		components.Checkbox(c, &f.Display, "启用桌面（framebuffer 与键鼠，1024×768）")
 
 		if f.Err != "" {
 			notice(c, "danger", "无法创建实例", f.Err, nil)

@@ -174,6 +174,9 @@ func (m *Manager) start(ctx context.Context, spec MachineSpec, snap *golinux.Sna
 	if err := ValidateEnv(spec.Env); err != nil {
 		return RuntimeStatus{}, fmt.Errorf("环境变量设置无效: %w", err)
 	}
+	if err := validateDisplay(spec); err != nil {
+		return RuntimeStatus{}, err
+	}
 
 	jit, err := parseJIT(spec.JIT)
 	if err != nil {
@@ -219,6 +222,10 @@ func (m *Manager) start(ctx context.Context, spec MachineSpec, snap *golinux.Sna
 			Deny:    deny,
 			Address: requestedIP,
 		},
+	}
+	if spec.DisplayEnabled() {
+		w, h := spec.DisplaySize()
+		cfg.Display = golinux.DisplayConfig{Enabled: true, Width: w, Height: h}
 	}
 	if spec.NetworkID != "" {
 		cfg.Network.Join = m.networkFor(spec.NetworkID)

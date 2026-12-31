@@ -16,6 +16,7 @@ type machineForm struct {
 	Restart   string
 	HealthCmd string
 	AutoStart bool
+	Display   bool
 	Err       string
 }
 

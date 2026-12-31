@@ -138,6 +138,9 @@ func (a *app) submitCreate() {
 		AutoStart:     f.AutoStart,
 		CreatedAt:     time.Now(),
 	}
+	if f.Display {
+		spec.Display = &core.DisplaySpec{Enabled: true, Width: 1024, Height: 768}
+	}
 	if cmd := strings.TrimSpace(f.HealthCmd); cmd != "" {
 		spec.HealthCheck = &core.HealthCheck{Command: cmd, IntervalSec: 30, Retries: 3}
 	}

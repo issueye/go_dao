@@ -1,0 +1,303 @@
+package app
+
+import (
+	"fmt"
+	"image"
+	"math"
+
+	mygoui "github.com/egoist/mygo/ui"
+	components "vessel/internal/uikit"
+	ui "vessel/internal/uikit"
+	lucide "vessel/internal/uikit/icons"
+
+	"vessel/internal/core"
+)
+
+// desktopState is one instance's desktop tab view state. The bitmap
+// is kept across rebuilds and updated in place by the refresh ticker
+// (see attachWindow), so showing frames does not rebuild the view
+// tree; only empty<->frame transitions refresh.
+type desktopState struct {
+	bitmap    *mygoui.Bitmap
+	img       *image.RGBA
+	w, h      int
+	hasFrame  bool
+	focused   bool
+	rect      ui.Rect // picture box as last painted, for pointer mapping
+	wheelRest float32 // accumulated precise scroll remainder, in clicks
+}
+
+func (a *app) desktop(id string) *desktopState {
+	if a.desktops == nil {
+		a.desktops = map[string]*desktopState{}
+	}
+	ds, ok := a.desktops[id]
+	if !ok {
+		ds = &desktopState{}
+		a.desktops[id] = ds
+	}
+	return ds
+}
+
+// desktopActive reports whether the desktop tab of a running,
+// display-enabled instance is on screen (the refresh ticker's gate).
+func (a *app) desktopActive() (string, bool) {
+	if a.page != pageMachine || a.machineTab != machineTabDesktop {
+		return "", false
+	}
+	m := a.machine(a.machineID)
+	if m == nil || !m.DisplayEnabled() || !a.isRunning(m.ID) {
+		return "", false
+	}
+	return m.ID, true
+}
+
+// refreshDesktopFrame pulls one frame into the kept bitmap. It runs
+// on the UI thread (ticker via postUI, or the view build headless).
+// Frame copies ~2-3 MB at 1024x768; at the ticker's 10 Hz that is
+// the price of no vsync/damage tracking in the device layer.
+func (a *app) refreshDesktopFrame(id string) {
+	ds := a.desktop(id)
+	f, ok := a.engine.DisplayFrame(id)
+	if !ok {
+		if ds.hasFrame {
+			ds.hasFrame = false
+			a.refresh()
+		}
+		return
+	}
+	img := frameToRGBA(f, ds.img)
+	ds.img = img
+	ds.w, ds.h = f.Width, f.Height
+	if ds.bitmap == nil {
+		ds.bitmap = mygoui.NewBitmap(img)
+	} else {
+		ds.bitmap.Update(img)
+	}
+	if !ds.hasFrame {
+		ds.hasFrame = true
+		a.refresh()
+	}
+}
+
+// frameToRGBA converts an XRGB8888/ARGB8888 frame (B,G,R,X/A bytes)
+// into an opaque RGBA image, reusing dst when the size matches.
+func frameToRGBA(f core.DisplayFrame, dst *image.RGBA) *image.RGBA {
+	if dst == nil || dst.Bounds().Dx() != f.Width || dst.Bounds().Dy() != f.Height {
+		dst = image.NewRGBA(image.Rect(0, 0, f.Width, f.Height))
+	}
+	for y := 0; y < f.Height; y++ {
+		src := y * f.Stride
+		out := y * dst.Stride
+		for x := 0; x < f.Width; x++ {
+			i := src + x*4
+			o := out + x*4
+			if i+2 >= len(f.Pixels) || o+3 >= len(dst.Pix) {
+				return dst
+			}
+			dst.Pix[o] = f.Pixels[i+2]
+			dst.Pix[o+1] = f.Pixels[i+1]
+			dst.Pix[o+2] = f.Pixels[i]
+			dst.Pix[o+3] = 255
+		}
+	}
+	return dst
+}
+
+// desktopPointerNorm maps a point in the picture box to normalised
+// 0..1 guest coordinates, accounting for contain-fit letterboxing.
+// Points in the letterbox clamp to the nearest edge.
+func desktopPointerNorm(rect ui.Rect, frameW, frameH int, x, y float32) (float64, float64) {
+	if rect.W <= 0 || rect.H <= 0 || frameW <= 0 || frameH <= 0 {
+		return 0, 0
+	}
+	scale := math.Min(float64(rect.W)/float64(frameW), float64(rect.H)/float64(frameH))
+	pw, ph := float64(frameW)*scale, float64(frameH)*scale
+	ox, oy := (float64(rect.W)-pw)/2, (float64(rect.H)-ph)/2
+	nx := (float64(x) - ox) / pw
+	ny := (float64(y) - oy) / ph
+	return math.Max(0, math.Min(1, nx)), math.Max(0, math.Min(1, ny))
+}
+
+func (a *app) machineDesktopTab(c *ui.Context, m *core.MachineSpec, st core.RuntimeStatus) {
+	t := c.Theme()
+	outer := ui.Column(c).Grow(1).MinHeight(0).FillWidth().Padding(t.Space(1), 0, t.Space(4), 0).Gap(t.Space(2))
+	outer.Children(func() {
+		if !m.DisplayEnabled() {
+			box := panel(c)
+			box.Grow(1).MinHeight(0).AlignItems(ui.Center).Justify(ui.Center).Gap(t.Space(3))
+			box.Children(func() {
+				a.iconTile(c, lucide.Images(), "neutral", 58)
+				components.Text(c, "未启用桌面").FontSize(paperPx(t, paperTextSection)).FontWeight(600)
+				components.Text(c, "启用后实例会获得 framebuffer（/dev/fb0）和键盘/鼠标设备，guest 里运行 Xorg 等图形程序即可在这里显示和操作。启用在下次启动实例时生效。").
+					FontSize(paperPx(t, paperTextBody)).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(t.Space(110)).Wrap()
+				enable := a.primaryButton(c, "启用桌面", lucide.Images())
+				if enable.Clicked() {
+					a.setMachineDisplay(m.ID, true)
+				}
+			})
+			return
+		}
+		if !st.Running {
+			box := panel(c)
+			box.Grow(1).MinHeight(0).AlignItems(ui.Center).Justify(ui.Center).Gap(t.Space(3))
+			box.Children(func() {
+				a.iconTile(c, lucide.PowerOff(), "neutral", 58)
+				components.Text(c, "实例未运行").FontSize(paperPx(t, paperTextSection)).FontWeight(600)
+				w, h := m.DisplaySize()
+				components.Text(c, fmt.Sprintf("桌面已启用（%d×%d）。启动实例并在 guest 里运行图形程序后，画面会出现在这里。", w, h)).
+					FontSize(paperPx(t, paperTextBody)).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(t.Space(110)).Wrap()
+				start := a.primaryButton(c, "启动实例", lucide.Play())
+				start.Disabled(a.machineBusy(m.ID))
+				if start.Clicked() {
+					a.startMachine(m.ID)
+				}
+				disable := paperButton(c, "停用桌面", nil, components.ButtonGhost)
+				if disable.Clicked() {
+					a.setMachineDisplay(m.ID, false)
+				}
+			})
+			return
+		}
+
+		// Headless tests have no ticker; pull one frame in the build.
+		// On a real window the 10 Hz ticker does this and this call is
+		// a cheap no-op once a frame exists.
+		ds := a.desktop(m.ID)
+		if !ds.hasFrame {
+			a.refreshDesktopFrame(m.ID)
+		}
+		if !ds.hasFrame {
+			box := panel(c)
+			box.Grow(1).MinHeight(0).AlignItems(ui.Center).Justify(ui.Center).Gap(t.Space(3))
+			box.Children(func() {
+				components.Spinner(c, components.SpinnerRing).Size(20, 20).Label("等待 guest 画面")
+				components.Text(c, "等待 guest 画面…").FontSize(paperPx(t, paperTextSection)).FontWeight(600)
+				components.Text(c, "实例已运行，但还没有程序打开 /dev/fb0。在终端里启动 Xorg/桌面环境后画面会出现；没有图形栈的镜像不会有画面。").
+					FontSize(paperPx(t, paperTextBody)).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(t.Space(110)).Wrap()
+			})
+			return
+		}
+
+		components.Text(c, fmt.Sprintf("%d×%d · 点击画面后键鼠转发到 guest · 无 GPU 加速，软件渲染", ds.w, ds.h)).
+			FontSize(paperPx(t, paperTextLabel)).TextColor(t.TextMuted).SingleLine()
+		box := ui.Box(c).FillWidth().Grow(1).MinHeight(0).Clip().
+			Radius(t.Radius*1.6).Border(1, t.Border).Background(ui.Hex("#000000"))
+		box.Draw(func(p *ui.Painter, r ui.Rect) { ds.rect = r })
+		box.Children(func() {
+			img := mygoui.Image(ds.bitmap)
+			view := ui.Wrap(c, img.Element)
+			view.Fill().AutoFocus()
+			a.wireDesktopInput(view.Real(), m.ID, ds)
+		})
+	})
+}
+
+// wireDesktopInput forwards pointer/key/wheel events of the picture
+// element to the guest. Handlers re-register on every rebuild; the
+// retained element keeps the latest (OnPointer chains, so guard by
+// only wiring once per element identity is unnecessary in practice:
+// rebuilds create fresh elements in this compat layer).
+func (a *app) wireDesktopInput(el mygoui.Element, id string, ds *desktopState) {
+	move := func(x, y float32) {
+		nx, ny := desktopPointerNorm(ds.rect, ds.w, ds.h, x, y)
+		a.engine.DisplayMovePointer(id, nx, ny)
+	}
+	el.OnPointerMove(func(x, y float32) { move(x, y) })
+	el.OnPointer(func(ev mygoui.PointerEvent) {
+		move(ev.X, ev.Y)
+		var btn uint16
+		switch ev.Button {
+		case 0:
+			btn = core.DisplayButtonLeft
+		case 1:
+			btn = core.DisplayButtonRight
+		case 2:
+			btn = core.DisplayButtonMiddle
+		default:
+			return
+		}
+		switch ev.Kind {
+		case mygoui.PointerPress:
+			a.engine.DisplaySendTabletButton(id, btn, true)
+		case mygoui.PointerRelease, mygoui.PointerCancel:
+			a.engine.DisplaySendTabletButton(id, btn, false)
+		}
+	})
+	el.OnScroll(func(ev mygoui.ScrollEvent) bool {
+		// DY positive scrolls down; guest wheel positive is up.
+		clicks := -ev.DY / 40
+		if ev.Precise {
+			ds.wheelRest += clicks
+			whole := int(ds.wheelRest)
+			if whole == 0 {
+				return true
+			}
+			ds.wheelRest -= float32(whole)
+			a.engine.DisplayWheel(id, whole)
+			return true
+		}
+		n := int(math.Round(float64(clicks)))
+		if n == 0 && ev.DY != 0 {
+			if ev.DY > 0 {
+				n = -1
+			} else {
+				n = 1
+			}
+		}
+		if n != 0 {
+			a.engine.DisplayWheel(id, n)
+		}
+		return true
+	})
+	el.OnKey(func(ev mygoui.KeyEvent) bool {
+		code, ok := linuxKeyCode(ev.Code)
+		if !ok {
+			return false
+		}
+		a.engine.DisplaySendKey(id, code, true)
+		return true
+	})
+	el.OnKeyUp(func(ev mygoui.KeyEvent) bool {
+		code, ok := linuxKeyCode(ev.Code)
+		if !ok {
+			return false
+		}
+		a.engine.DisplaySendKey(id, code, false)
+		return true
+	})
+	el.OnFocus(func(in bool) {
+		ds.focused = in
+		if !in {
+			a.engine.DisplayReleaseAllInput(id)
+		}
+	})
+}
+
+// setMachineDisplay toggles the display offer in the spec. It takes
+// effect at the next instance start.
+func (a *app) setMachineDisplay(id string, enabled bool) {
+	m := a.machine(id)
+	if m == nil {
+		return
+	}
+	if enabled {
+		m.Display = &core.DisplaySpec{Enabled: true, Width: 1024, Height: 768}
+	} else {
+		m.Display = nil
+		delete(a.desktops, id)
+	}
+	a.saveState()
+	if a.isRunning(id) {
+		a.toast(components.ToastInfo, "桌面设置已保存", "重启实例后生效。")
+	}
+	a.refresh()
+}
+
+func displaySummary(m *core.MachineSpec) string {
+	if !m.DisplayEnabled() {
+		return "未启用"
+	}
+	w, h := m.DisplaySize()
+	return fmt.Sprintf("已启用 · %d×%d", w, h)
+}

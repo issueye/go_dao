@@ -1,0 +1,114 @@
+package app
+
+import (
+	"testing"
+
+	mygoui "github.com/egoist/mygo/ui"
+	ui "vessel/internal/uikit"
+
+	"vessel/internal/core"
+)
+
+func TestLinuxKeyCodeMapping(t *testing.T) {
+	cases := map[mygoui.KeyCode]uint16{
+		mygoui.CodeKeyA:         30,
+		mygoui.CodeKeyZ:         44,
+		mygoui.CodeDigit1:       2,
+		mygoui.CodeDigit0:       11,
+		mygoui.CodeEnter:        28,
+		mygoui.CodeEscape:       1,
+		mygoui.CodeSpace:        57,
+		mygoui.CodeArrowUp:      103,
+		mygoui.CodeArrowLeft:    105,
+		mygoui.CodeF1:           59,
+		mygoui.CodeF12:          88,
+		mygoui.CodeShiftLeft:    42,
+		mygoui.CodeShiftRight:   54,
+		mygoui.CodeControlLeft:  29,
+		mygoui.CodeControlRight: 97,
+		mygoui.CodeAltLeft:      56,
+		mygoui.CodeSuperLeft:    125,
+		mygoui.CodeDelete:       111,
+		mygoui.CodeNumpadEnter:  96,
+	}
+	for code, want := range cases {
+		got, ok := linuxKeyCode(code)
+		if !ok || got != want {
+			t.Errorf("linuxKeyCode(%v) = %d,%v want %d,true", code, got, ok, want)
+		}
+	}
+	if _, ok := linuxKeyCode(mygoui.CodeAudioVolumeUp); ok {
+		t.Error("media key should be unmapped")
+	}
+	if _, ok := linuxKeyCode(mygoui.CodeUnknown); ok {
+		t.Error("unknown key should be unmapped")
+	}
+	// No two physical keys collapse onto one evdev code.
+	seen := map[uint16]mygoui.KeyCode{}
+	for code, ev := range linuxKeyCodes {
+		if prev, dup := seen[ev]; dup {
+			t.Errorf("evdev %d mapped from both %v and %v", ev, prev, code)
+		}
+		seen[ev] = code
+	}
+}
+
+func TestFrameToRGBA(t *testing.T) {
+	// 2x1, stride padded to 12: red, green (B,G,R,X).
+	f := core.DisplayFrame{Width: 2, Height: 1, Stride: 12, Format: core.DisplayFormatXRGB8888,
+		Pixels: []byte{0, 0, 255, 0, 0, 255, 0, 0, 9, 9, 9, 9}}
+	img := frameToRGBA(f, nil)
+	if got := img.Pix[:8]; string(got) != string([]byte{255, 0, 0, 255, 0, 255, 0, 255}) {
+		t.Fatalf("pixels = %v", got)
+	}
+	// Reuse with same size, replace on size change.
+	if again := frameToRGBA(f, img); again != img {
+		t.Fatal("same-size frame should reuse buffer")
+	}
+	bigger := core.DisplayFrame{Width: 4, Height: 4, Stride: 16, Pixels: make([]byte, 64)}
+	if again := frameToRGBA(bigger, img); again == img || again.Bounds().Dx() != 4 {
+		t.Fatal("size change should realloc")
+	}
+}
+
+func TestDesktopPointerNorm(t *testing.T) {
+	// Box 800x600, frame 800x600: no letterbox.
+	nx, ny := desktopPointerNorm(ui.Rect{W: 800, H: 600}, 800, 600, 400, 300)
+	if nx != 0.5 || ny != 0.5 {
+		t.Fatalf("center = %v,%v", nx, ny)
+	}
+	// Box wider than frame: letterbox left/right clamps.
+	nx, _ = desktopPointerNorm(ui.Rect{W: 1000, H: 600}, 800, 600, 0, 300)
+	if nx != 0 {
+		t.Fatalf("letterbox left = %v, want 0", nx)
+	}
+	nx, _ = desktopPointerNorm(ui.Rect{W: 1000, H: 600}, 800, 600, 500, 300)
+	if nx != 0.5 {
+		t.Fatalf("letterboxed center = %v, want 0.5", nx)
+	}
+}
+
+func TestDesktopTabEmptyStates(t *testing.T) {
+	st := core.DefaultState()
+	st.Machines = []core.MachineSpec{{ID: "m1", Name: "desk", MemoryMB: 512}}
+	a := newTestApp(t, st)
+	a.page = pageMachine
+	a.machineID = "m1"
+	a.machineTab = machineTabDesktop
+	tt := ui.NewTester(testView(a), 1140, 820)
+	defer tt.Close()
+	tt.Frame()
+	if !tt.HasText("桌面") {
+		t.Fatalf("desktop tab label missing: %v", tt.Texts())
+	}
+	if !tt.HasText("未启用桌面") || !tt.HasText("启用桌面") {
+		t.Fatalf("disabled empty state missing: %v", tt.Texts())
+	}
+
+	// Enabled but stopped.
+	a.state.Machines[0].Display = &core.DisplaySpec{Enabled: true, Width: 1024, Height: 768}
+	tt.Frame()
+	if !tt.HasText("实例未运行") {
+		t.Fatalf("stopped empty state missing: %v", tt.Texts())
+	}
+}

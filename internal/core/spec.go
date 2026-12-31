@@ -50,12 +50,26 @@ type SpecInstance struct {
 	Restart   string            `yaml:"restart,omitempty"`
 	AutoStart bool              `yaml:"autoStart,omitempty"`
 	Health    *SpecHealth       `yaml:"healthcheck,omitempty"`
+	Display   *SpecDisplay      `yaml:"display,omitempty"`
 }
 
 type SpecHealth struct {
 	Command     string `yaml:"command"`
 	IntervalSec int    `yaml:"intervalSec,omitempty"`
 	Retries     int    `yaml:"retries,omitempty"`
+}
+
+type SpecDisplay struct {
+	Enabled bool `yaml:"enabled"`
+	Width   int  `yaml:"width,omitempty"`
+	Height  int  `yaml:"height,omitempty"`
+}
+
+func specDisplay(in *SpecDisplay) *DisplaySpec {
+	if in == nil || !in.Enabled {
+		return nil
+	}
+	return &DisplaySpec{Enabled: true, Width: in.Width, Height: in.Height}
 }
 
 type SpecPort struct {
@@ -223,7 +237,7 @@ func ApplySpec(state *State, spec *Spec) (SpecApplyResult, error) {
 				MemoryMB: memory, JIT: si.JIT, NetworkID: netID, ExtraNetworks: extras,
 				Aliases: append([]string(nil), si.Aliases...), Env: env,
 				Egress: specEgress(si.Egress), Ports: ports, Mounts: mounts,
-				RestartPolicy: si.Restart, HealthCheck: specHealth(si.Health), AutoStart: si.AutoStart,
+				RestartPolicy: si.Restart, HealthCheck: specHealth(si.Health), AutoStart: si.AutoStart, Display: specDisplay(si.Display),
 				CreatedAt: now,
 			}
 			state.Machines = append(state.Machines, spec2)
@@ -259,6 +273,7 @@ func ApplySpec(state *State, spec *Spec) (SpecApplyResult, error) {
 			m.RestartPolicy = si.Restart
 			m.AutoStart = si.AutoStart
 			m.HealthCheck = specHealth(si.Health)
+			m.Display = specDisplay(si.Display)
 			result.UpdatedInstances = append(result.UpdatedInstances, si.Name)
 			if si.Start {
 				result.StartInstances = append(result.StartInstances, m.ID)
@@ -292,6 +307,10 @@ func ExportSpec(state *State) (string, error) {
 		}
 		if m.HealthCheck != nil {
 			si.Health = &SpecHealth{Command: m.HealthCheck.Command, IntervalSec: m.HealthCheck.IntervalSec, Retries: m.HealthCheck.Retries}
+		}
+		if m.DisplayEnabled() {
+			w, h := m.DisplaySize()
+			si.Display = &SpecDisplay{Enabled: true, Width: w, Height: h}
 		}
 		if len(m.Env) > 0 {
 			si.Env = map[string]string{}

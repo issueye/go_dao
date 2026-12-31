@@ -28,6 +28,7 @@ const (
 const (
 	machineTabOverview = iota
 	machineTabTerminal
+	machineTabDesktop
 	machineTabNetwork
 	machineTabFolders
 	machineTabEnv
@@ -72,6 +73,7 @@ type app struct {
 	probes          map[string]probeInfo
 	probeErrs       map[string]string
 	terms           map[string]*machineTerminals
+	desktops        map[string]*desktopState
 	files           fileBrowserState
 	paletteOpen     bool
 	updateLatest    string
@@ -165,6 +167,7 @@ func newApp(st core.State, store *core.Store, mgr *core.Manager) *app {
 		probes:        map[string]probeInfo{},
 		probeErrs:     map[string]string{},
 		terms:         map[string]*machineTerminals{},
+		desktops:      map[string]*desktopState{},
 		sessionEpoch:  map[string]int{},
 		buildProgress: map[string]*buildProgressState{},
 	}
@@ -204,6 +207,20 @@ func (a *app) attachWindow(win *mygo.Window) {
 	// The engine samples every running instance once a second. Repaint the
 	// open window on the same cadence while anything is running so the
 	// CPU/memory/disk meters stay live. Headless tests never attach a window.
+	// The desktop tab pulls frames at 10 Hz into a kept bitmap
+	// (Bitmap.Update repaints without rebuilding the view tree);
+	// the gate keeps it idle unless that tab is on screen.
+	go func() {
+		ticker := time.NewTicker(100 * time.Millisecond)
+		defer ticker.Stop()
+		for range ticker.C {
+			a.postUI(func() {
+				if id, ok := a.desktopActive(); ok {
+					a.refreshDesktopFrame(id)
+				}
+			})
+		}
+	}()
 	go func() {
 		ticker := time.NewTicker(time.Second)
 		defer ticker.Stop()
