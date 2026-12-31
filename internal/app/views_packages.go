@@ -450,8 +450,34 @@ func (a *app) packagesRuntimeTab(c *ui.Context) {
 			}
 			if man.EnvStripped {
 				summary += " · 环境变量值已剥离"
+			} else if n := len(man.Machine.Env); n > 0 {
+				summary += fmt.Sprintf(" · 环境变量 %d 项（值随包导入）", n)
 			}
-			notice(c, "info", "运行时包预览", summary, nil)
+			// Surface every field that changes the host's exposure or runs
+			// on its own, so confirming the import is an informed choice.
+			for _, port := range man.Machine.Ports {
+				summary += fmt.Sprintf(" · 端口 %s:%d→%d/%s", port.HostIP, port.HostPort, port.GuestPort, port.Proto)
+			}
+			for _, rule := range man.Machine.Egress {
+				summary += fmt.Sprintf(" · 出站 %s %s", rule.Effect, rule.Host)
+				if rule.AllowPrivate {
+					summary += "（含内网）"
+				}
+			}
+			if man.Machine.AutoStart {
+				summary += " · 开机自启"
+			}
+			if man.Machine.RestartPolicy != "" && man.Machine.RestartPolicy != "never" {
+				summary += " · 重启策略 " + man.Machine.RestartPolicy
+			}
+			if hc := man.Machine.HealthCheck; hc != nil && hc.Command != "" {
+				summary += " · 健康检查 " + hc.Command
+			}
+			tone := "info"
+			if len(man.Machine.Ports) > 0 || len(man.Machine.Egress) > 0 || man.Machine.AutoStart {
+				tone = "warning"
+			}
+			notice(c, tone, "运行时包预览", summary, nil)
 			ui.Row(c).AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
 				confirm := a.primaryButtonKeyed(c, "pack:confirm-import:"+a.pendingPackPath, "确认导入", lucide.Upload())
 				if confirm.Clicked() {

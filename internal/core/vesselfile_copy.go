@@ -106,7 +106,7 @@ func copyFromBuildContext(ctx context.Context, vm *golinux.Machine, ins Vesselfi
 				if rel != "." {
 					target = path.Join(dst, filepath.ToSlash(rel))
 				}
-				ei, err := entryInfo(p, d)
+				ei, err := entryInfo(root, p, d)
 				if err != nil {
 					return err
 				}
@@ -173,7 +173,7 @@ func copyFromBuildContext(ctx context.Context, vm *golinux.Machine, ins Vesselfi
 	return nil
 }
 
-func entryInfo(p string, d fs.DirEntry) (fs.FileInfo, error) {
+func entryInfo(root, p string, d fs.DirEntry) (fs.FileInfo, error) {
 	info, err := d.Info()
 	if err != nil {
 		return nil, err
@@ -181,9 +181,17 @@ func entryInfo(p string, d fs.DirEntry) (fs.FileInfo, error) {
 	if info.Mode()&os.ModeSymlink == 0 {
 		return info, nil
 	}
-	// Follow a symlink that already passed the context check. The resolved
-	// target is read via os.Stat and copied as its type.
-	ti, err := os.Stat(p)
+	// A nested symlink must resolve inside the build context, same as a
+	// top-level COPY source; otherwise COPY . would pack host files the
+	// context never contained (e.g. ~/.ssh) into the image.
+	real, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		return nil, fmt.Errorf("符号链接 %s 的目标不可用: %w", p, err)
+	}
+	if !withinContext(root, real) {
+		return nil, fmt.Errorf("COPY 符号链接 %s 解析到构建上下文之外: %s", p, real)
+	}
+	ti, err := os.Stat(real)
 	if err != nil {
 		return nil, fmt.Errorf("符号链接 %s 的目标不可用: %w", p, err)
 	}

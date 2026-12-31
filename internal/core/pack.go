@@ -220,6 +220,72 @@ func packReadme(m RuntimePackManifest) string {
 		"GPL-2.0. See THIRD-PARTY.md and the upstream go-linux repository.\n"
 }
 
+// readPackManifest is the single parse path shared by preview and import,
+// so what the user confirms is exactly what gets imported. Duplicate
+// manifest.json / image.img entries are rejected outright: with duplicates,
+// preview and import could otherwise read different entries and a crafted
+// pack could show a benign manifest while importing another.
+func readPackManifest(zr *zip.Reader) (RuntimePackManifest, *zip.File, error) {
+	var manifestFile, imageFile *zip.File
+	for _, f := range zr.File {
+		switch f.Name {
+		case "manifest.json":
+			if manifestFile != nil {
+				return RuntimePackManifest{}, nil, errors.New("运行时包包含多个 manifest.json，已拒绝导入")
+			}
+			manifestFile = f
+		case "image.img":
+			if imageFile != nil {
+				return RuntimePackManifest{}, nil, errors.New("运行时包包含多个 image.img，已拒绝导入")
+			}
+			imageFile = f
+		}
+	}
+	if manifestFile == nil {
+		return RuntimePackManifest{}, nil, errors.New("运行时包缺少 manifest.json")
+	}
+	rc, err := manifestFile.Open()
+	if err != nil {
+		return RuntimePackManifest{}, nil, fmt.Errorf("读取 manifest.json 失败: %w", err)
+	}
+	raw, err := io.ReadAll(io.LimitReader(rc, 8<<20))
+	_ = rc.Close()
+	if err != nil {
+		return RuntimePackManifest{}, nil, fmt.Errorf("读取 manifest.json 失败: %w", err)
+	}
+	var man RuntimePackManifest
+	if err := json.Unmarshal(raw, &man); err != nil {
+		return RuntimePackManifest{}, nil, fmt.Errorf("manifest.json 无效: %w", err)
+	}
+	if man.Format != RuntimePackFormat {
+		return RuntimePackManifest{}, nil, fmt.Errorf("不支持的运行时包版本 %q（需要 %s）", man.Format, RuntimePackFormat)
+	}
+	normalizeImportedManifest(&man)
+	return man, imageFile, nil
+}
+
+// normalizeImportedManifest strips source-workspace identity and host-local
+// state that must never be restored from an archive, even if a hand-edited
+// manifest puts them there. Applied identically to preview and import.
+func normalizeImportedManifest(man *RuntimePackManifest) {
+	if strings.TrimSpace(man.Machine.Name) == "" {
+		man.Machine.Name = "imported-linux"
+	}
+	if man.Machine.MemoryMB <= 0 {
+		man.Machine.MemoryMB = 256
+	}
+	man.Machine.ID = ""
+	man.Machine.ImageFile = ""
+	// Host folder mounts are local paths on the exporting machine.
+	man.Machine.Mounts = nil
+	// Network membership and addresses belong to the source workspace's
+	// IPAM; the destination assigns fresh ones (NetworkName is only a
+	// hint for re-joining a same-named network).
+	man.Machine.NetworkID = ""
+	man.Machine.IPAddress = ""
+	man.Machine.ExtraNetworks = nil
+}
+
 // ImportRuntimePack validates a .vesselpack, extracts its image.img into the
 // Manager's images directory and returns the manifest with Machine.ImageFile
 // pointing at that extracted file. The returned Machine.ID is empty: the
@@ -230,46 +296,10 @@ func (m *Manager) ImportRuntimePack(ctx context.Context, path string) (RuntimePa
 		return RuntimePackManifest{}, fmt.Errorf("打开运行时包失败: %w", err)
 	}
 	defer zr.Close()
-
-	var manifestFile, imageFile *zip.File
-	for _, f := range zr.File {
-		switch f.Name {
-		case "manifest.json":
-			manifestFile = f
-		case "image.img":
-			imageFile = f
-		}
-	}
-	if manifestFile == nil {
-		return RuntimePackManifest{}, errors.New("运行时包缺少 manifest.json")
-	}
-	rc, err := manifestFile.Open()
+	man, imageFile, err := readPackManifest(&zr.Reader)
 	if err != nil {
-		return RuntimePackManifest{}, fmt.Errorf("读取 manifest.json 失败: %w", err)
+		return RuntimePackManifest{}, err
 	}
-	raw, err := io.ReadAll(io.LimitReader(rc, 8<<20))
-	_ = rc.Close()
-	if err != nil {
-		return RuntimePackManifest{}, fmt.Errorf("读取 manifest.json 失败: %w", err)
-	}
-	var man RuntimePackManifest
-	if err := json.Unmarshal(raw, &man); err != nil {
-		return RuntimePackManifest{}, fmt.Errorf("manifest.json 无效: %w", err)
-	}
-	if man.Format != RuntimePackFormat {
-		return RuntimePackManifest{}, fmt.Errorf("不支持的运行时包版本 %q（需要 %s）", man.Format, RuntimePackFormat)
-	}
-	if strings.TrimSpace(man.Machine.Name) == "" {
-		man.Machine.Name = "imported-linux"
-	}
-	if man.Machine.MemoryMB <= 0 {
-		man.Machine.MemoryMB = 256
-	}
-	man.Machine.ID = ""
-	man.Machine.ImageFile = ""
-	// Host paths belong to the exporting machine and are never restored from
-	// an archive, even if a hand-edited manifest puts them there.
-	man.Machine.Mounts = nil
 
 	if imageFile == nil {
 		if man.ImageIncluded {
@@ -333,33 +363,14 @@ func (m *Manager) ImportRuntimePack(ctx context.Context, path string) (RuntimePa
 }
 
 // InspectRuntimePack reads only the manifest, for preview before import.
+// It shares readPackManifest with ImportRuntimePack, so the preview shows
+// exactly the configuration that confirming the import will create.
 func InspectRuntimePack(path string) (RuntimePackManifest, error) {
 	zr, err := zip.OpenReader(path)
 	if err != nil {
 		return RuntimePackManifest{}, fmt.Errorf("打开运行时包失败: %w", err)
 	}
 	defer zr.Close()
-	for _, f := range zr.File {
-		if f.Name != "manifest.json" {
-			continue
-		}
-		rc, err := f.Open()
-		if err != nil {
-			return RuntimePackManifest{}, err
-		}
-		raw, err := io.ReadAll(io.LimitReader(rc, 8<<20))
-		_ = rc.Close()
-		if err != nil {
-			return RuntimePackManifest{}, err
-		}
-		var man RuntimePackManifest
-		if err := json.Unmarshal(raw, &man); err != nil {
-			return RuntimePackManifest{}, fmt.Errorf("manifest.json 无效: %w", err)
-		}
-		if man.Format != RuntimePackFormat {
-			return RuntimePackManifest{}, fmt.Errorf("不支持的运行时包版本 %q（需要 %s）", man.Format, RuntimePackFormat)
-		}
-		return man, nil
-	}
-	return RuntimePackManifest{}, errors.New("运行时包缺少 manifest.json")
+	man, _, err := readPackManifest(&zr.Reader)
+	return man, err
 }
