@@ -12,8 +12,9 @@ import (
 const enodev = -19
 
 // devices is the "unkernel" import module: task switching, snapshots,
-// and one group of hooks per paravirtual device. The console is the
-// only device this host has so far; every other probe answers ENODEV.
+// and one group of hooks per paravirtual device. The console always exists;
+// framebuffer and input exist when Config.Display offers them, and
+// every other probe answers ENODEV.
 type devices struct {
 	k *Kernel
 }
@@ -53,13 +54,7 @@ func (d *devices) Kw_host_jit_compile(m *base.Module, ptr, n int64, slot, flags 
 	return d.k.jit.compile(m, ptr, n, slot)
 }
 
-// Framebuffer.
-func (d *devices) Wasm_driver_fb_init(*base.Module) int64 { return enodev }
-func (d *devices) Wasm_driver_fb_mode(*base.Module) int32 { absent("wasm_driver_fb_mode"); return 0 }
-func (d *devices) Wasm_driver_fb_attach(*base.Module, int64, int32, int32, int32, int32) int32 {
-	absent("wasm_driver_fb_attach")
-	return 0
-}
+// Framebuffer and input devices are in display.go.
 
 // Virtio transport.
 func (d *devices) Wasm_driver_virtio_init(*base.Module, int32) int32 { return enodev }
@@ -154,14 +149,6 @@ func (d *devices) Wasm_driver_usb_submit(*base.Module, int64) int32 {
 	absent("wasm_driver_usb_submit")
 	return 0
 }
-
-// Input devices.
-func (d *devices) Wasm_driver_input_init(*base.Module) int64 { return enodev }
-func (d *devices) Wasm_driver_input_read(*base.Module, int64, int64) int64 {
-	absent("wasm_driver_input_read")
-	return 0
-}
-func (d *devices) Wasm_driver_input_state(*base.Module, int32) { absent("wasm_driver_input_state") }
 
 // Camera.
 func (d *devices) Wasm_driver_camera_init(*base.Module) int64 { return enodev }

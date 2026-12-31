@@ -56,6 +56,9 @@ type Config struct {
 	// takes effect only where package translate runs: arm64 on Linux
 	// and macOS.
 	BasicBlockJIT bool
+	// Display offers the guest a framebuffer and evdev input devices
+	// (display.go). The zero value offers neither.
+	Display DisplayConfig
 }
 
 // ExitKind says how a kernel run ended.
@@ -90,11 +93,12 @@ type Kernel struct {
 	// start is the host time of the kernel's monotonic clock's zero.
 	start time.Time
 
-	wasi  *wasi
-	tasks *tasks
-	jit   *jitHost
-	vsock *vsockDevice
-	net   *netDevice
+	wasi    *wasi
+	tasks   *tasks
+	jit     *jitHost
+	vsock   *vsockDevice
+	net     *netDevice
+	display *displayHost
 
 	// pendingIRQs are interrupt bits raised by the host and not yet
 	// written into the kernel's word (see raiseIRQ).
@@ -169,6 +173,7 @@ func New(cfg Config) (*Kernel, error) {
 	k.tasks = newTasks(k)
 	k.jit = newJITHost(k)
 	k.vsock = newVsockDevice(k)
+	k.display = newDisplayHost(k, cfg.Display)
 	if cfg.Network != nil {
 		k.net = &netDevice{k: k}
 		k.net.attach(cfg.Network(k.net.deliver))

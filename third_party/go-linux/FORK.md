@@ -110,6 +110,21 @@ MySQL 等会切换到专用用户、再对数据目录文件执行 `chmod` 的�
   （名称解析或连接）的次数，链式副本共享计数；netrule.Rule 新增
   OnHit 回调。上游无命中统计。
 
+## 8. framebuffer 与 evdev 输入宿主设备
+
+上游宿主把 kwfb/kwinput 钩子桩成 ENODEV，guest 没有 /dev/fb0 与
+/dev/input。本分支按 unkernel 宿主（display.ts/input.ts）的语义实现：
+
+- `Config.Display{Enabled, Width, Height}`：零值无显示，行为与上游
+  一致；开启后 guest 有 /dev/fb0 与键盘/相对鼠标/绝对平板三 evdev。
+- `Machine.Frame()` 复制当前帧缓冲（XRGB8888/ARGB8888，无 vsync，
+  中途读可能撕裂）；`SendKey/SendMouseButton/SendTabletButton/
+  MoveMouse/MovePointer/Wheel/ReleaseAllInput/InputOpen` 注入输入，
+  按下只在设备被 guest 打开时投递，关闭时自动释放已按下键钮。
+- 快照保存显示/输入状态（含文件头），恢复时 Display 设置须与快照
+  一致，否则报错（与 Network 同规则）。
+- virtio-gpu、声音仍为 ENODEV 桩；桌面 UI 未接。
+
 ## 验证
 
 在本目录运行：

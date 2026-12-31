@@ -161,15 +161,16 @@ const (
 // snapshotHeader is the header of a snapshot file, as JSON: everything
 // but the memory's content.
 type snapshotHeader struct {
-	Version     int               `json:"version"`
-	Kernel      string            `json:"kernel"`
-	MemoryBytes uint64            `json:"memoryBytes"`
-	MonotonicNs uint64            `json:"monotonicNs"`
-	Vsock       kernel.VsockState `json:"vsock"`
-	Network     bool              `json:"network"`
-	Image       *imageIdentity    `json:"image,omitempty"`
-	Mounts      []string          `json:"mounts,omitempty"`
-	Programs    []string          `json:"programs,omitempty"`
+	Version     int                  `json:"version"`
+	Kernel      string               `json:"kernel"`
+	MemoryBytes uint64               `json:"memoryBytes"`
+	MonotonicNs uint64               `json:"monotonicNs"`
+	Vsock       kernel.VsockState    `json:"vsock"`
+	Network     bool                 `json:"network"`
+	Display     *kernel.DisplayState `json:"display,omitempty"`
+	Image       *imageIdentity       `json:"image,omitempty"`
+	Mounts      []string             `json:"mounts,omitempty"`
+	Programs    []string             `json:"programs,omitempty"`
 	// Runs is the number of memory runs that follow the header.
 	Runs int `json:"runs"`
 }
@@ -180,7 +181,7 @@ func (s *Snapshot) WriteTo(w io.Writer) (int64, error) {
 	k := s.kernel
 	header, err := json.Marshal(snapshotHeader{
 		Version: snapshotVersion, Kernel: k.Kernel, MemoryBytes: k.MemoryBytes, MonotonicNs: k.MonotonicNs,
-		Vsock: k.Vsock, Network: k.Network, Image: s.image, Mounts: s.mounts, Programs: s.programs, Runs: len(k.Pages),
+		Vsock: k.Vsock, Network: k.Network, Display: k.Display, Image: s.image, Mounts: s.mounts, Programs: s.programs, Runs: len(k.Pages),
 	})
 	if err != nil {
 		return 0, err
@@ -237,7 +238,7 @@ func ReadSnapshot(r io.Reader) (*Snapshot, error) {
 	}
 	k := &kernel.Snapshot{
 		Kernel: header.Kernel, MemoryBytes: header.MemoryBytes, MonotonicNs: header.MonotonicNs,
-		Vsock: header.Vsock, Network: header.Network,
+		Vsock: header.Vsock, Network: header.Network, Display: header.Display,
 	}
 	if header.Runs < 0 || uint64(header.Runs) > header.MemoryBytes {
 		return nil, errors.New("linux: the snapshot's run count is out of range")

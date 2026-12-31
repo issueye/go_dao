@@ -60,6 +60,9 @@ type Config struct {
 	CPU CPUConfig
 	// System is how the guest's system is set up when it boots.
 	System SystemConfig
+	// Display offers the guest a framebuffer and evdev input devices
+	// (display.go). The zero value offers neither.
+	Display DisplayConfig
 }
 
 // SystemConfig is how the guest's system is set up when it boots: for
@@ -408,6 +411,11 @@ func boot(config Config, snapshot *Snapshot, carrier func(*netrule.Access, egres
 		JIT:                config.CPU.JIT == RegionJIT,
 		BasicBlockJIT:      config.CPU.JIT == BasicBlockJIT,
 		RandomizeAddresses: config.System.RandomizeAddresses,
+		Display: kernel.DisplayConfig{
+			Enabled: config.Display.Enabled,
+			Width:   config.Display.Width,
+			Height:  config.Display.Height,
+		},
 	}
 	if cfg.MemoryBytes == 0 && snapshot == nil {
 		cfg.MemoryBytes = DefaultMemoryBytes

@@ -46,6 +46,10 @@ type Snapshot struct {
 	// Network says whether the kernel had a network device. A restore
 	// needs the same: the kernel keeps the drivers it booted with.
 	Network bool
+	// Display is the framebuffer/input state, nil when the machine
+	// had no display. A restore needs the same: the kernel keeps the
+	// drivers it booted with and does not probe or attach again.
+	Display *DisplayState
 }
 
 // PageRun is a run of consecutive guest pages of a Snapshot.
@@ -180,6 +184,7 @@ func (d *devices) Wasm_snapshot_point(m *base.Module, result int32, blocker, fre
 		Network:     k.net != nil,
 	}
 	snap.Vsock.GuestCID, snap.Vsock.MaxPacket, snap.Vsock.Ready = k.vsock.host.Announced()
+	snap.Display = k.display.saveState()
 	req.done <- snapshotOutcome{snapshot: snap}
 	return 0
 }
@@ -286,6 +291,12 @@ func Restore(cfg Config, s *Snapshot) (*Kernel, error) {
 		}
 		return nil, errors.New("kernel: the snapshot has no network device, the configuration has one")
 	}
+	if had := s.Display != nil; had != cfg.Display.Enabled {
+		if had {
+			return nil, errors.New("kernel: the snapshot has a display, the configuration has none")
+		}
+		return nil, errors.New("kernel: the snapshot has no display, the configuration has one")
+	}
 	k, err := New(cfg)
 	if err != nil {
 		return nil, err
@@ -301,6 +312,9 @@ func Restore(cfg Config, s *Snapshot) (*Kernel, error) {
 	clear(mem[uint32(linuxwasm2go.WasmHostIrqs(k.mod)):][:4])
 	if s.Vsock.Ready {
 		k.vsock.host.GuestReady(s.Vsock.GuestCID, s.Vsock.MaxPacket)
+	}
+	if s.Display != nil {
+		k.display.restoreState(s.Display)
 	}
 	k.start = time.Now().Add(-time.Duration(s.MonotonicNs))
 	k.entry = linuxwasm2go.KwResume
