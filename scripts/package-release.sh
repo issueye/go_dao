@@ -25,22 +25,33 @@ fi
 # Linux: mygo build puts the tar.gz / deb / rpm packages in
 # dist/linux-amd64/ (next to the executable), not in dist/ itself.
 # Search both locations so older layouts still work, but fail loudly
-# when nothing is found instead of silently shipping a Windows-only
-# release (which is how v0.2.0 lost its Linux assets).
-found_linux=0
-for asset in "$dist/linux-amd64"/*.tar.gz "$dist/linux-amd64"/*.deb "$dist/linux-amd64"/*.rpm \
-             "$dist"/*.tar.gz "$dist"/*.deb "$dist"/*.rpm; do
-  [ -e "$asset" ] || continue
-  base="$(basename "$asset")"
-  [ -e "$out/$base" ] && continue
-  cp "$asset" "$out/"
-  echo "packaged $base"
-  found_linux=1
+# instead of silently shipping a Windows-only or partial release
+# (which is how v0.2.0 lost its Linux assets): all three formats must
+# be present, and every collected package must carry this release's
+# version in its filename, so a stale package left in dist/ from an
+# earlier build can never be shipped under a new tag.
+for ext in tar.gz deb rpm; do
+  found=0
+  for asset in "$dist/linux-amd64"/*."$ext" "$dist"/*."$ext"; do
+    [ -e "$asset" ] || continue
+    base="$(basename "$asset")"
+    case "$base" in
+      *"$version"*) ;;
+      *)
+        echo "error: $base does not carry version $version; stale package in dist/? clean dist/ and rebuild" >&2
+        exit 1
+        ;;
+    esac
+    [ -e "$out/$base" ] && continue
+    cp "$asset" "$out/"
+    echo "packaged $base"
+    found=1
+  done
+  if [ "$found" -eq 0 ]; then
+    echo "error: no Linux .$ext package for version $version in dist/linux-amd64/ or dist/; run mygo build for linux/amd64 first" >&2
+    exit 1
+  fi
 done
-if [ "$found_linux" -eq 0 ]; then
-  echo "error: no Linux packages found in dist/linux-amd64/ or dist/; run mygo build for linux/amd64 first" >&2
-  exit 1
-fi
 
 if [ -z "$(ls -A "$out")" ]; then
   echo "error: no release assets collected; run mygo build first" >&2

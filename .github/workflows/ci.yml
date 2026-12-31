@@ -44,6 +44,10 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: ./scripts/check-licenses.sh
+      - name: Release packaging script tests
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash scripts/package-release_test.sh
       - name: Vet
         run: go vet -p=2 ./...
       - name: MyGo vet
